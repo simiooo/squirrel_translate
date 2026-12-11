@@ -31,6 +31,7 @@ type translation struct {
 	saveFailed                                 bool
 	embedded                                   bool
 	dragging                                   bool
+	accentColor                                ui.Color
 	availableWidth                             float32
 	copiedUntil                                time.Time
 	focusOrigin                                uintptr
@@ -86,6 +87,16 @@ func (a *application) newTranslation(sel core.Selection, mode, target string, st
 			}
 			s.dragging = dragging
 			if s.window != nil {
+				h := s.window.NativeHandle()
+				if dragging {
+					c := s.accentColor
+					if c.A == 0 {
+						c = ui.Hex("#315ECA")
+					}
+					native.SetBorderColor(h, c.R, c.G, c.B)
+				} else {
+					native.ResetBorderColor(h)
+				}
 				s.window.Invalidate()
 			}
 		},
@@ -289,6 +300,7 @@ func (s *translation) finishThinking() {
 
 func (s *translation) view(c *ui.Context) {
 	t := minimalTheme(c)
+	s.accentColor = colorToken(c, "Accent")
 	space, controls := uiSpacing.Translation, uiSpacing.Controls
 	vw, vh := c.Size()
 	s.geomMu.Lock()

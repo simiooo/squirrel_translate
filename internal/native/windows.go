@@ -186,6 +186,38 @@ func RoundCorners(h uintptr) {
 	preference := uint32(2) // DWMWCP_ROUND
 	set := windows.NewLazySystemDLL("dwmapi.dll").NewProc("DwmSetWindowAttribute")
 	set.Call(h, 33, uintptr(unsafe.Pointer(&preference)), unsafe.Sizeof(preference))
+	ResetBorderColor(h)
+}
+
+func colorRef(r, g, b uint8) uint32 {
+	return uint32(r) | uint32(g)<<8 | uint32(b)<<16
+}
+
+// SetBorderColor tints the native Windows 11 DWM outer rounded border directly
+// so the highlight wraps the full window edge with no inner gap or corner bleed.
+// Returns false on older Windows builds where DWMWA_BORDER_COLOR is unsupported.
+func SetBorderColor(h uintptr, r, g, b uint8) bool {
+	if h == 0 {
+		return false
+	}
+	set := windows.NewLazySystemDLL("dwmapi.dll").NewProc("DwmSetWindowAttribute")
+	if set.Find() != nil {
+		return false
+	}
+	border := colorRef(r, g, b)
+	hr, _, _ := set.Call(h, 34, uintptr(unsafe.Pointer(&border)), unsafe.Sizeof(border))
+	return hr == 0
+}
+
+// ResetBorderColor restores Windows 11's default outer window border color.
+func ResetBorderColor(h uintptr) {
+	if h == 0 {
+		return
+	}
+	set := windows.NewLazySystemDLL("dwmapi.dll").NewProc("DwmSetWindowAttribute")
+	if set.Find() != nil {
+		return
+	}
 	border := uint32(0xffffffff) // DWMWA_COLOR_DEFAULT, not COLOR_NONE.
 	set.Call(h, 34, uintptr(unsafe.Pointer(&border)), unsafe.Sizeof(border))
 }

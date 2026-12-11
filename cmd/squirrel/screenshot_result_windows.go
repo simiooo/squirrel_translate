@@ -41,6 +41,8 @@ type screenshotResult struct {
 	demo          bool
 	answerStarted bool
 	dragging      bool
+	nativeBorder  bool
+	accentColor   ui.Color
 	activated     bool
 	openedAt      time.Time
 	copiedUntil   time.Time
@@ -127,6 +129,17 @@ func (a *application) openScreenshotTranslation(pngBytes []byte, bounds core.Rec
 			}
 			s.dragging = dragging
 			if s.window != nil {
+				h := s.window.NativeHandle()
+				if dragging {
+					c := s.accentColor
+					if c.A == 0 {
+						c = ui.Hex("#315ECA")
+					}
+					s.nativeBorder = native.SetBorderColor(h, c.R, c.G, c.B)
+				} else {
+					native.ResetBorderColor(h)
+					s.nativeBorder = false
+				}
 				s.window.Invalidate()
 			}
 		},
@@ -346,15 +359,18 @@ func (s *screenshotResult) view(c *ui.Context) {
 		ItemSpacing:  space.ListItemGap / 16,
 	}
 
+	s.accentColor = colorToken(c, "Accent")
 	root := ui.Box(c).Fill().MinHeight(0).Background(t.Background)
 	if !s.pinned && root.Shortcut(0, ui.KeyEscape) {
 		s.close()
 		return
 	}
-	if s.dragging {
-		accent := colorToken(c, "Accent")
+	// On Windows 11, DWMWA_BORDER_COLOR highlights the true outer rounded border
+	// with zero gap. Only paint a flush edge fallback on older Windows builds.
+	if s.dragging && !s.nativeBorder {
+		accent := s.accentColor
 		root.DrawOver(func(p *ui.Painter, r ui.Rect) {
-			p.Stroke(ui.Rect{X: r.X + 1, Y: r.Y + 1, W: r.W - 2, H: r.H - 2}, accent.Alpha(0.75), metric("Radius/Window")-1, 2)
+			p.Stroke(ui.Rect{X: r.X + 0.5, Y: r.Y + 0.5, W: r.W - 1, H: r.H - 1}, accent, 0, 1.5)
 		})
 	}
 	hovered := root.Hovered()
@@ -421,7 +437,7 @@ func (s *screenshotResult) view(c *ui.Context) {
 
 		if hovered {
 			bar := ui.Row(c).Absolute().Top(8).Right(8).Padding(3).Gap(2).AlignItems(ui.Center).
-				Radius(metric("Radius/Control") + 2).Background(t.Background.Alpha(0.94)).
+				Radius(metric("Radius/Control") + 2).Background(t.Background.Alpha(0.98)).
 				Border(1, t.Border).Shadow(0, 2, 12, 0, ui.RGBA(0, 0, 0, 0.14))
 			bar.Children(func() {
 				copyIcon, copyLabel := "copy", tr("复制")

@@ -117,3 +117,9 @@ func TestPopupDragMovesRealWin32WindowAndCleansUp(t *testing.T) {
 		t.Fatal("child HWND leaked in popupDrags after destroy")
 	}
 }
+
+func TestColorRefEncodesWin32BGR(t *testing.T) {
+	if got := colorRef(0x31, 0x5E, 0xCA); got != 0x00CA5E31 {
+		t.Fatalf("colorRef = 0x%08x, want 0x00ca5e31", got)
+	}
+}
