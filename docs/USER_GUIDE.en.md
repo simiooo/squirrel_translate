@@ -81,7 +81,7 @@ The default follows your system: Chinese locales use Simplified Chinese; other l
 
 Translation windows support copy, stop, and retranslate. Unpinned windows close when you leave them and cancel unfinished requests. If automatic classification is incorrect, switch to word, phrase, or sentence / paragraph mode. Sentence translations cannot be saved as vocabulary entries.
 
-Screenshot translation classifies the captured content automatically. Words and phrases show pronunciation, part of speech, and definitions, with a speaker button for reading aloud and a save button in the hover toolbar; sentences and paragraphs keep the Markdown translation. A visual model performs the recognition, so blurry images may occasionally be misclassified.
+Screenshot translation classifies the captured content automatically. Words and phrases show pronunciation, part of speech, and definitions, with a speaker button for reading aloud and a save button in the compact top toolbar; sentences and paragraphs keep the Markdown translation. A visual model performs the recognition, so blurry images may occasionally be misclassified.
 
 ## Update and uninstall
 

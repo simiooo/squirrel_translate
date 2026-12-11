@@ -216,10 +216,13 @@ func formSelect(c *ui.Context, value *string, options []string, caption ...strin
 	return selectField(c, value, options, caption...).Margin(0, s.InputX-s.SelectX)
 }
 
-func iconButton(c *ui.Context, icon, label string) ui.Element {
+func iconButton(c *ui.Context, icon, label string, size ...float32) ui.Element {
 	t := c.Theme()
-	size := uiSpacing.Controls.IconButtonSize
-	b := ui.ButtonBase(c).Label(tr(label)).Tooltip(tr(label)).Size(size, size).Radius(t.Radius)
+	buttonSize := uiSpacing.Controls.IconButtonSize
+	if len(size) > 0 {
+		buttonSize = size[0]
+	}
+	b := ui.ButtonBase(c).Label(tr(label)).Tooltip(tr(label)).Size(buttonSize, buttonSize).Radius(t.Radius)
 	color := actionAppearance(c, b, neutralAction)
 	if icon == "close" {
 		color = colorToken(c, "Close")
@@ -239,10 +242,13 @@ func iconButton(c *ui.Context, icon, label string) ui.Element {
 	return b
 }
 
-func pinToggle(c *ui.Context, value *bool) ui.Element {
+func pinToggle(c *ui.Context, value *bool, size ...float32) ui.Element {
 	t := c.Theme()
-	size := uiSpacing.Controls.IconButtonSize
-	b := ui.CheckboxBase(c, value).Label(tr("置顶")).Size(size, size).Radius(t.Radius)
+	buttonSize := uiSpacing.Controls.IconButtonSize
+	if len(size) > 0 {
+		buttonSize = size[0]
+	}
+	b := ui.CheckboxBase(c, value).Label(tr("置顶")).Size(buttonSize, buttonSize).Radius(t.Radius)
 	color := colorToken(c, "Secondary")
 	icon, label := "pin", tr("置顶")
 	if *value {

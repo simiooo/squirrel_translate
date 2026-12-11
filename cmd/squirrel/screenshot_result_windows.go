@@ -16,11 +16,13 @@ import (
 	"github.com/simiooo/squirrel_translate/internal/native"
 )
 
+const screenshotActionSize = 24
+
 // screenshotResult is a frameless floating translation result window designed
 // for screenshot translations:
 //   - No permanent header or footer chrome; translated text fills the card.
-//   - Hovering into the window reveals Copy, Pin and Close controls, plus Save
-//     for dictionary results, without shifting text layout.
+//   - A compact, always-visible top action bar reserves its own layout space,
+//     so controls never cover the translation or dictionary text.
 //   - Pressing and dragging selects text immediately; holding still for a
 //     short moment anywhere outside controls drags the window smoothly.
 //   - Closing deterministically cancels the LLM stream, detaches native hooks,
@@ -58,7 +60,6 @@ type screenshotResult struct {
 	// Exclusion geometry updated on the UI thread for drag-vs-control hit tests.
 	geomMu             sync.RWMutex
 	viewWidth          float32
-	controlsVisible    bool
 	controlsBounds     ui.Rect
 	errorActionsBounds ui.Rect
 }
@@ -176,7 +177,7 @@ func (a *application) openScreenshotTranslation(pngBytes []byte, bounds core.Rec
 func (s *screenshotResult) allowWindowDrag(dipX, dipY float32) bool {
 	s.geomMu.RLock()
 	defer s.geomMu.RUnlock()
-	if s.controlsVisible && rectContains(s.controlsBounds, dipX, dipY) {
+	if rectContains(s.controlsBounds, dipX, dipY) {
 		return false
 	}
 	if rectContains(s.errorActionsBounds, dipX, dipY) {
@@ -469,7 +470,7 @@ func (s *screenshotResult) view(c *ui.Context) {
 	}
 
 	s.accentColor = colorToken(c, "Accent")
-	root := ui.Box(c).Fill().MinHeight(0).Background(t.Background)
+	root := ui.Column(c).Fill().MinHeight(0).Background(t.Background)
 	if !s.pinned && root.Shortcut(0, ui.KeyEscape) {
 		s.close()
 		return
@@ -482,10 +483,41 @@ func (s *screenshotResult) view(c *ui.Context) {
 			p.Stroke(ui.Rect{X: r.X + 0.5, Y: r.Y + 0.5, W: r.W - 1, H: r.H - 1}, accent, 0, 1.5)
 		})
 	}
-	hovered := root.Hovered()
-
 	var controlsRect, errActionsRect ui.Rect
 	root.Children(func() {
+		ui.Row(c).Height(screenshotActionSize+8).Shrink(0).Padding(4, 8).Gap(2).AlignItems(ui.Center).Children(func() {
+			ui.Box(c).Grow(1).Height(screenshotActionSize).DragWindow()
+			actions := ui.Row(c).Gap(2).AlignItems(ui.Center).Children(func() {
+				copyIcon, copyLabel := "copy", tr("复制")
+				if c.Now().Before(s.copiedUntil) {
+					copyIcon, copyLabel = "check", tr("已复制")
+					c.After(s.copiedUntil.Sub(c.Now()))
+				}
+				copyBtn := iconButton(c, copyIcon, copyLabel, screenshotActionSize).Label(tr("复制")).Disabled(strings.TrimSpace(s.copyText()) == "")
+				if copyBtn.Clicked() {
+					c.WriteClipboard(s.copyText())
+					s.copiedUntil = c.Now().Add(2 * time.Second)
+				}
+				if s.dictionary != nil {
+					saveLabel, saveHint := s.collectionLabel()
+					saveIcon := "star"
+					if saveLabel == tr("已收藏") {
+						saveIcon = "star-filled"
+					}
+					if iconButton(c, saveIcon, tr("加入词汇表"), screenshotActionSize).Tooltip(saveLabel + " · " + saveHint).Disabled(!s.done).Clicked() {
+						s.saveWord()
+					}
+				}
+				if pinToggle(c, &s.pinned, screenshotActionSize).Changed() && s.window != nil {
+					s.window.SetAlwaysOnTop(s.pinned)
+				}
+				if iconButton(c, "close", tr("关闭"), screenshotActionSize).Clicked() {
+					s.close()
+				}
+			})
+			controlsRect = actions.Bounds()
+		})
+
 		ui.List(c, &s.body, 1, func(int) {
 			if !s.done && !s.answerStarted {
 				if s.reasoning != "" {
@@ -550,57 +582,20 @@ func (s *screenshotResult) view(c *ui.Context) {
 			if s.notice != "" {
 				ui.Text(c, s.notice).FontSize(12).Margin(metric("Space/8"), 0, 0).TextColor(statusColor(c, s.notice))
 			}
-		}).Fill().MinHeight(space.BodyMinHeight).Padding(space.ContentY, space.InsetX)
+		}).Grow(1).MinHeight(space.BodyMinHeight).Padding(space.ContentY, space.InsetX)
 
-		if hovered {
-			bar := ui.Row(c).Absolute().Top(8).Right(8).Padding(3).Gap(2).AlignItems(ui.Center).
-				Radius(metric("Radius/Control")+2).Background(t.Background.Alpha(0.98)).
-				Border(1, t.Border).Shadow(0, 2, 12, 0, ui.RGBA(0, 0, 0, 0.14))
-			bar.Children(func() {
-				copyIcon, copyLabel := "copy", tr("复制")
-				if c.Now().Before(s.copiedUntil) {
-					copyIcon, copyLabel = "check", tr("已复制")
-					c.After(s.copiedUntil.Sub(c.Now()))
-				}
-				copyBtn := iconButton(c, copyIcon, copyLabel).Label(tr("复制")).Disabled(strings.TrimSpace(s.copyText()) == "")
-				if copyBtn.Clicked() {
-					c.WriteClipboard(s.copyText())
-					s.copiedUntil = c.Now().Add(2 * time.Second)
-				}
-				if s.dictionary != nil {
-					saveLabel, saveHint := s.collectionLabel()
-					saveIcon := "star"
-					if saveLabel == tr("已收藏") {
-						saveIcon = "star-filled"
-					}
-					if iconButton(c, saveIcon, tr("加入词汇表")).Tooltip(saveLabel + " · " + saveHint).Disabled(!s.done).Clicked() {
-						s.saveWord()
-					}
-				}
-				if pinToggle(c, &s.pinned).Changed() && s.window != nil {
-					s.window.SetAlwaysOnTop(s.pinned)
-				}
-				if iconButton(c, "close", tr("关闭")).Clicked() {
-					s.close()
-				}
-			})
-			controlsRect = bar.Bounds()
-			if controlsRect.W <= 0 || controlsRect.H <= 0 {
-				btn := uiSpacing.Controls.IconButtonSize
-				controlCount := float32(3)
-				if s.dictionary != nil {
-					controlCount = 4
-				}
-				barW := controlCount*btn + 12
-				barH := btn + 8
-				controlsRect = ui.Rect{X: max(0, viewW-8-barW), Y: 8, W: barW, H: barH}
+		if controlsRect.W <= 0 || controlsRect.H <= 0 {
+			controlCount := float32(3)
+			if s.dictionary != nil {
+				controlCount = 4
 			}
+			barW := controlCount*screenshotActionSize + 6
+			controlsRect = ui.Rect{X: max(0, viewW-8-barW), Y: 4, W: barW, H: screenshotActionSize}
 		}
 	})
 
 	s.geomMu.Lock()
 	s.viewWidth = viewW
-	s.controlsVisible = hovered
 	s.controlsBounds = controlsRect
 	s.errorActionsBounds = errActionsRect
 	s.geomMu.Unlock()

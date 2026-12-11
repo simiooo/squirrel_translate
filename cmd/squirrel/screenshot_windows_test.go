@@ -5,6 +5,8 @@ package main
 import (
 	"context"
 	"image"
+	"image/png"
+	"os"
 	"strings"
 	"testing"
 
@@ -29,43 +31,31 @@ func TestConfigRejectsDuplicateScreenshotShortcut(t *testing.T) {
 	}
 }
 
-func TestScreenshotResultTextHoverRevealsThreeControlsWithoutShiftingText(t *testing.T) {
+func TestScreenshotResultKeepsCompactControlsAboveText(t *testing.T) {
 	s := &screenshotResult{
-		text:   "第一段截图译文，用于验证悬停控件与文本选择互不干扰。",
+		text:   "第一段截图译文，用于验证固定紧凑操作栏与文本选择互不干扰。",
 		done:   true,
 		cancel: func() {},
 	}
 	tt := ui.NewTester(s.view, 420, 240)
 
-	// Before hover, the 3 top-right controls must be hidden.
-	for _, label := range []string{"复制", "置顶", "关闭"} {
-		if _, found := tt.Find(label); found {
-			t.Fatalf("control %q should stay hidden before hover", label)
-		}
-	}
-	textBefore, ok := tt.Find("第一段截图译文，用于验证悬停控件与文本选择互不干扰。")
+	textBefore, ok := tt.Find("第一段截图译文，用于验证固定紧凑操作栏与文本选择互不干扰。")
 	if !ok {
 		t.Fatal("translation text not rendered")
-	}
-
-	// Hover into the window: all 3 controls appear in the top-right corner,
-	// and the body text does not move by even a pixel.
-	tt.Move(120, 120)
-	textAfter, ok := tt.Find("第一段截图译文，用于验证悬停控件与文本选择互不干扰。")
-	if !ok || textAfter != textBefore {
-		t.Fatalf("hover shifted body text: before=%+v after=%+v", textBefore, textAfter)
 	}
 	var controls [3]ui.Rect
 	for i, label := range []string{"复制", "置顶", "关闭"} {
 		r, found := tt.Find(label)
 		if !found {
-			t.Fatalf("hover control %q missing", label)
+			t.Fatalf("fixed control %q missing", label)
 		}
-		if r.Y > 48 || r.X < 260 || r.X+r.W > 420 {
-			t.Fatalf("hover control %q not in top-right corner: %+v", label, r)
+		if r.W > screenshotActionSize || r.H > screenshotActionSize {
+			t.Fatalf("control %q was not compact: %+v", label, r)
+		}
+		if r.Y < 0 || r.Y+r.H > textBefore.Y || r.X < 300 || r.X+r.W > 420 {
+			t.Fatalf("control %q overlaps text or left the top-right action bar: %+v text=%+v", label, r, textBefore)
 		}
 		controls[i] = r
-		// Drag controller must NOT hijack presses inside the top-right controls.
 		if s.allowWindowDrag(r.X+r.W/2, r.Y+r.H/2) {
 			t.Fatalf("allowWindowDrag returned true over control %q", label)
 		}
@@ -75,6 +65,23 @@ func TestScreenshotResultTextHoverRevealsThreeControlsWithoutShiftingText(t *tes
 	}
 	if _, found := tt.Find("加入词汇表"); found {
 		t.Fatal("sentence screenshot should not expose vocabulary collection")
+	}
+
+	// Hovering must not reveal, hide, or move the fixed action bar.
+	tt.Move(120, 120)
+	textAfter, ok := tt.Find("第一段截图译文，用于验证固定紧凑操作栏与文本选择互不干扰。")
+	if !ok || textAfter != textBefore {
+		t.Fatalf("hover shifted body text: before=%+v after=%+v", textBefore, textAfter)
+	}
+	if path := os.Getenv("SQUIRREL_SCREENSHOT_UI_PREVIEW"); path != "" {
+		f, err := os.Create(path)
+		if err != nil {
+			t.Fatal(err)
+		}
+		defer f.Close()
+		if err := png.Encode(f, tt.Image()); err != nil {
+			t.Fatal(err)
+		}
 	}
 
 	// Body area remains eligible for long-press dragging.
@@ -154,8 +161,10 @@ func TestScreenshotResultRendersDictionaryAndCopiesDetails(t *testing.T) {
 		}
 	}
 	tt.Move(120, 120)
-	if _, found := tt.Find("加入词汇表"); !found {
+	if save, found := tt.Find("加入词汇表"); !found {
 		t.Fatal("dictionary screenshot did not expose vocabulary collection")
+	} else if save.W > screenshotActionSize || save.H > screenshotActionSize {
+		t.Fatalf("dictionary save control was not compact: %+v", save)
 	}
 	if err := tt.Click("复制"); err != nil {
 		t.Fatal(err)
