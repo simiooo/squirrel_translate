@@ -93,31 +93,42 @@ func Stream(ctx context.Context, req Request, emit Emit) error {
 		startParser(func(r io.Reader, emit Emit) error { return decodeDictionary(r, req.Selection.Text, emit) })
 	}
 	// Image output is mixed by design: ordinary screenshots stream Markdown,
-	// while a word or phrase starts with a compact dictionary JSON object. Keep
-	// only the leading bytes until the first non-space character identifies the
-	// branch, then preserve the existing streaming behavior for either format.
+	// while a word or phrase starts with a compact dictionary JSON object. Some
+	// models wrap that object in a ```json fence despite the prompt, so classify
+	// both forms before choosing the dictionary or text renderer.
 	imageDecided := false
 	imageDictionary := false
+	imageFencedDictionary := false
 	var imagePending []byte
 	writeImage := func(text string) error {
 		if !imageDecided {
 			imagePending = append(imagePending, text...)
-			trimmed := bytes.TrimLeft(imagePending, " \t\r\n")
-			if len(trimmed) == 0 {
+			kind, payload, decided := classifyImageOutput(imagePending)
+			if !decided {
 				return nil
 			}
 			imageDecided = true
-			if trimmed[0] == '{' {
+			switch kind {
+			case imageOutputDictionary:
 				imageDictionary = true
 				startParser(decodeImageDictionary)
+				imagePending = nil
+				_, err := io.WriteString(pipe, string(payload))
+				return err
+			case imageOutputFencedDictionary:
+				imageDictionary = true
+				imageFencedDictionary = true
+				imagePending = append([]byte(nil), payload...)
+				return nil
+			default:
 				pending := string(imagePending)
 				imagePending = nil
-				_, err := io.WriteString(pipe, pending)
-				return err
+				emit(Event{Kind: "text", Text: pending})
+				return nil
 			}
-			pending := string(imagePending)
-			imagePending = nil
-			emit(Event{Kind: "text", Text: pending})
+		}
+		if imageFencedDictionary {
+			imagePending = append(imagePending, text...)
 			return nil
 		}
 		if imageDictionary {
@@ -195,6 +206,12 @@ func Stream(ctx context.Context, req Request, emit Emit) error {
 		emit(Event{Kind: "text", Text: string(imagePending)})
 		imagePending = nil
 	}
+	if isImage && imageFencedDictionary {
+		if err = decodeImageDictionary(strings.NewReader(string(imageDictionaryPayload(imagePending))), emit); err != nil {
+			return fmt.Errorf(i18n.T("截图词典数据未通过校验，请重试：%w"), err)
+		}
+		imagePending = nil
+	}
 	if err = closeParser(nil); err != nil {
 		if isImage {
 			return fmt.Errorf(i18n.T("截图词典数据未通过校验，请重试：%w"), err)
@@ -205,6 +222,71 @@ func Stream(ctx context.Context, req Request, emit Emit) error {
 		return fmt.Errorf("%s", i18n.T("模型没有返回正文"))
 	}
 	return nil
+}
+
+type imageOutputKind uint8
+
+const (
+	imageOutputUndecided imageOutputKind = iota
+	imageOutputText
+	imageOutputDictionary
+	imageOutputFencedDictionary
+)
+
+// classifyImageOutput buffers only until the output format is unambiguous. A
+// leading BOM is tolerated because some providers prepend one to streamed text.
+func classifyImageOutput(data []byte) (imageOutputKind, []byte, bool) {
+	trimmed := bytes.TrimLeft(data, " \t\r\n\uFEFF")
+	if len(trimmed) == 0 {
+		return imageOutputUndecided, nil, false
+	}
+	if trimmed[0] == '{' {
+		return imageOutputDictionary, trimmed, true
+	}
+	if trimmed[0] != '`' {
+		return imageOutputText, data, true
+	}
+	if len(trimmed) < 3 {
+		return imageOutputUndecided, nil, false
+	}
+	if !bytes.HasPrefix(trimmed, []byte("```")) {
+		return imageOutputText, data, true
+	}
+	afterFence := bytes.TrimLeft(trimmed[3:], " \t")
+	if len(afterFence) == 0 {
+		return imageOutputUndecided, nil, false
+	}
+	if afterFence[0] == '\r' || afterFence[0] == '\n' {
+		payload := bytes.TrimLeft(afterFence, " \t\r\n")
+		if len(payload) == 0 {
+			return imageOutputUndecided, nil, false
+		}
+		if payload[0] == '{' {
+			return imageOutputFencedDictionary, payload, true
+		}
+		return imageOutputText, data, true
+	}
+	lineEnd := bytes.IndexAny(afterFence, "\r\n")
+	if lineEnd < 0 {
+		token := strings.ToLower(string(afterFence))
+		if strings.HasPrefix("json", token) {
+			return imageOutputUndecided, nil, false
+		}
+		return imageOutputText, data, true
+	}
+	if !strings.EqualFold(strings.TrimSpace(string(afterFence[:lineEnd])), "json") {
+		return imageOutputText, data, true
+	}
+	payload := bytes.TrimLeft(afterFence[lineEnd:], " \t\r\n")
+	return imageOutputFencedDictionary, payload, true
+}
+
+func imageDictionaryPayload(data []byte) []byte {
+	text := strings.TrimSpace(string(data))
+	if strings.HasSuffix(text, "```") {
+		text = strings.TrimSpace(strings.TrimSuffix(text, "```"))
+	}
+	return []byte(text)
 }
 
 const imageDictionaryInstructions = `If the image contains only a single word or short phrase (not a sentence or paragraph), return ONLY one JSON object with keys in this order: word, senses, source_language, lemma, pronunciation.

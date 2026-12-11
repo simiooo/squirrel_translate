@@ -98,7 +98,7 @@ func TestVisionWordScreenshotStreamsCompactDictionary(t *testing.T) {
 			}
 		}
 		w.Header().Set("Content-Type", "text/event-stream")
-		sse(w, map[string]string{"content": "  \n" + `{"word":"banks","senses":[{"part_of_speech":"n.","meaning":"银行","in_context":false}`}, "")
+		sse(w, map[string]string{"content": "\uFEFF  \n" + `{"word":"banks","senses":[{"part_of_speech":"n.","meaning":"银行","in_context":false}`}, "")
 		sse(w, map[string]string{"content": `],"source_language":"en","lemma":"bank","pronunciation":"/bæŋks/"}`}, "")
 		sse(w, map[string]string{}, "stop")
 		fmt.Fprint(w, "data: [DONE]\n\n")
@@ -136,6 +136,63 @@ func TestVisionWordScreenshotStreamsCompactDictionary(t *testing.T) {
 	final := snapshots[len(snapshots)-1]
 	if err := core.Validate.Struct(final); err != nil || final.Lemma != "bank" || final.SourceLanguage != "en" || final.Pronunciation != "/bæŋks/" {
 		t.Fatalf("screenshot dictionary cannot be collected: %+v %v", final, err)
+	}
+}
+
+func TestClassifyImageOutputHandlesFencedJSON(t *testing.T) {
+	for _, input := range []string{"```json\n{", "```JSON\r\n  {", "```\n{", "\uFEFF ```json\n{"} {
+		kind, payload, decided := classifyImageOutput([]byte(input))
+		if !decided || kind != imageOutputFencedDictionary || string(payload) != "{" {
+			t.Fatalf("classify %q = kind=%v payload=%q decided=%v", input, kind, payload, decided)
+		}
+	}
+	if kind, _, decided := classifyImageOutput([]byte("```go\nfmt.Println()")); !decided || kind != imageOutputText {
+		t.Fatalf("non-JSON code fence must remain text: kind=%v decided=%v", kind, decided)
+	}
+}
+
+func TestVisionFencedWordScreenshotUsesDictionaryRenderer(t *testing.T) {
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		w.Header().Set("Content-Type", "text/event-stream")
+		sse(w, map[string]string{"content": "```js"}, "")
+		sse(w, map[string]string{"content": "on\r\n  "}, "")
+		sse(w, map[string]string{"content": `{"word":"melody.","senses":[{"part_of_speech":"noun","meaning":"旋律","in_context":false}`}, "")
+		sse(w, map[string]string{"content": `],"source_language":"en","lemma":"melody","pronunciation":"/ˈmel.ə.di/"}`}, "")
+		sse(w, map[string]string{"content": "\n```"}, "")
+		sse(w, map[string]string{}, "stop")
+		fmt.Fprint(w, "data: [DONE]\n\n")
+	}))
+	defer server.Close()
+
+	cfg := core.DefaultConfig()
+	cfg.Endpoint = server.URL
+	var snapshots []core.Dictionary
+	var kinds []string
+	var texts []string
+	err := Stream(context.Background(), Request{
+		Selection: core.Selection{ImagePNG: []byte{1, 2, 3}, Locale: "zh-CN"},
+		Mode:      "image",
+		Target:    "简体中文",
+		Config:    cfg,
+		Key:       "test-vision-key",
+	}, func(e Event) {
+		kinds = append(kinds, e.Kind)
+		if e.Kind == "text" {
+			texts = append(texts, e.Text)
+		}
+		if e.Dictionary != nil {
+			snapshots = append(snapshots, *e.Dictionary)
+		}
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if strings.Join(kinds, ",") != "answer_start,dictionary,dictionary" || len(snapshots) != 2 {
+		t.Fatalf("fenced JSON leaked into the text renderer: kinds=%v texts=%q snapshots=%+v", kinds, texts, snapshots)
+	}
+	final := snapshots[len(snapshots)-1]
+	if final.Word != "melody." || final.Lemma != "melody" || final.Senses[0].Meaning != "旋律" || final.Pronunciation != "/ˈmel.ə.di/" {
+		t.Fatalf("fenced screenshot dictionary was not decoded: %+v", final)
 	}
 }
 
