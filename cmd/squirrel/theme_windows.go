@@ -75,23 +75,22 @@ func dangerButton(c *ui.Context, label string, icon ...string) ui.Element {
 }
 
 func sectionTitle(c *ui.Context, title string) {
-	ui.Text(c, tr(title)).FontSize(16).Bold().Margin(12, 0, 8)
+	ui.Text(c, tr(title)).FontSize(15).Bold()
 }
 
-func rule(c *ui.Context) { ui.Box(c).Height(1).Shrink(0).Background(colorToken(c, "Rule")) }
+func surfaceCard(c *ui.Context, padding float32, children func()) {
+	ui.Column(c).Padding(padding).Radius(metric("Radius/Card")).Background(c.Theme().Surface).Clip().Children(children)
+}
 
 func selectedAppearance(c *ui.Context, b ui.Element, selected bool) ui.Color {
 	color := actionAppearance(c, b, neutralAction)
 	if selected {
-		color = colorToken(c, "SelectedText")
-		bg := "Selected"
+		color = colorToken(c, "SelectionText")
+		bg := "Selection"
 		if b.Hovered() {
-			bg = "SelectedHover"
+			bg = "SelectionHover"
 		}
 		b.Background(colorToken(c, bg)).Bold()
-		b.DrawOver(func(p *ui.Painter, r ui.Rect) {
-			p.Fill(ui.Rect{X: r.X + 5, Y: r.Y + (r.H-20)/2, W: 3, H: 20}, colorToken(c, "Indicator"), metric("Radius/Indicator"))
-		})
 	}
 	return color
 }

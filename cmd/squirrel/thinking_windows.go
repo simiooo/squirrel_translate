@@ -43,7 +43,7 @@ func (line *thoughtLine) view(c *ui.Context, reasoning string, available ...floa
 	if len(available) > 0 && available[0] > 0 {
 		width = available[0]
 	}
-	width = max(1, width-2*space.InsetX-14-space.LoadingGap)
+	width = max(1, width-14-space.LoadingGap)
 	text, start := thoughtTail(reasoning)
 	font := ui.Font{Family: theme.Font, Size: 13, Lang: c.Locale()}
 	if line.layout == nil || text != line.text || width != line.width || font != line.font {
@@ -66,7 +66,7 @@ func (line *thoughtLine) view(c *ui.Context, reasoning string, available ...floa
 			c.AnimationFrame()
 		}
 	}
-	ui.Row(c).Padding(space.LoadingY, space.InsetX, 0).Gap(space.LoadingGap).AlignItems(ui.Center).Shrink(0).Children(func() {
+	ui.Row(c).Gap(space.LoadingGap).AlignItems(ui.Center).Shrink(0).Children(func() {
 		ui.Spinner(c).Label(tr("翻译中")).Size(14, 14)
 		if text != "" {
 			layout, last := line.layout, line.lastRow

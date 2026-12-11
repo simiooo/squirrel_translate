@@ -65,8 +65,15 @@ type screenshotResult struct {
 }
 
 func (a *application) openScreenshotTranslation(pngBytes []byte, bounds core.Rect) *screenshotResult {
+	return a.openImageTranslation(pngBytes, bounds, "自动", tr("截图翻译"))
+}
+
+func (a *application) openImageTranslation(pngBytes []byte, bounds core.Rect, target, source string) *screenshotResult {
 	if len(pngBytes) == 0 {
 		return nil
+	}
+	if target == "" {
+		target = "自动"
 	}
 	a.closeToolbar()
 	// Replace only unpinned screenshot result windows; pinned ones retain
@@ -80,14 +87,14 @@ func (a *application) openScreenshotTranslation(pngBytes []byte, bounds core.Rec
 	sel := core.Selection{
 		ImagePNG: pngBytes,
 		Locale:   native.Locale(),
-		Source:   tr("截图翻译"),
+		Source:   source,
 		Bounds:   bounds,
 	}
 	s := &screenshotResult{
 		app:          a,
 		id:           a.next,
 		selection:    sel,
-		targetChoice: "自动",
+		targetChoice: target,
 		demo:         a.demo,
 		openedAt:     time.Now(),
 		cancel:       func() {},
@@ -103,7 +110,7 @@ func (a *application) openScreenshotTranslation(pngBytes []byte, bounds core.Rec
 	height := min(max(200, min(320, int(float64(bounds.Height)/scale)+96)), maxH)
 
 	w := mygo.NewWindow(mygo.WindowOptions{
-		Title:     tr("截图翻译") + " · " + productName(),
+		Title:     source + " · " + productName(),
 		Panel:     true,
 		Hidden:    true,
 		Frameless: true,
@@ -136,7 +143,7 @@ func (a *application) openScreenshotTranslation(pngBytes []byte, bounds core.Rec
 				if dragging {
 					c := s.accentColor
 					if c.A == 0 {
-						c = ui.Hex("#315ECA")
+						c = ui.Hex("#8791A0")
 					}
 					s.nativeBorder = native.SetBorderColor(h, c.R, c.G, c.B)
 				} else {
@@ -463,14 +470,14 @@ func (s *screenshotResult) view(c *ui.Context) {
 	space := uiSpacing.Translation
 	viewW, _ := c.Size()
 	s.md.Theme = &markdown.Theme{
-		FontSize:     16,
+		FontSize:     metric("Type/Reading"),
 		LineHeight:   space.BodyLineHeight,
 		BlockSpacing: space.ParagraphGap / 16,
 		ItemSpacing:  space.ListItemGap / 16,
 	}
 
-	s.accentColor = colorToken(c, "Accent")
-	root := ui.Column(c).Fill().MinHeight(0).Background(t.Background)
+	s.accentColor = colorToken(c, "Secondary")
+	root := ui.Column(c).Fill().MinHeight(0).Radius(metric("Radius/Window")).Background(t.Surface).Clip()
 	if !s.pinned && root.Shortcut(0, ui.KeyEscape) {
 		s.close()
 		return
@@ -485,9 +492,9 @@ func (s *screenshotResult) view(c *ui.Context) {
 	}
 	var controlsRect, errActionsRect ui.Rect
 	root.Children(func() {
-		ui.Row(c).Height(screenshotActionSize+8).Shrink(0).Padding(4, 8).Gap(2).AlignItems(ui.Center).Children(func() {
+		ui.Row(c).Height(space.HeaderTop+screenshotActionSize+space.HeaderBottom).Shrink(0).Padding(space.HeaderTop, space.InsetX, space.HeaderBottom, space.InsetX).Gap(space.HeaderGap).AlignItems(ui.Center).Children(func() {
 			ui.Box(c).Grow(1).Height(screenshotActionSize).DragWindow()
-			actions := ui.Row(c).Gap(2).AlignItems(ui.Center).Children(func() {
+			actions := ui.Row(c).Gap(space.HeaderGap).AlignItems(ui.Center).Children(func() {
 				copyIcon, copyLabel := "copy", tr("复制")
 				if c.Now().Before(s.copiedUntil) {
 					copyIcon, copyLabel = "check", tr("已复制")
@@ -562,8 +569,8 @@ func (s *screenshotResult) view(c *ui.Context) {
 
 			if s.err != "" {
 				ui.Column(c).Gap(metric("Space/8")).Margin(metric("Space/8"), 0, 0).Children(func() {
-					ui.Text(c, tr("翻译未完成")).FontSize(18).Bold()
-					ui.Text(c, s.err).FontSize(13).TextColor(t.TextMuted).Selectable()
+					ui.Text(c, tr("翻译未完成")).FontSize(16).Bold()
+					ui.Text(c, s.err).FontSize(12).TextColor(t.TextMuted).Selectable()
 					actions := ui.Row(c).Gap(metric("Space/8")).Margin(metric("Space/4"), 0, 0).AlignItems(ui.Center)
 					actions.Children(func() {
 						if textButton(c, tr("模型设置"), "settings").Clicked() && s.app != nil {
@@ -589,8 +596,8 @@ func (s *screenshotResult) view(c *ui.Context) {
 			if s.dictionary != nil {
 				controlCount = 4
 			}
-			barW := controlCount*screenshotActionSize + 6
-			controlsRect = ui.Rect{X: max(0, viewW-8-barW), Y: 4, W: barW, H: screenshotActionSize}
+			barW := controlCount*screenshotActionSize + (controlCount-1)*space.HeaderGap
+			controlsRect = ui.Rect{X: max(0, viewW-space.InsetX-barW), Y: space.HeaderTop, W: barW, H: screenshotActionSize}
 		}
 	})
 

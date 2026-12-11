@@ -91,7 +91,7 @@ func (a *application) newTranslation(sel core.Selection, mode, target string, st
 				if dragging {
 					c := s.accentColor
 					if c.A == 0 {
-						c = ui.Hex("#315ECA")
+						c = ui.Hex("#8791A0")
 					}
 					native.SetBorderColor(h, c.R, c.G, c.B)
 				} else {
@@ -300,17 +300,17 @@ func (s *translation) finishThinking() {
 
 func (s *translation) view(c *ui.Context) {
 	t := minimalTheme(c)
-	s.accentColor = colorToken(c, "Accent")
-	space, controls := uiSpacing.Translation, uiSpacing.Controls
+	s.accentColor = colorToken(c, "Secondary")
+	space := uiSpacing.Translation
 	vw, vh := c.Size()
 	s.geomMu.Lock()
 	s.viewW, s.viewH = vw, vh
 	s.geomMu.Unlock()
-	s.md.Theme = &markdown.Theme{FontSize: 16, LineHeight: space.BodyLineHeight, BlockSpacing: space.ParagraphGap / 16, ItemSpacing: space.ListItemGap / 16}
-	ui.Column(c).Fill().MinHeight(0).Background(t.Background).Children(func() {
+	s.md.Theme = &markdown.Theme{FontSize: metric("Type/Reading"), LineHeight: space.BodyLineHeight, BlockSpacing: space.ParagraphGap / 16, ItemSpacing: space.ListItemGap / 16}
+	ui.Column(c).Fill().MinHeight(0).Radius(metric("Radius/Window")).Background(t.Surface).Clip().Children(func() {
 		if !s.embedded {
 			ui.Row(c).Padding(space.HeaderTop, space.InsetX, space.HeaderBottom).Gap(space.HeaderGap).AlignItems(ui.Center).Children(func() {
-				ui.Text(c, tr("翻译")).FontSize(16).Bold().DragWindow()
+				ui.Text(c, tr("翻译")).FontSize(15).Bold().DragWindow()
 				if iconButton(c, "refresh", tr("重新翻译")).Clicked() {
 					s.run()
 				}
@@ -325,7 +325,6 @@ func (s *translation) view(c *ui.Context) {
 				if plainSelect(c, &s.targetChoice, core.Languages, language).Label(tr("目标语言")).Tooltip(tr("目标语言")).Changed() {
 					s.run()
 				}
-				ui.Box(c).Width(1).Height(16).Margin(0, space.HeaderGap/2).Background(t.Border)
 				if pinToggle(c, &s.pinned).Changed() {
 					s.window.SetAlwaysOnTop(s.pinned)
 				}
@@ -334,33 +333,34 @@ func (s *translation) view(c *ui.Context) {
 				}
 			})
 		}
-		if !s.done && !s.answerStarted {
-			s.loading.view(c, s.reasoning, s.availableWidth)
-		}
 		inset := space.InsetX
 		contentY := space.ContentY
 		if s.embedded {
-			inset = metric("Space/8")
-			contentY = metric("Space/8")
-		}
-		if s.err != "" {
-			contentY = metric("Space/8")
+			inset = space.InsetX
+			contentY = space.ContentY
 		}
 		ui.List(c, &s.body, 1, func(i int) {
+			if !s.done && !s.answerStarted {
+				contentWidth := max(1, vw-2*inset)
+				if s.embedded && s.availableWidth > 0 {
+					contentWidth = max(1, s.availableWidth-2*inset)
+				}
+				s.loading.view(c, s.reasoning, contentWidth)
+			}
 			s.result(c)
 			if s.err != "" {
-				ui.Text(c, tr("翻译未完成")).FontSize(18).Bold().Margin(0, 0, 8)
-				ui.Text(c, s.err).FontSize(13).TextColor(t.TextMuted).Selectable()
+				ui.Text(c, tr("翻译未完成")).FontSize(16).Bold().Margin(0, 0, 6)
+				ui.Text(c, s.err).FontSize(12).TextColor(t.TextMuted).Selectable()
 			}
 		}).Grow(1).MinHeight(space.BodyMinHeight).Padding(contentY, inset)
 		if s.notice != "" {
-			ui.Text(c, s.notice).FontSize(12).Padding(controls.CompactY, inset).MaxHeight(50).TextColor(statusColor(c, s.notice))
+			ui.Text(c, s.notice).FontSize(12).Padding(space.FooterY, inset).MaxHeight(50).TextColor(statusColor(c, s.notice))
 		}
 		footerBottom := space.FooterY
 		if s.embedded {
 			footerBottom = 0
 		}
-		ui.Row(c).Padding(space.FooterY, max(0, inset-controls.ButtonX), footerBottom).Gap(space.ActionGap).AlignItems(ui.Center).Children(func() {
+		ui.Row(c).Padding(space.FooterY, inset, footerBottom).Gap(space.ActionGap).AlignItems(ui.Center).Children(func() {
 			if s.err != "" {
 				if textButton(c, tr("模型设置"), "settings").Clicked() && s.app != nil {
 					s.app.tab = 2
@@ -384,13 +384,13 @@ func (s *translation) view(c *ui.Context) {
 				}
 			}
 			if !s.done {
-				if textButton(c, tr("停止")).Clicked() {
+				if iconButton(c, "stop", tr("停止")).Clicked() {
 					s.cancel()
 					s.finishThinking()
 				}
 			}
 			ui.Spacer(c)
-			if plainSelect(c, &s.modeChoice, core.Modes, core.ModeLabel(s.mode)).Label(tr("翻译类别")).Tooltip(tr("纠正单词、短语或句子识别")).Changed() {
+			if iconSelect(c, &s.modeChoice, core.Modes, "translate", tr("翻译类别"), tr("纠正单词、短语或句子识别")).Changed() {
 				s.run()
 			}
 			copyLabel, copyIcon := tr("复制"), "copy"
@@ -398,7 +398,7 @@ func (s *translation) view(c *ui.Context) {
 				copyLabel, copyIcon = tr("已复制"), "check"
 				c.After(s.copiedUntil.Sub(c.Now()))
 			}
-			if textButton(c, copyLabel, copyIcon).Label(tr("复制")).Disabled(s.text == "" && s.dictionary == nil).Clicked() {
+			if iconButton(c, copyIcon, tr("复制")).Tooltip(copyLabel).Disabled(s.text == "" && s.dictionary == nil).Clicked() {
 				mygo.Clipboard.WriteText(s.copyText())
 				s.copiedUntil = c.Now().Add(2 * time.Second)
 			}
@@ -459,7 +459,7 @@ func viewDictionary(c *ui.Context, d *core.Dictionary, speak func(word, language
 	space := uiSpacing.Dictionary
 	ui.Column(c).Gap(space.SectionGap).Children(func() {
 		ui.Column(c).Gap(space.MetadataGap).Children(func() {
-			ui.Row(c).Padding(metric("Space/4"), 0).Gap(space.MetadataGap).AlignItems(ui.Center).Children(func() {
+			ui.Row(c).Gap(space.MetadataGap).AlignItems(ui.Center).Children(func() {
 				ui.Text(c, d.Word).FontSize(metric("Type/Word")).Bold().Selectable().Shrink(1).MinWidth(0)
 				if speak != nil {
 					speak(d.Word, d.SourceLanguage)
@@ -484,15 +484,15 @@ func viewDictionary(c *ui.Context, d *core.Dictionary, speak func(word, language
 					}
 					ui.Column(c).Gap(space.PairGap).Children(func() {
 						ui.Text(c, tr(label)).FontSize(12).TextColor(t.TextMuted)
-						ui.Text(c, sense.Meaning).FontSize(16)
+						ui.Text(c, sense.Meaning).FontSize(15)
 					})
 					if sense.Usage != "" {
 						ui.Text(c, sense.Usage).FontSize(12).TextColor(t.TextMuted)
 					}
 					for _, example := range sense.Examples {
 						ui.Column(c).Gap(space.PairGap).Children(func() {
-							ui.Text(c, example.Text).FontSize(13)
-							ui.Text(c, example.Translation).FontSize(12).TextColor(t.TextMuted)
+							ui.Text(c, example.Text).FontSize(12)
+							ui.Text(c, example.Translation).FontSize(11).TextColor(t.TextMuted)
 						})
 					}
 				})

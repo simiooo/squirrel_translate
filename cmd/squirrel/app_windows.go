@@ -152,7 +152,7 @@ func (a *application) showToolbar(sel core.Selection) {
 func (a *application) toolbarView(c *ui.Context) {
 	t := minimalTheme(c)
 	s := uiSpacing.Toolbar
-	ui.Row(c).Fill().Padding(s.InsetY, s.InsetX).Gap(s.Gap).AlignItems(ui.Center).Background(t.Background).Children(func() {
+	ui.Row(c).Fill().Padding(s.InsetY, s.InsetX).Gap(s.Gap).AlignItems(ui.Center).Background(t.Surface).Children(func() {
 		ui.Box(c).Size(18, 24).Padding(0, s.GripX).DragWindow().Draw(func(p *ui.Painter, r ui.Rect) { drawIcon(p, r, "grip", t.TextMuted) })
 		if primaryButton(c, tr("翻译")).Clicked() {
 			snapshot := a.toolSelection
@@ -278,8 +278,8 @@ func (a *application) monitor() {
 
 func formRow(c *ui.Context, label string, content func()) {
 	s := uiSpacing.Main
-	ui.Row(c).Gap(s.InlineGap).AlignItems(ui.Center).Children(func() {
-		ui.Text(c, tr(label)).Width(s.LabelWidth).Shrink(0).FontSize(13).TextColor(c.Theme().TextMuted)
+	ui.Row(c).MinHeight(40).Padding(4, 0).Gap(s.InlineGap).AlignItems(ui.Center).Children(func() {
+		ui.Text(c, tr(label)).Width(s.LabelWidth).Shrink(0).FontSize(metric("Type/Label")).TextColor(c.Theme().TextMuted)
 		content()
 	})
 }

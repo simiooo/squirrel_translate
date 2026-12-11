@@ -190,36 +190,37 @@ func (a *application) updateSettings(c *ui.Context) {
 	if version == "" {
 		version = tr("开发版本")
 	}
-	sectionTitle(c, tr("软件更新"))
-	ui.Text(c, fmt.Sprintf(tr("当前版本：%s"), version)).FontSize(14)
-	ui.Text(c, tr("从 GitHub Releases 获取正式版；配置、词汇表和密钥将保留。")).FontSize(12).TextColor(colorToken(c, "Muted"))
-	automatic := !a.updates.prefs.Disabled
-	if check(c, &automatic, tr("自动检查更新（仅提示）")).Changed() {
-		a.updates.prefs.Disabled = !automatic
-		a.saveUpdatePreferences()
-	}
-	ui.Row(c).Gap(metric("Space/8")).Children(func() {
-		if textButton(c, tr("检查更新")).Disabled(a.updates.busy).Clicked() {
-			a.checkUpdates(true)
+	ui.Column(c).Gap(12).Children(func() {
+		ui.Text(c, fmt.Sprintf(tr("当前版本：%s"), version)).FontSize(14)
+		ui.Text(c, tr("从 GitHub Releases 获取正式版；配置、词汇表和密钥将保留。")).FontSize(12).TextColor(colorToken(c, "Muted"))
+		automatic := !a.updates.prefs.Disabled
+		if check(c, &automatic, tr("自动检查更新（仅提示）")).Changed() {
+			a.updates.prefs.Disabled = !automatic
+			a.saveUpdatePreferences()
 		}
-		if a.updates.release != nil {
-			if primaryButton(c, tr("下载更新并重启")).Disabled(a.updates.busy).Clicked() {
-				a.installUpdate()
+		ui.Row(c).Gap(metric("Space/8")).Children(func() {
+			if textButton(c, tr("检查更新")).Disabled(a.updates.busy).Clicked() {
+				a.checkUpdates(true)
 			}
+			if a.updates.release != nil {
+				if primaryButton(c, tr("下载更新并重启")).Disabled(a.updates.busy).Clicked() {
+					a.installUpdate()
+				}
+			}
+			if a.updates.busy && a.updates.cancel != nil {
+				if textButton(c, tr("取消")).Clicked() {
+					a.updates.cancel()
+				}
+			}
+		})
+		if a.updates.message != "" {
+			ui.Text(c, a.updates.message).FontSize(13).Selectable()
 		}
-		if a.updates.busy && a.updates.cancel != nil {
-			if textButton(c, tr("取消")).Clicked() {
-				a.updates.cancel()
+		if r := a.updates.release; r != nil {
+			ui.Text(c, tr("点击更新后，下载校验成功会自动退出并重新启动。")).FontSize(12).TextColor(colorToken(c, "Muted"))
+			if r.Notes != "" {
+				ui.Text(c, r.Notes).FontSize(12).Selectable()
 			}
 		}
 	})
-	if a.updates.message != "" {
-		ui.Text(c, a.updates.message).FontSize(13).Selectable()
-	}
-	if r := a.updates.release; r != nil {
-		ui.Text(c, tr("点击更新后，下载校验成功会自动退出并重新启动。")).FontSize(12).TextColor(colorToken(c, "Muted"))
-		if r.Notes != "" {
-			ui.Text(c, r.Notes).FontSize(12).Selectable()
-		}
-	}
 }

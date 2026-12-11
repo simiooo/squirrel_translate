@@ -209,6 +209,8 @@ type application struct {
 	demo, quitting, paused, busy                bool
 	tab                                         int
 	input, mode, target, status, search, lookup string
+	inputImagePNG                               []byte
+	inputImagePreview                           *ui.Bitmap
 	entries                                     []core.Entry
 	workspace                                   *translation
 	settingsTab                                 int

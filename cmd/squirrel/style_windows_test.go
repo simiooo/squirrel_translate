@@ -4,7 +4,7 @@ package main
 
 import (
 	"fmt"
-	"github.com/simiooo/squirrel_translate/internal/core"
+	"image"
 	"image/png"
 	"os"
 	"path/filepath"
@@ -12,7 +12,50 @@ import (
 	"time"
 
 	"github.com/egoist/mygo/ui"
+	"github.com/simiooo/squirrel_translate/design"
+	"github.com/simiooo/squirrel_translate/internal/core"
 )
+
+func TestIconButtonGeometryUsesCircularHitTarget(t *testing.T) {
+	for _, test := range []struct {
+		size  float32
+		glyph float32
+	}{{24, 14}, {28, 16}, {32, 18}} {
+		if got := iconButtonRadius(test.size); got != test.size/2 {
+			t.Fatalf("radius for %g = %g, want %g", test.size, got, test.size/2)
+		}
+		if got := iconGlyphSize(ui.Rect{W: test.size, H: test.size}); got != test.glyph {
+			t.Fatalf("glyph for %g = %g, want %g", test.size, got, test.glyph)
+		}
+	}
+}
+
+func TestPrimaryActionsUseFilledAccent(t *testing.T) {
+	for _, dark := range []bool{false, true} {
+		tt := ui.NewTester(func(c *ui.Context) {
+			minimalTheme(c)
+			ui.Row(c).Fill().Padding(12).Gap(12).Background(c.Theme().Background).Children(func() {
+				primaryButton(c, "保存")
+				primaryIconButton(c, "arrow", "开始翻译")
+			})
+		}, 240, 80)
+		tt.SetDark(dark)
+		for _, test := range []struct{ label, token string }{{"保存", "Accent"}, {"开始翻译", "Accent"}} {
+			r, ok := tt.Find(test.label)
+			if !ok {
+				t.Fatalf("missing %s", test.label)
+			}
+			want := ui.Hex(design.Tokens.Colors[map[bool]string{false: "Light/", true: "Dark/"}[dark]+test.token])
+			got := tt.Image().At(int(r.X+5), int(r.Y+r.H/2))
+			gr, gg, gb, _ := got.RGBA()
+			for _, pair := range [][2]uint32{{gr, uint32(want.R) * 257}, {gg, uint32(want.G) * 257}, {gb, uint32(want.B) * 257}} {
+				if diff := int32(pair[0]) - int32(pair[1]); diff > 512 || diff < -512 {
+					t.Fatalf("%s fill in dark=%v: got %v, want %v", test.label, dark, got, want)
+				}
+			}
+		}
+	}
+}
 
 func TestMinimalSelectKeepsKeyboardAndScrollBehavior(t *testing.T) {
 	value := "English"
@@ -140,6 +183,22 @@ func TestUIPreviews(t *testing.T) {
 	save("ui-toolbar-dark-2", toolbar)
 	home := ui.NewTester(a.view, 1040, 704)
 	save("ui-home", home)
+	previewImage := image.NewRGBA(image.Rect(0, 0, 96, 64))
+	for y := 0; y < 64; y++ {
+		for x := 0; x < 96; x++ {
+			i := previewImage.PixOffset(x, y)
+			previewImage.Pix[i+0] = 49
+			previewImage.Pix[i+1] = 94
+			previewImage.Pix[i+2] = 202
+			previewImage.Pix[i+3] = 255
+		}
+	}
+	a.inputImagePNG = []byte("preview")
+	a.inputImagePreview = ui.NewBitmap(previewImage)
+	home.Frame()
+	save("ui-image-input", home)
+	a.inputImagePNG = nil
+	a.inputImagePreview = nil
 	a.input = "The real voyage of discovery consists not in seeking new landscapes, but in having new eyes."
 	a.workspace = &translation{app: a, embedded: true, mode: "sentence", modeChoice: "自动", targetChoice: "自动", target: "简体中文", done: true,
 		text: "真正的发现之旅，不在于寻找新的风景，而在于拥有新的眼光。"}
@@ -210,6 +269,10 @@ func TestUIPreviews(t *testing.T) {
 	save("ui-loading-dark", progress)
 	s = &translation{mode: "sentence", modeChoice: "自动", targetChoice: "自动", target: "简体中文", done: true, text: "真正的发现之旅，不在于寻找新的风景，而在于拥有新的眼光。", selection: core.Selection{Text: "The real voyage of discovery consists not in seeking new landscapes, but in having new eyes."}}
 	save("ui-sentence", ui.NewTester(s.view, 520, 260))
+	screenshot := &screenshotResult{app: a, done: true, dictionary: &dictionary, targetChoice: "简体中文", cancel: func() {}}
+	save("ui-screenshot-dictionary", ui.NewTester(screenshot.view, 520, 360))
+	screenshot = &screenshotResult{app: a, done: true, text: "真正的发现之旅，不在于寻找新的风景，而在于拥有新的眼光。", targetChoice: "简体中文", cancel: func() {}}
+	save("ui-screenshot-sentence", ui.NewTester(screenshot.view, 520, 260))
 	s = &translation{mode: "phrase", modeChoice: "自动", targetChoice: "自动", target: "简体中文", done: true,
 		dictionary: &core.Dictionary{Word: "take into account", Lemma: "take into account", SourceLanguage: "en",
 			Senses: []core.Sense{{PartOfSpeech: "动词短语", Meaning: "考虑到；把……纳入考量", InContext: true}}}}

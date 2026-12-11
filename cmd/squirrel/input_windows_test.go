@@ -56,13 +56,46 @@ func TestInputStatesKeepTextAndNeighborGeometryStill(t *testing.T) {
 					}
 					after := tt.Image()
 					caret, _ := tt.TextCaret()
+					dominant := func(get func(int, int) color.Color) color.Color {
+						counts := make(map[[4]uint32]int)
+						var best [4]uint32
+						bestCount := 0
+						for y := y0; y < y1; y++ {
+							for x := x0; x < x1; x++ {
+								r, g, b, a := get(x, y).RGBA()
+								key := [4]uint32{r, g, b, a}
+								counts[key]++
+								if counts[key] > bestCount {
+									best, bestCount = key, counts[key]
+								}
+							}
+						}
+						return color.RGBA64{R: uint16(best[0]), G: uint16(best[1]), B: uint16(best[2]), A: uint16(best[3])}
+					}
+					beforeBg, afterBg := dominant(before.At), dominant(after.At)
+					abs := func(v int32) int32 {
+						if v < 0 {
+							return -v
+						}
+						return v
+					}
+					distance := func(a, b color.Color) uint32 {
+						ar, ag, ab, _ := a.RGBA()
+						br, bg, bb, _ := b.RGBA()
+						return uint32(max(max(abs(int32(ar)-int32(br)), abs(int32(ag)-int32(bg))), abs(int32(ab)-int32(bb)))) >> 8
+					}
 					for xy, pixel := range pixels {
+						if xy[0] < x0+6 || xy[0] > x1-6 || xy[1] < y0+6 || xy[1] > y1-6 {
+							continue
+						}
 						// The focused caret is expected to appear; the underlying
-						// glyphs and placeholder must stay at exactly the same pixels.
+						// glyph mask must stay put while the neutral fill changes.
 						if focused && float32(xy[0]) >= caret.X-1 && float32(xy[0]) <= caret.X+caret.W+1 {
 							continue
 						}
-						if pixel != after.At(xy[0], xy[1]) {
+						beforeText := distance(pixel, beforeBg) > 4
+						afterText := distance(after.At(xy[0], xy[1]), afterBg) > 4
+						if beforeText != afterText {
 							t.Fatalf("%s moved input text at %d,%d", state, xy[0], xy[1])
 						}
 					}

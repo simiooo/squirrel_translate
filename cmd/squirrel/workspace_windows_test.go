@@ -3,16 +3,22 @@
 package main
 
 import (
+	"bytes"
 	"context"
 	"fmt"
+	"image"
+	"image/png"
 	"os"
 	"os/exec"
+	"path/filepath"
+	"strings"
 	"testing"
 	"time"
 	"unsafe"
 
 	"github.com/egoist/mygo"
 	"github.com/egoist/mygo/ui"
+	"github.com/simiooo/squirrel_translate/design"
 	"github.com/simiooo/squirrel_translate/internal/core"
 	"github.com/simiooo/squirrel_translate/internal/native"
 	"golang.org/x/sys/windows"
@@ -32,15 +38,139 @@ func TestWorkspaceNavigationAndSettingsRemainReachable(t *testing.T) {
 		if err := tt.Click("导航：设置"); err != nil {
 			t.Fatal(err)
 		}
+		tt.Frame()
 		for _, group := range []struct{ tab, field string }{{"模型", "模型名称"}, {"翻译", "首选语言"}, {"快捷键", "全局快捷键"}, {"外观", "应用主题"}} {
 			if err := tt.Click("设置：" + group.tab); err != nil {
 				t.Fatal(err)
 			}
+			tt.Frame()
 			if r, ok := tt.Find(group.field); !ok || r.W < 32 || r.Y+r.H > float32(size[1]) {
 				t.Fatalf("unreachable %s: %+v", group.field, r)
 			}
 		}
 		_ = tt.Click("导航：翻译")
+	}
+}
+
+func TestWorkspaceHomeUsesCompactControls(t *testing.T) {
+	a := &application{cfg: core.DefaultConfig(), draft: core.DefaultConfig(), mode: "自动", target: "自动"}
+	tt := ui.NewTester(a.view, 1040, 704)
+	visible := make(map[string]bool)
+	for _, line := range tt.Texts() {
+		visible[line] = true
+	}
+	for _, unwanted := range []string{productName(), tr("原文 · 自动识别"), tr("粘贴"), tr("划词翻译已开启"), fmt.Sprintf(tr("%d 字符"), 0)} {
+		if visible[unwanted] {
+			t.Fatalf("compact workspace still shows %q", unwanted)
+		}
+	}
+	placeholder := a.inputPlaceholder()
+	for _, hint := range []string{tr("划词翻译"), a.cfg.Shortcut, tr("截图翻译"), a.cfg.ScreenshotShortcut} {
+		if !strings.Contains(placeholder, hint) {
+			t.Fatalf("placeholder %q does not include %q", placeholder, hint)
+		}
+	}
+	for _, label := range []string{"开始翻译", "截图翻译", "演示模式", "清空", "目标语言", "粘贴图片", "选择图片"} {
+		if r, ok := tt.Find(label); !ok || r.W < 24 || r.H < 24 {
+			t.Fatalf("compact control %q missing or too small: %+v", label, r)
+		}
+	}
+	if err := tt.Click("目标语言"); err != nil {
+		t.Fatal(err)
+	}
+	if err := tt.Click("English"); err != nil {
+		t.Fatal(err)
+	}
+	if a.target != "English" {
+		t.Fatalf("target language = %q, want English", a.target)
+	}
+	a.input = "clear me"
+	tt.Frame()
+	if err := tt.Click("清空"); err != nil {
+		t.Fatal(err)
+	}
+	if a.input != "" {
+		t.Fatalf("clear left %q", a.input)
+	}
+}
+
+func TestCompactWorkspaceKeepsCardCornersAndIconActions(t *testing.T) {
+	a := &application{cfg: core.DefaultConfig(), draft: core.DefaultConfig(), mode: "自动", target: "自动"}
+	a.input = "The real voyage of discovery consists not in seeking new landscapes, but in having new eyes."
+	a.workspace = &translation{app: a, embedded: true, mode: "sentence", modeChoice: "自动", targetChoice: "自动", target: "简体中文", done: true, text: "真正的发现之旅，不在于寻找新的风景，而在于拥有新的眼光。"}
+	for _, dark := range []bool{false, true} {
+		tt := ui.NewTester(a.view, 640, 480)
+		tt.SetDark(dark)
+		for _, label := range []string{"翻译输入卡片", "译文卡片"} {
+			r, ok := tt.Find(label)
+			if !ok {
+				t.Fatalf("missing %s", label)
+			}
+			img := tt.Image()
+			canvas := ui.Hex(design.Tokens.Colors[map[bool]string{false: "Light/", true: "Dark/"}[dark]+"Canvas"])
+			cr, cg, cb := uint32(canvas.R)*257, uint32(canvas.G)*257, uint32(canvas.B)*257
+			for _, xy := range [][2]int{{int(r.X) + 1, int(r.Y+r.H) - 2}, {int(r.X+r.W) - 2, int(r.Y+r.H) - 2}} {
+				gr, gg, gb, _ := img.At(xy[0], xy[1]).RGBA()
+				if gr != cr || gg != cg || gb != cb {
+					t.Fatalf("%s bottom corner is not clipped in dark=%v: %v", label, dark, img.At(xy[0], xy[1]))
+				}
+			}
+		}
+		for _, label := range []string{"复制", "翻译类别"} {
+			r, ok := tt.Find(label)
+			if !ok || r.W != uiSpacing.Controls.IconButtonSize || r.H != uiSpacing.Controls.IconButtonSize {
+				t.Fatalf("%s is not a compact icon action: %+v", label, r)
+			}
+		}
+		for _, line := range tt.Texts() {
+			if line == "句子 / 段落" {
+				t.Fatal("translation mode caption is still visible")
+			}
+		}
+	}
+}
+
+func TestInputImageNormalizesAndCanBeRemoved(t *testing.T) {
+	img := image.NewRGBA(image.Rect(0, 0, 3000, 20))
+	var data bytes.Buffer
+	if err := png.Encode(&data, img); err != nil {
+		t.Fatal(err)
+	}
+	a := &application{input: "old text"}
+	if err := a.setInputImage(data.Bytes()); err != nil {
+		t.Fatal(err)
+	}
+	if a.input != "" || len(a.inputImagePNG) == 0 || a.inputImagePreview == nil {
+		t.Fatalf("image input did not replace text: input=%q png=%d preview=%v", a.input, len(a.inputImagePNG), a.inputImagePreview)
+	}
+	decoded, err := png.Decode(bytes.NewReader(a.inputImagePNG))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got := decoded.Bounds().Dx(); got != maxInputImageEdge {
+		t.Fatalf("normalized width = %d, want %d", got, maxInputImageEdge)
+	}
+	path := filepath.Join(t.TempDir(), "input.png")
+	if err := os.WriteFile(path, data.Bytes(), 0600); err != nil {
+		t.Fatal(err)
+	}
+	fromFile := &application{}
+	fromFile.loadInputImageFiles([]string{path})
+	if len(fromFile.inputImagePNG) == 0 || fromFile.inputImagePreview == nil {
+		t.Fatal("file input did not create an image attachment")
+	}
+	tt := ui.NewTester(a.view, 1040, 704)
+	if _, ok := tt.Find("移除图片"); !ok {
+		t.Fatal("image preview remove control missing")
+	}
+	if err := tt.Click("移除图片"); err != nil {
+		t.Fatal(err)
+	}
+	if len(a.inputImagePNG) != 0 || a.inputImagePreview != nil {
+		t.Fatal("remove image left input state behind")
+	}
+	if _, _, err := normalizeInputImage([]byte("not an image")); err == nil {
+		t.Fatal("invalid image was accepted")
 	}
 }
 
@@ -67,6 +197,7 @@ func TestVocabularyListDetailAndNarrowBack(t *testing.T) {
 	if err := tt.Click("返回词汇列表"); err != nil {
 		t.Fatal(err)
 	}
+	tt.Frame()
 	if _, ok := tt.Find("词条：bank"); !ok {
 		t.Fatal("back did not restore list")
 	}

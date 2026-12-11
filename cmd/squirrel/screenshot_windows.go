@@ -169,7 +169,7 @@ func (ov *screenshotOverlay) view(c *ui.Context) {
 		return false
 	})
 
-	accent := colorToken(c, "Accent")
+	accent := colorToken(c, "Secondary")
 	root.DrawOver(func(p *ui.Painter, r ui.Rect) {
 		dim := ui.RGBA(0, 0, 0, 0.42)
 		if !ov.selecting {
@@ -211,7 +211,7 @@ func (ov *screenshotOverlay) view(c *ui.Context) {
 		}
 		if !ov.selecting {
 			hint := ui.Row(c).Absolute().Top(24).Left(max(16, viewW/2-145)).Padding(8, 14).Radius(metric("Radius/Control")).
-				Background(t.Background.Alpha(0.92)).Border(1, t.Border).Shadow(0, 4, 18, 0, ui.RGBA(0, 0, 0, 0.2)).PassThrough()
+				Background(t.Background.Alpha(0.92)).Shadow(0, 4, 18, 0, ui.RGBA(0, 0, 0, 0.2)).PassThrough()
 			hint.Children(func() {
 				ui.Text(c, tr("拖动选择翻译区域 · 右键或 Esc 取消")).FontSize(13).TextColor(t.Text).SingleLine()
 			})

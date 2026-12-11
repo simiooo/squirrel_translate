@@ -44,6 +44,7 @@ func TestScreenshotResultKeepsCompactControlsAboveText(t *testing.T) {
 		t.Fatal("translation text not rendered")
 	}
 	var controls [3]ui.Rect
+	barWidth := 3*screenshotActionSize + 2*uiSpacing.Translation.HeaderGap
 	for i, label := range []string{"复制", "置顶", "关闭"} {
 		r, found := tt.Find(label)
 		if !found {
@@ -52,7 +53,7 @@ func TestScreenshotResultKeepsCompactControlsAboveText(t *testing.T) {
 		if r.W > screenshotActionSize || r.H > screenshotActionSize {
 			t.Fatalf("control %q was not compact: %+v", label, r)
 		}
-		if r.Y < 0 || r.Y+r.H > textBefore.Y || r.X < 300 || r.X+r.W > 420 {
+		if r.Y < uiSpacing.Translation.HeaderTop || r.Y+r.H > textBefore.Y || r.X < 420-uiSpacing.Translation.InsetX-barWidth || r.X+r.W > 420-uiSpacing.Translation.InsetX+0.5 {
 			t.Fatalf("control %q overlaps text or left the top-right action bar: %+v text=%+v", label, r, textBefore)
 		}
 		controls[i] = r
