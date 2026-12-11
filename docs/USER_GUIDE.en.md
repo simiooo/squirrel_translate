@@ -71,7 +71,7 @@ The default follows your system: Chinese locales use Simplified Chinese; other l
 | --- | --- |
 | Translate a selection | Select text in another app, then click Translate on the selection toolbar |
 | Translate with a shortcut | Select text and press **Ctrl+Alt+T**; change it under Settings → Shortcuts |
-| Translate a screenshot | Press **Ctrl+Alt+S** and drag a screen region; words and phrases show dictionary details, while sentences and paragraphs show translations |
+| Translate a screenshot | Press **Ctrl+Alt+S** and drag a screen region; words and phrases show dictionary details and can be saved, while sentences and paragraphs show translations |
 | Translate the clipboard | Copy text, then choose clipboard translation from the tray menu |
 | Type manually | Enter or paste text in the main window and click Translate |
 | Keep a translation window | Pin it; later selections will not replace its content |
@@ -81,7 +81,7 @@ The default follows your system: Chinese locales use Simplified Chinese; other l
 
 Translation windows support copy, stop, and retranslate. Unpinned windows close when you leave them and cancel unfinished requests. If automatic classification is incorrect, switch to word, phrase, or sentence / paragraph mode. Sentence translations cannot be saved as vocabulary entries.
 
-Screenshot translation classifies the captured content automatically. Words and phrases show pronunciation, part of speech, and definitions, with a speaker button for reading aloud; sentences and paragraphs keep the Markdown translation. A visual model performs the recognition, so blurry images may occasionally be misclassified.
+Screenshot translation classifies the captured content automatically. Words and phrases show pronunciation, part of speech, and definitions, with a speaker button for reading aloud and a save button in the hover toolbar; sentences and paragraphs keep the Markdown translation. A visual model performs the recognition, so blurry images may occasionally be misclassified.
 
 ## Update and uninstall
 

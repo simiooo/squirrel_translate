@@ -363,7 +363,7 @@ func demo(ctx context.Context, req Request, emit Emit) error {
 		if target == "" || target == "自动" {
 			target = req.Config.PrimaryLanguage
 		}
-		text := fmt.Sprintf("**本地演示 · 截图翻译**\n\n已捕获区域（%d × %d px），真实模型开启后将识别图中的文字并流式翻译为 **%s**。\n\n将鼠标移入窗口右上角可复制、置顶或关闭；直接拖动可选中文字，按住片刻可拖动窗口。", req.Selection.Bounds.Width, req.Selection.Bounds.Height, target)
+		text := fmt.Sprintf("**本地演示 · 截图翻译**\n\n已捕获区域（%d × %d px），真实模型开启后将识别图中的文字并流式翻译为 **%s**。\n\n将鼠标移入窗口右上角可复制、收藏、置顶或关闭；直接拖动可选中文字，按住片刻可拖动窗口。", req.Selection.Bounds.Width, req.Selection.Bounds.Height, target)
 		for _, r := range text {
 			select {
 			case <-ctx.Done():

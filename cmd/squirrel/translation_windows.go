@@ -512,15 +512,23 @@ func (s *translation) lookupWord(word string) {
 }
 
 func (s *translation) collectionLabel() (string, string) {
-	if !s.done {
+	var entries []core.Entry
+	if s.app != nil {
+		entries = s.app.entries
+	}
+	return dictionaryCollectionLabel(s.done, s.saveFailed, s.dictionary, s.target, entries)
+}
+
+func dictionaryCollectionLabel(done, saveFailed bool, dictionary *core.Dictionary, target string, entries []core.Entry) (string, string) {
+	if !done {
 		return tr("生成中"), tr("释义生成完成后可收藏")
 	}
-	if s.saveFailed {
+	if saveFailed {
 		return tr("重试收藏"), tr("上次保存失败，点击重试")
 	}
-	if s.dictionary != nil && s.app != nil {
-		for _, entry := range s.app.entries {
-			if store.Matches(entry, s.dictionary.Lemma, s.dictionary.SourceLanguage, s.target) {
+	if dictionary != nil {
+		for _, entry := range entries {
+			if store.Matches(entry, dictionary.Lemma, dictionary.SourceLanguage, target) {
 				return tr("已收藏"), tr("点击更新已收藏的释义")
 			}
 		}

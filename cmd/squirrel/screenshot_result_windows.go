@@ -19,8 +19,8 @@ import (
 // screenshotResult is a frameless floating translation result window designed
 // for screenshot translations:
 //   - No permanent header or footer chrome; translated text fills the card.
-//   - Hovering into the window reveals 3 controls in the top-right corner
-//     (Copy, Pin, Close) without shifting text layout.
+//   - Hovering into the window reveals Copy, Pin and Close controls, plus Save
+//     for dictionary results, without shifting text layout.
 //   - Pressing and dragging selects text immediately; holding still for a
 //     short moment anywhere outside controls drags the window smoothly.
 //   - Closing deterministically cancels the LLM stream, detaches native hooks,
@@ -39,6 +39,7 @@ type screenshotResult struct {
 	pinned        bool
 	closed        bool
 	done          bool
+	saveFailed    bool
 	demo          bool
 	answerStarted bool
 	dragging      bool
@@ -252,6 +253,7 @@ func (s *screenshotResult) release() {
 	s.reasoning = ""
 	s.err = ""
 	s.notice = ""
+	s.saveFailed = false
 	s.loading = thoughtLine{}
 	s.md = markdown.Options{}
 	s.dragging = false
@@ -272,6 +274,7 @@ func (s *screenshotResult) run() {
 	ctx, cancel := context.WithCancel(context.Background())
 	s.cancel = cancel
 	s.done = false
+	s.saveFailed = false
 	s.err = ""
 	s.notice = ""
 	s.text = ""
@@ -365,6 +368,93 @@ func (s *screenshotResult) copyText() string {
 		return dictionaryCopyText(s.dictionary)
 	}
 	return s.text
+}
+
+func (s *screenshotResult) collectionLabel() (string, string) {
+	var entries []core.Entry
+	if s.app != nil {
+		entries = s.app.entries
+	}
+	return dictionaryCollectionLabel(s.done, s.saveFailed, s.dictionary, s.collectionTarget(), entries)
+}
+
+func (s *screenshotResult) collectionTarget() string {
+	cfg := core.DefaultConfig()
+	if s.app != nil {
+		cfg = s.app.cfg
+	}
+	word := ""
+	if s.dictionary != nil {
+		word = s.dictionary.Word
+	}
+	return core.Target(word, s.targetChoice, cfg)
+}
+
+func (s *screenshotResult) saveWord() {
+	if s.closed || !s.done || s.dictionary == nil {
+		return
+	}
+	defer func() {
+		if s.window != nil {
+			s.window.Invalidate()
+		}
+	}()
+	s.saveFailed = true
+	if s.err != "" || core.Validate.Struct(s.dictionary) != nil {
+		s.notice = tr("释义尚不完整，请重新翻译后收藏")
+		return
+	}
+	if s.app == nil || s.app.store == nil {
+		s.notice = tr("收藏失败：") + tr("词汇表不可用")
+		return
+	}
+	kind := "phrase"
+	if core.Classify(s.dictionary.Word) == "word" {
+		kind = "word"
+	}
+	source := s.selection.Source
+	if source == "" {
+		source = tr("截图翻译")
+	}
+	if s.demo {
+		source = "本地演示 · " + source
+	}
+	added, err := s.app.store.Save(core.Entry{
+		Kind:           kind,
+		SourceLanguage: s.dictionary.SourceLanguage,
+		TargetLanguage: s.collectionTarget(),
+		Definition:     *s.dictionary,
+		Source:         source,
+	})
+	if err != nil {
+		s.notice = tr("收藏失败：") + err.Error()
+		return
+	}
+	s.saveFailed = false
+	entries, err := s.app.store.List()
+	if err != nil {
+		s.notice = tr("已保存，但词汇表刷新失败：") + err.Error()
+		return
+	}
+	s.app.entries = entries
+	if s.app.window != nil {
+		s.app.window.Invalidate()
+	}
+	for _, session := range s.app.sessions {
+		if session.window != nil && !session.closed {
+			session.window.Invalidate()
+		}
+	}
+	for _, session := range s.app.imageSessions {
+		if session.window != nil && !session.closed {
+			session.window.Invalidate()
+		}
+	}
+	if added {
+		s.notice = tr("已加入词汇表")
+	} else {
+		s.notice = tr("词汇表中的释义已更新")
+	}
 }
 
 func (s *screenshotResult) view(c *ui.Context) {
@@ -477,6 +567,16 @@ func (s *screenshotResult) view(c *ui.Context) {
 					c.WriteClipboard(s.copyText())
 					s.copiedUntil = c.Now().Add(2 * time.Second)
 				}
+				if s.dictionary != nil {
+					saveLabel, saveHint := s.collectionLabel()
+					saveIcon := "star"
+					if saveLabel == tr("已收藏") {
+						saveIcon = "star-filled"
+					}
+					if iconButton(c, saveIcon, tr("加入词汇表")).Tooltip(saveLabel + " · " + saveHint).Disabled(!s.done).Clicked() {
+						s.saveWord()
+					}
+				}
 				if pinToggle(c, &s.pinned).Changed() && s.window != nil {
 					s.window.SetAlwaysOnTop(s.pinned)
 				}
@@ -487,7 +587,11 @@ func (s *screenshotResult) view(c *ui.Context) {
 			controlsRect = bar.Bounds()
 			if controlsRect.W <= 0 || controlsRect.H <= 0 {
 				btn := uiSpacing.Controls.IconButtonSize
-				barW := 3*btn + 12
+				controlCount := float32(3)
+				if s.dictionary != nil {
+					controlCount = 4
+				}
+				barW := controlCount*btn + 12
 				barH := btn + 8
 				controlsRect = ui.Rect{X: max(0, viewW-8-barW), Y: 8, W: barW, H: barH}
 			}

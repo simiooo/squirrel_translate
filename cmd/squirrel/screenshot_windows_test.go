@@ -11,6 +11,7 @@ import (
 	"github.com/egoist/mygo/ui"
 	"github.com/simiooo/squirrel_translate/internal/core"
 	"github.com/simiooo/squirrel_translate/internal/llm"
+	"github.com/simiooo/squirrel_translate/internal/store"
 )
 
 func TestConfigRejectsDuplicateScreenshotShortcut(t *testing.T) {
@@ -28,7 +29,7 @@ func TestConfigRejectsDuplicateScreenshotShortcut(t *testing.T) {
 	}
 }
 
-func TestScreenshotResultHoverRevealsThreeControlsWithoutShiftingText(t *testing.T) {
+func TestScreenshotResultTextHoverRevealsThreeControlsWithoutShiftingText(t *testing.T) {
 	s := &screenshotResult{
 		text:   "第一段截图译文，用于验证悬停控件与文本选择互不干扰。",
 		done:   true,
@@ -71,6 +72,9 @@ func TestScreenshotResultHoverRevealsThreeControlsWithoutShiftingText(t *testing
 	}
 	if !(controls[0].X < controls[1].X && controls[1].X < controls[2].X) {
 		t.Fatalf("expected top-right order Copy -> Pin -> Close, got %+v", controls)
+	}
+	if _, found := tt.Find("加入词汇表"); found {
+		t.Fatal("sentence screenshot should not expose vocabulary collection")
 	}
 
 	// Body area remains eligible for long-press dragging.
@@ -150,6 +154,9 @@ func TestScreenshotResultRendersDictionaryAndCopiesDetails(t *testing.T) {
 		}
 	}
 	tt.Move(120, 120)
+	if _, found := tt.Find("加入词汇表"); !found {
+		t.Fatal("dictionary screenshot did not expose vocabulary collection")
+	}
 	if err := tt.Click("复制"); err != nil {
 		t.Fatal(err)
 	}
@@ -161,6 +168,89 @@ func TestScreenshotResultRendersDictionaryAndCopiesDetails(t *testing.T) {
 	}
 	if !s.closed || s.dictionary != nil {
 		t.Fatalf("close did not release dictionary state: closed=%v dictionary=%+v", s.closed, s.dictionary)
+	}
+}
+
+func TestScreenshotResultCollectionPersistsWordAndPhraseAndReportsState(t *testing.T) {
+	for _, word := range []string{"bank", "take care"} {
+		t.Run(word, func(t *testing.T) {
+			db, err := store.New(t.TempDir())
+			if err != nil {
+				t.Fatal(err)
+			}
+			cfg := core.DefaultConfig()
+			a := &application{cfg: cfg, store: db, sessions: map[uint64]*translation{}, imageSessions: map[uint64]*screenshotResult{}}
+			s := &screenshotResult{
+				app:          a,
+				id:           1,
+				done:         true,
+				targetChoice: "自动",
+				selection:    core.Selection{Source: "截图翻译"},
+				dictionary: &core.Dictionary{
+					Word:           word,
+					Lemma:          word,
+					SourceLanguage: "en",
+					Senses:         []core.Sense{{PartOfSpeech: "n.", Meaning: "测试释义"}},
+				},
+			}
+			a.imageSessions[s.id] = s
+			tt := ui.NewTester(s.view, 420, 360)
+			tt.Move(120, 120)
+			if label, _ := s.collectionLabel(); label != "收藏" {
+				t.Fatalf("initial collection state = %q", label)
+			}
+			if err := tt.Click("加入词汇表"); err != nil {
+				t.Fatal(err)
+			}
+			if s.notice != "已加入词汇表" {
+				t.Fatalf("save click did not succeed: %s", s.notice)
+			}
+			entries, err := db.List()
+			if err != nil || len(entries) != 1 {
+				t.Fatalf("screenshot entry was not persisted: %+v %v", entries, err)
+			}
+			wantKind := "phrase"
+			if core.Classify(word) == "word" {
+				wantKind = "word"
+			}
+			if entries[0].Kind != wantKind || entries[0].Source != "截图翻译" || entries[0].TargetLanguage != core.Target(word, "自动", cfg) {
+				t.Fatalf("saved screenshot metadata is wrong: %+v", entries[0])
+			}
+			if label, _ := s.collectionLabel(); label != "已收藏" {
+				t.Fatalf("saved collection state = %q", label)
+			}
+			if err := tt.Click("加入词汇表"); err != nil {
+				t.Fatal(err)
+			}
+			entries, err = db.List()
+			if err != nil || len(entries) != 1 || s.notice != "词汇表中的释义已更新" {
+				t.Fatalf("second save duplicated or lost the entry: %+v %v %s", entries, err, s.notice)
+			}
+		})
+	}
+}
+
+func TestScreenshotResultCollectionGuardsIncompleteGeneration(t *testing.T) {
+	db, err := store.New(t.TempDir())
+	if err != nil {
+		t.Fatal(err)
+	}
+	s := &screenshotResult{
+		app:        &application{cfg: core.DefaultConfig(), store: db},
+		done:       false,
+		dictionary: &core.Dictionary{Word: "bank", Lemma: "bank", SourceLanguage: "en", Senses: []core.Sense{{PartOfSpeech: "n.", Meaning: "银行"}}},
+	}
+	s.saveWord()
+	if label, _ := s.collectionLabel(); label != "生成中" {
+		t.Fatalf("incomplete collection state = %q", label)
+	}
+	if entries, _ := db.List(); len(entries) != 0 {
+		t.Fatal("incomplete screenshot dictionary was saved")
+	}
+	s.done = true
+	s.saveFailed = true
+	if label, _ := s.collectionLabel(); label != "重试收藏" {
+		t.Fatalf("failed collection state = %q", label)
 	}
 }
 
