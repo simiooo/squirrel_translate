@@ -207,6 +207,9 @@ type application struct {
 	openAtLogin                                 bool
 	advanced                                    bool
 	demo, quitting, paused, busy                bool
+	navCollapsed                                bool
+	navProgress                                 float32
+	navInitialized                              bool
 	tab                                         int
 	input, mode, target, status, search, lookup string
 	inputImagePNG                               []byte

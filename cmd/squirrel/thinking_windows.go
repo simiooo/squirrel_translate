@@ -3,6 +3,7 @@
 package main
 
 import (
+	"math"
 	"strings"
 	"time"
 	"unicode/utf16"
@@ -43,9 +44,9 @@ func (line *thoughtLine) view(c *ui.Context, reasoning string, available ...floa
 	if len(available) > 0 && available[0] > 0 {
 		width = available[0]
 	}
-	width = max(1, width-14-space.LoadingGap)
+	width = max(1, width-16-space.LoadingGap)
 	text, start := thoughtTail(reasoning)
-	font := ui.Font{Family: theme.Font, Size: 13, Lang: c.Locale()}
+	font := ui.Font{Family: theme.Font, Size: 12, Lang: c.Locale()}
 	if line.layout == nil || text != line.text || width != line.width || font != line.font {
 		layout := ui.ShapeText(text, font, width)
 		units := 0
@@ -67,7 +68,7 @@ func (line *thoughtLine) view(c *ui.Context, reasoning string, available ...floa
 		}
 	}
 	ui.Row(c).Gap(space.LoadingGap).AlignItems(ui.Center).Shrink(0).Children(func() {
-		ui.Spinner(c).Label(tr("翻译中")).Size(14, 14)
+		thinkingDots(c)
 		if text != "" {
 			layout, last := line.layout, line.lastRow
 			ui.Box(c).Grow(1).MinWidth(0).Height(max(last.H, font.Size*space.LoadingLineHeight)).AlignItems(ui.Center).Justify(ui.Center).Children(func() {
@@ -78,6 +79,23 @@ func (line *thoughtLine) view(c *ui.Context, reasoning string, available ...floa
 					})
 				})
 			})
+		}
+	})
+}
+
+func thinkingDots(c *ui.Context) {
+	theme := c.Theme()
+	phase := float64(c.Now().UnixNano()) / float64(time.Second)
+	if !c.Preferences().ReduceMotion {
+		c.AnimationFrame()
+	}
+	ui.Box(c).Size(16, 16).Label(tr("翻译中")).Draw(func(p *ui.Painter, r ui.Rect) {
+		for i := 0; i < 3; i++ {
+			alpha := float32(.45)
+			if !c.Preferences().ReduceMotion {
+				alpha = float32(.3 + .7*(1+math.Sin(phase*2*math.Pi-float64(i)*.8))/2)
+			}
+			p.Fill(ui.Rect{X: r.X + 2 + float32(i)*5, Y: r.Y + 6.5, W: 3, H: 3}, theme.TextMuted.Alpha(alpha), 1.5)
 		}
 	})
 }

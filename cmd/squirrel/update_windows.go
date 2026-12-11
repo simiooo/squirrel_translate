@@ -190,8 +190,8 @@ func (a *application) updateSettings(c *ui.Context) {
 	if version == "" {
 		version = tr("开发版本")
 	}
-	ui.Column(c).Gap(12).Children(func() {
-		ui.Text(c, fmt.Sprintf(tr("当前版本：%s"), version)).FontSize(14)
+	ui.Column(c).Gap(8).Children(func() {
+		ui.Text(c, fmt.Sprintf(tr("当前版本：%s"), version)).FontSize(12)
 		ui.Text(c, tr("从 GitHub Releases 获取正式版；配置、词汇表和密钥将保留。")).FontSize(12).TextColor(colorToken(c, "Muted"))
 		automatic := !a.updates.prefs.Disabled
 		if check(c, &automatic, tr("自动检查更新（仅提示）")).Changed() {
@@ -214,7 +214,7 @@ func (a *application) updateSettings(c *ui.Context) {
 			}
 		})
 		if a.updates.message != "" {
-			ui.Text(c, a.updates.message).FontSize(13).Selectable()
+			ui.Text(c, a.updates.message).FontSize(12).Selectable()
 		}
 		if r := a.updates.release; r != nil {
 			ui.Text(c, tr("点击更新后，下载校验成功会自动退出并重新启动。")).FontSize(12).TextColor(colorToken(c, "Muted"))

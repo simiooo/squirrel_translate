@@ -332,10 +332,24 @@ func drawIcon(p *ui.Painter, r ui.Rect, name string, color ui.Color) {
 		return
 	}
 	cx, cy := r.X+r.W/2, r.Y+r.H/2
-	p.Transform(ui.Scaling(glyph/18, glyph/18), cx, cy, func() {
+	sx, sy := iconOpticalScale(name)
+	p.Transform(ui.Scaling(glyph/18*sx, glyph/18*sy), cx, cy, func() {
 		x, y := cx-9, cy-9
 		var path ui.Path
 		switch name {
+		case "panel-left":
+			path.MoveTo(x+2, y+4).CubeTo(x+2, y+2.5, x+3, y+2, x+4.5, y+2).LineTo(x+14, y+2).
+				CubeTo(x+15.5, y+2, x+16, y+3, x+16, y+4.5).LineTo(x+16, y+14).
+				CubeTo(x+16, y+15.5, x+15, y+16, x+13.5, y+16).LineTo(x+4.5, y+16).
+				CubeTo(x+3, y+16, x+2, y+15, x+2, y+13.5).Close()
+			path.MoveTo(x+7, y+3).LineTo(x+7, y+15)
+		case "hand":
+			path.MoveTo(x+5, y+9).LineTo(x+5, y+5).CubeTo(x+5, y+3.5, x+7, y+3.5, x+7, y+5).LineTo(x+7, y+8).
+				MoveTo(x+7, y+8).LineTo(x+7, y+3).CubeTo(x+7, y+1.5, x+9, y+1.5, x+9, y+3).LineTo(x+9, y+8).
+				MoveTo(x+9, y+8).LineTo(x+9, y+4).CubeTo(x+9, y+2.5, x+11, y+2.5, x+11, y+4).LineTo(x+11, y+9).
+				MoveTo(x+11, y+9).LineTo(x+11, y+6).CubeTo(x+11, y+4.5, x+13, y+4.5, x+13, y+6).LineTo(x+13, y+11).
+				CubeTo(x+13, y+14, x+11.5, y+16, x+9, y+16).CubeTo(x+7, y+16, x+6, y+15, x+5, y+13).LineTo(x+2, y+9).
+				CubeTo(x+1, y+7.5, x+3, y+6.5, x+4, y+8).Close()
 		case "speaker":
 			x -= .875 // Center the path's actual bounds, including the curved waves.
 			path.MoveTo(x+2, y+7).LineTo(x+5, y+7).LineTo(x+9, y+3).LineTo(x+9, y+15).LineTo(x+5, y+11).LineTo(x+2, y+11).Close()
@@ -408,10 +422,6 @@ func drawIcon(p *ui.Painter, r ui.Rect, name string, color ui.Color) {
 				CubeTo(x+14, y+17, x+17, y+14, x+17, y+9).CubeTo(x+17, y+4, x+14, y+1, x+9, y+1).Close()
 			path.MoveTo(x+1, y+9).LineTo(x+17, y+9)
 			path.MoveTo(x+9, y+1).CubeTo(x+5, y+5, x+5, y+13, x+9, y+17).CubeTo(x+13, y+13, x+13, y+5, x+9, y+1)
-		case "demo":
-			path.MoveTo(x+7, y+2).LineTo(x+11, y+2).MoveTo(x+8, y+2).LineTo(x+8, y+7).LineTo(x+3, y+15).
-				CubeTo(x+2, y+17, x+4, y+17, x+14, y+17).CubeTo(x+16, y+17, x+17, y+15, x+12, y+7).LineTo(x+10, y+2)
-			path.MoveTo(x+5, y+12).LineTo(x+13, y+12)
 		case "screenshot":
 			path.MoveTo(x+2, y+6).LineTo(x+2, y+2).LineTo(x+6, y+2).
 				MoveTo(x+12, y+2).LineTo(x+16, y+2).LineTo(x+16, y+6).
@@ -421,6 +431,19 @@ func drawIcon(p *ui.Painter, r ui.Rect, name string, color ui.Color) {
 		}
 		p.StrokePath(&path, 1.65, color)
 	})
+}
+
+func iconOpticalScale(name string) (float32, float32) {
+	switch name {
+	case "refresh":
+		return 16.0 / 14.0, 1
+	case "copy":
+		return 16.0 / 12.0, 16.0 / 14.0
+	case "translate":
+		return 16.0 / 17.0, 1
+	default:
+		return 1, 1
+	}
 }
 
 func iconGlyphSize(r ui.Rect) float32 {

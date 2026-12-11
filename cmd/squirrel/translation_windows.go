@@ -310,14 +310,11 @@ func (s *translation) view(c *ui.Context) {
 	ui.Column(c).Fill().MinHeight(0).Radius(metric("Radius/Window")).Background(t.Surface).Clip().Children(func() {
 		if !s.embedded {
 			ui.Row(c).Padding(space.HeaderTop, space.InsetX, space.HeaderBottom).Gap(space.HeaderGap).AlignItems(ui.Center).Children(func() {
-				ui.Text(c, tr("翻译")).FontSize(15).Bold().DragWindow()
+				ui.Text(c, tr("翻译")).FontSize(14).Bold().DragWindow()
 				if iconButton(c, "refresh", tr("重新翻译")).Clicked() {
 					s.run()
 				}
 				ui.Box(c).Grow(1).Height(32).DragWindow()
-				if s.demo {
-					ui.Text(c, tr("演示")).FontSize(12).TextColor(t.TextMuted)
-				}
 				language := s.targetChoice
 				if language == "自动" && s.target != "" {
 					language = s.target
@@ -337,7 +334,7 @@ func (s *translation) view(c *ui.Context) {
 		contentY := space.ContentY
 		if s.embedded {
 			inset = space.InsetX
-			contentY = space.ContentY
+			contentY = metric("Space/12") + metric("Control/Height") + metric("Space/4")
 		}
 		ui.List(c, &s.body, 1, func(i int) {
 			if !s.done && !s.answerStarted {
@@ -349,7 +346,7 @@ func (s *translation) view(c *ui.Context) {
 			}
 			s.result(c)
 			if s.err != "" {
-				ui.Text(c, tr("翻译未完成")).FontSize(16).Bold().Margin(0, 0, 6)
+				ui.Text(c, tr("翻译未完成")).FontSize(14).Bold().Margin(0, 0, 6)
 				ui.Text(c, s.err).FontSize(12).TextColor(t.TextMuted).Selectable()
 			}
 		}).Grow(1).MinHeight(space.BodyMinHeight).Padding(contentY, inset)
@@ -440,7 +437,7 @@ func (s *translation) result(c *ui.Context) {
 	}
 	if s.dictionary == nil {
 		if !s.done && s.answerStarted {
-			ui.Spinner(c).Label(tr("生成译文")).Size(14, 14)
+			thinkingDots(c)
 		}
 		return
 	}
@@ -484,7 +481,7 @@ func viewDictionary(c *ui.Context, d *core.Dictionary, speak func(word, language
 					}
 					ui.Column(c).Gap(space.PairGap).Children(func() {
 						ui.Text(c, tr(label)).FontSize(12).TextColor(t.TextMuted)
-						ui.Text(c, sense.Meaning).FontSize(15)
+						ui.Text(c, sense.Meaning).FontSize(14)
 					})
 					if sense.Usage != "" {
 						ui.Text(c, sense.Usage).FontSize(12).TextColor(t.TextMuted)

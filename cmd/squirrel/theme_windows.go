@@ -75,7 +75,7 @@ func dangerButton(c *ui.Context, label string, icon ...string) ui.Element {
 }
 
 func sectionTitle(c *ui.Context, title string) {
-	ui.Text(c, tr(title)).FontSize(15).Bold()
+	ui.Text(c, tr(title)).FontSize(14).Bold()
 }
 
 func surfaceCard(c *ui.Context, padding float32, children func()) {

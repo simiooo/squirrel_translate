@@ -210,10 +210,12 @@ func (ov *screenshotOverlay) view(c *ui.Context) {
 			ui.Image(c, ov.bitmap).Fill().Fit(ui.FillBox)
 		}
 		if !ov.selecting {
-			hint := ui.Row(c).Absolute().Top(24).Left(max(16, viewW/2-145)).Padding(8, 14).Radius(metric("Radius/Control")).
-				Background(t.Background.Alpha(0.92)).Shadow(0, 4, 18, 0, ui.RGBA(0, 0, 0, 0.2)).PassThrough()
-			hint.Children(func() {
-				ui.Text(c, tr("拖动选择翻译区域 · 右键或 Esc 取消")).FontSize(13).TextColor(t.Text).SingleLine()
+			ui.Row(c).Absolute().Top(metric("Space/16")).Left(0).Width(viewW).Justify(ui.Center).PassThrough().Children(func() {
+				hint := ui.Row(c).Padding(metric("Space/8"), metric("Space/12")).Radius(metric("Radius/Card")).
+					Background(t.Surface.Alpha(.96)).Shadow(0, 4, 16, 0, ui.RGBA(0, 0, 0, .12)).PassThrough().Label(tr("截图提示"))
+				hint.Children(func() {
+					ui.Text(c, tr("拖动选择翻译区域 · 右键或 Esc 取消")).FontSize(12).TextColor(t.Text).SingleLine()
+				})
 			})
 		} else {
 			region := native.MapOverlayRegion(ov.startX, ov.startY, ov.curX, ov.curY, viewW, viewH, ov.screenBounds)
@@ -224,9 +226,9 @@ func (ov *screenshotOverlay) view(c *ui.Context) {
 					badgeY = min(viewH-32, max(ov.startY, ov.curY)+8)
 				}
 				badge := ui.Row(c).Absolute().Left(float32(math.Round(float64(badgeX)))).Top(float32(math.Round(float64(badgeY)))).
-					Padding(4, 8).Radius(6).Background(ui.RGBA(20, 23, 30, 0.85)).PassThrough()
+					Padding(4, 8).Radius(metric("Radius/Control")).Background(t.Surface.Alpha(.96)).Shadow(0, 4, 12, 0, ui.RGBA(0, 0, 0, .12)).PassThrough().Label(tr("选区尺寸"))
 				badge.Children(func() {
-					ui.Text(c, fmt.Sprintf("%d × %d", region.Width, region.Height)).FontSize(12).TextColor(ui.RGB(240, 244, 250)).SingleLine()
+					ui.Text(c, fmt.Sprintf("%d × %d", region.Width, region.Height)).FontSize(12).TextColor(t.Text).SingleLine()
 				})
 			}
 		}

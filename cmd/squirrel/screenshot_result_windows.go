@@ -16,7 +16,7 @@ import (
 	"github.com/simiooo/squirrel_translate/internal/native"
 )
 
-const screenshotActionSize = 24
+const screenshotActionSize = 28
 
 // screenshotResult is a frameless floating translation result window designed
 // for screenshot translations:
@@ -61,6 +61,7 @@ type screenshotResult struct {
 	geomMu             sync.RWMutex
 	viewWidth          float32
 	controlsBounds     ui.Rect
+	closeBounds        ui.Rect
 	errorActionsBounds ui.Rect
 }
 
@@ -184,7 +185,7 @@ func (a *application) openImageTranslation(pngBytes []byte, bounds core.Rect, ta
 func (s *screenshotResult) allowWindowDrag(dipX, dipY float32) bool {
 	s.geomMu.RLock()
 	defer s.geomMu.RUnlock()
-	if rectContains(s.controlsBounds, dipX, dipY) {
+	if rectContains(s.controlsBounds, dipX, dipY) || rectContains(s.closeBounds, dipX, dipY) {
 		return false
 	}
 	if rectContains(s.errorActionsBounds, dipX, dipY) {
@@ -487,13 +488,12 @@ func (s *screenshotResult) view(c *ui.Context) {
 	if s.dragging && !s.nativeBorder {
 		accent := s.accentColor
 		root.DrawOver(func(p *ui.Painter, r ui.Rect) {
-			p.Stroke(ui.Rect{X: r.X + 0.5, Y: r.Y + 0.5, W: r.W - 1, H: r.H - 1}, accent, 0, 1.5)
+			p.Stroke(ui.Rect{X: r.X + 0.5, Y: r.Y + 0.5, W: r.W - 1, H: r.H - 1}, accent, metric("Radius/Window"), 1.5)
 		})
 	}
-	var controlsRect, errActionsRect ui.Rect
+	var controlsRect, closeRect, errActionsRect ui.Rect
 	root.Children(func() {
 		ui.Row(c).Height(space.HeaderTop+screenshotActionSize+space.HeaderBottom).Shrink(0).Padding(space.HeaderTop, space.InsetX, space.HeaderBottom, space.InsetX).Gap(space.HeaderGap).AlignItems(ui.Center).Children(func() {
-			ui.Box(c).Grow(1).Height(screenshotActionSize).DragWindow()
 			actions := ui.Row(c).Gap(space.HeaderGap).AlignItems(ui.Center).Children(func() {
 				copyIcon, copyLabel := "copy", tr("复制")
 				if c.Now().Before(s.copiedUntil) {
@@ -518,11 +518,17 @@ func (s *screenshotResult) view(c *ui.Context) {
 				if pinToggle(c, &s.pinned, screenshotActionSize).Changed() && s.window != nil {
 					s.window.SetAlwaysOnTop(s.pinned)
 				}
-				if iconButton(c, "close", tr("关闭"), screenshotActionSize).Clicked() {
-					s.close()
-				}
 			})
 			controlsRect = actions.Bounds()
+			ui.Box(c).Grow(1).Height(screenshotActionSize).DragWindow()
+			closeBtn := iconButton(c, "close", tr("关闭"), screenshotActionSize)
+			closeRect = closeBtn.Bounds()
+			if closeRect.W <= 0 {
+				closeRect = ui.Rect{X: max(0, viewW-space.InsetX-screenshotActionSize), Y: space.HeaderTop, W: screenshotActionSize, H: screenshotActionSize}
+			}
+			if closeBtn.Clicked() {
+				s.close()
+			}
 		})
 
 		ui.List(c, &s.body, 1, func(int) {
@@ -531,8 +537,8 @@ func (s *screenshotResult) view(c *ui.Context) {
 					s.loading.view(c, s.reasoning, max(120, viewW-2*space.InsetX))
 				} else {
 					ui.Row(c).Gap(metric("Space/8")).AlignItems(ui.Center).Children(func() {
-						ui.Spinner(c).Label(tr("识别并翻译中")).Size(14, 14)
-						ui.Text(c, tr("正在识别并翻译……")).FontSize(14).TextColor(t.TextMuted)
+						thinkingDots(c)
+						ui.Text(c, tr("正在识别并翻译……")).FontSize(12).TextColor(t.TextMuted)
 					})
 				}
 			}
@@ -569,7 +575,7 @@ func (s *screenshotResult) view(c *ui.Context) {
 
 			if s.err != "" {
 				ui.Column(c).Gap(metric("Space/8")).Margin(metric("Space/8"), 0, 0).Children(func() {
-					ui.Text(c, tr("翻译未完成")).FontSize(16).Bold()
+					ui.Text(c, tr("翻译未完成")).FontSize(14).Bold()
 					ui.Text(c, s.err).FontSize(12).TextColor(t.TextMuted).Selectable()
 					actions := ui.Row(c).Gap(metric("Space/8")).Margin(metric("Space/4"), 0, 0).AlignItems(ui.Center)
 					actions.Children(func() {
@@ -592,18 +598,20 @@ func (s *screenshotResult) view(c *ui.Context) {
 		}).Grow(1).MinHeight(space.BodyMinHeight).Padding(space.ContentY, space.InsetX)
 
 		if controlsRect.W <= 0 || controlsRect.H <= 0 {
-			controlCount := float32(3)
+			controlCount := float32(2)
 			if s.dictionary != nil {
-				controlCount = 4
+				controlCount = 3
 			}
 			barW := controlCount*screenshotActionSize + (controlCount-1)*space.HeaderGap
-			controlsRect = ui.Rect{X: max(0, viewW-space.InsetX-barW), Y: space.HeaderTop, W: barW, H: screenshotActionSize}
+			controlsRect = ui.Rect{X: space.InsetX, Y: space.HeaderTop, W: barW, H: screenshotActionSize}
+			closeRect = ui.Rect{X: max(0, viewW-space.InsetX-screenshotActionSize), Y: space.HeaderTop, W: screenshotActionSize, H: screenshotActionSize}
 		}
 	})
 
 	s.geomMu.Lock()
 	s.viewWidth = viewW
 	s.controlsBounds = controlsRect
+	s.closeBounds = closeRect
 	s.errorActionsBounds = errActionsRect
 	s.geomMu.Unlock()
 }

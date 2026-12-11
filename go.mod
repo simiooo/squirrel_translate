@@ -1,9 +1,9 @@
 module github.com/simiooo/squirrel_translate
 
-go 1.27.1
+go 1.27.3
 
 require (
-	github.com/egoist/mygo v0.5.5
+	github.com/egoist/mygo v0.11.1
 	github.com/go-playground/validator/v10 v10.30.5
 	github.com/invopop/jsonschema v0.14.0
 	github.com/sashabaranov/go-openai v1.43.0
@@ -24,4 +24,5 @@ require (
 	github.com/pb33f/ordered-map/v2 v2.3.1 // indirect
 	go.yaml.in/yaml/v4 v4.0.0-rc.2 // indirect
 	golang.org/x/crypto v0.57.0 // indirect
+	golang.org/x/net v0.59.0 // indirect
 )

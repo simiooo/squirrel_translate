@@ -19,7 +19,6 @@ import (
 func (a *application) setupTray() {
 	menu := mygo.NewMenu([]*mygo.MenuItem{
 		{Label: tr("打开") + " " + productName(), Click: func(*mygo.MenuItem, *mygo.Window) { a.window.Show() }},
-		{Label: tr("截图翻译"), Click: func(*mygo.MenuItem, *mygo.Window) { a.startScreenshot() }},
 		{Label: tr("翻译剪贴板"), Click: func(*mygo.MenuItem, *mygo.Window) { a.fromClipboard() }},
 		{Label: tr("词汇表"), Click: func(*mygo.MenuItem, *mygo.Window) { a.tab = 1; a.window.Show() }},
 		{Label: tr("模型设置"), Click: func(*mygo.MenuItem, *mygo.Window) { a.tab = 2; a.window.Show() }},
@@ -278,7 +277,7 @@ func (a *application) monitor() {
 
 func formRow(c *ui.Context, label string, content func()) {
 	s := uiSpacing.Main
-	ui.Row(c).MinHeight(40).Padding(4, 0).Gap(s.InlineGap).AlignItems(ui.Center).Children(func() {
+	ui.Row(c).MinHeight(36).Padding(4, 0).Gap(s.InlineGap).AlignItems(ui.Center).Children(func() {
 		ui.Text(c, tr(label)).Width(s.LabelWidth).Shrink(0).FontSize(metric("Type/Label")).TextColor(c.Theme().TextMuted)
 		content()
 	})

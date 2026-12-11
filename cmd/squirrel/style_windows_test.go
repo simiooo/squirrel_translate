@@ -20,12 +20,55 @@ func TestIconButtonGeometryUsesCircularHitTarget(t *testing.T) {
 	for _, test := range []struct {
 		size  float32
 		glyph float32
-	}{{24, 14}, {28, 16}, {32, 18}} {
+	}{{20, 12}, {24, 12}, {28, 16}} {
 		if got := iconButtonRadius(test.size); got != test.size/2 {
 			t.Fatalf("radius for %g = %g, want %g", test.size, got, test.size/2)
 		}
 		if got := iconGlyphSize(ui.Rect{W: test.size, H: test.size}); got != test.glyph {
 			t.Fatalf("glyph for %g = %g, want %g", test.size, got, test.glyph)
+		}
+	}
+}
+
+func TestActionIconsShareOpticalSize(t *testing.T) {
+	tt := ui.NewTester(func(c *ui.Context) {
+		minimalTheme(c)
+		ui.Row(c).Fill().Padding(12).Gap(8).Background(c.Theme().Surface).Children(func() {
+			for _, item := range []struct{ icon, label string }{{"globe", "globe-icon"}, {"refresh", "refresh-icon"}, {"translate", "translate-icon"}, {"copy", "copy-icon"}} {
+				iconButton(c, item.icon, item.label)
+			}
+		})
+	}, 180, 52)
+	img := tt.Image()
+	var widths, heights []int
+	for _, label := range []string{"globe-icon", "refresh-icon", "translate-icon", "copy-icon"} {
+		r, ok := tt.Find(label)
+		if !ok {
+			t.Fatalf("missing %s", label)
+		}
+		minX, minY, maxX, maxY := int(r.X+r.W), int(r.Y+r.H), -1, -1
+		for y := int(r.Y); y < int(r.Y+r.H); y++ {
+			for x := int(r.X); x < int(r.X+r.W); x++ {
+				gr, gg, gb, _ := img.At(x, y).RGBA()
+				if gr < 0xf000 && gg < 0xf000 && gb < 0xf000 {
+					minX, minY = min(minX, x), min(minY, y)
+					maxX, maxY = max(maxX, x), max(maxY, y)
+				}
+			}
+		}
+		if maxX < minX || maxY < minY {
+			t.Fatalf("%s did not render", label)
+		}
+		width, height := maxX-minX+1, maxY-minY+1
+		if width < 14 || width > 18 || height < 14 || height > 18 {
+			t.Fatalf("%s optical bounds are %dx%d, want 14..18", label, width, height)
+		}
+		widths = append(widths, width)
+		heights = append(heights, height)
+	}
+	for i := 1; i < len(widths); i++ {
+		if widths[i]-widths[0] > 2 || widths[0]-widths[i] > 2 || heights[i]-heights[0] > 2 || heights[0]-heights[i] > 2 {
+			t.Fatalf("action icons differ optically: widths=%v heights=%v", widths, heights)
 		}
 	}
 }
@@ -183,6 +226,21 @@ func TestUIPreviews(t *testing.T) {
 	save("ui-toolbar-dark-2", toolbar)
 	home := ui.NewTester(a.view, 1040, 704)
 	save("ui-home", home)
+	if r, ok := home.Find("翻译模式"); ok {
+		home.Move(r.X+r.W/2, r.Y+r.H/2)
+		home.Frame()
+		save("ui-mode-hover", home)
+		home.Move(-1, -1)
+	}
+	if err := home.Click("收起导航"); err != nil {
+		t.Fatal(err)
+	}
+	home.Advance(220 * time.Millisecond)
+	save("ui-home-collapsed", home)
+	if err := home.Click("展开导航"); err != nil {
+		t.Fatal(err)
+	}
+	home.Advance(220 * time.Millisecond)
 	previewImage := image.NewRGBA(image.Rect(0, 0, 96, 64))
 	for y := 0; y < 64; y++ {
 		for x := 0; x < 96; x++ {
@@ -273,6 +331,22 @@ func TestUIPreviews(t *testing.T) {
 	save("ui-screenshot-dictionary", ui.NewTester(screenshot.view, 520, 360))
 	screenshot = &screenshotResult{app: a, done: true, text: "真正的发现之旅，不在于寻找新的风景，而在于拥有新的眼光。", targetChoice: "简体中文", cancel: func() {}}
 	save("ui-screenshot-sentence", ui.NewTester(screenshot.view, 520, 260))
+	overlayImage := image.NewRGBA(image.Rect(0, 0, 960, 540))
+	for y := 0; y < 540; y++ {
+		for x := 0; x < 960; x++ {
+			i := overlayImage.PixOffset(x, y)
+			overlayImage.Pix[i+0] = uint8(120 + x/8)
+			overlayImage.Pix[i+1] = uint8(150 + y/8)
+			overlayImage.Pix[i+2] = 210
+			overlayImage.Pix[i+3] = 255
+		}
+	}
+	ov := &screenshotOverlay{bitmap: ui.NewBitmap(overlayImage), screenBounds: core.Rect{Width: 960, Height: 540}}
+	overlay := ui.NewTester(ov.view, 960, 540)
+	save("ui-screenshot-overlay", overlay)
+	ov.selecting, ov.startX, ov.startY, ov.curX, ov.curY = true, 180, 120, 760, 420
+	overlay.Frame()
+	save("ui-screenshot-selection", overlay)
 	s = &translation{mode: "phrase", modeChoice: "自动", targetChoice: "自动", target: "简体中文", done: true,
 		dictionary: &core.Dictionary{Word: "take into account", Lemma: "take into account", SourceLanguage: "en",
 			Senses: []core.Sense{{PartOfSpeech: "动词短语", Meaning: "考虑到；把……纳入考量", InContext: true}}}}

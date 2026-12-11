@@ -29,13 +29,13 @@ func TestWorkspaceNavigationAndSettingsRemainReachable(t *testing.T) {
 	tt := ui.NewTester(a.view, 1040, 704)
 	for _, size := range [][2]int{{1040, 704}, {640, 480}} {
 		tt.SetSize(size[0], size[1])
-		for _, label := range []string{"导航：设置", "最小化", "最大化或还原", "隐藏到托盘", "开始翻译", "目标语言"} {
+		for _, label := range []string{"设置", "最小化", "最大化或还原", "隐藏到托盘", "开始翻译", "目标语言"} {
 			r, ok := tt.Find(label)
 			if !ok || r.W <= 0 || r.H <= 0 || r.X < 0 || r.Y < 0 || r.X+r.W > float32(size[0])+1 || r.Y+r.H > float32(size[1])+1 {
 				t.Fatalf("%s outside %v: %+v", label, size, r)
 			}
 		}
-		if err := tt.Click("导航：设置"); err != nil {
+		if err := tt.Click("设置"); err != nil {
 			t.Fatal(err)
 		}
 		tt.Frame()
@@ -49,6 +49,64 @@ func TestWorkspaceNavigationAndSettingsRemainReachable(t *testing.T) {
 			}
 		}
 		_ = tt.Click("导航：翻译")
+	}
+}
+
+func TestWorkspaceNavigationCollapsesWithAnimation(t *testing.T) {
+	a := &application{cfg: core.DefaultConfig(), draft: core.DefaultConfig(), mode: "自动", target: "自动"}
+	tt := ui.NewTester(a.view, 1040, 704)
+	nav, ok := tt.Find("悬浮导航")
+	if !ok {
+		t.Fatal("floating navigation missing")
+	}
+	first, _ := tt.Find("导航：翻译")
+	second, _ := tt.Find("导航：词汇表")
+	inset := metric("Space/4")
+	if nav.W != 2*inset+uiSpacing.Controls.IconButtonSize || nav.H != 2*inset+2*uiSpacing.Controls.IconButtonSize+uiSpacing.Main.NavGap {
+		t.Fatalf("navigation container is not square-padded: %+v", nav)
+	}
+	if first.X-nav.X != inset || second.X-nav.X != inset || first.Y-nav.Y != inset || second.Y-first.Y-first.H != uiSpacing.Main.NavGap {
+		t.Fatalf("navigation spacing is uneven: nav=%+v first=%+v second=%+v", nav, first, second)
+	}
+	expandedInset := a.contentInsetX(nil)
+	if err := tt.Click("收起导航"); err != nil {
+		t.Fatal(err)
+	}
+	tt.Advance(220 * time.Millisecond)
+	tt.Frame()
+	if !a.navCollapsed || a.navProgress > .01 {
+		t.Fatalf("navigation did not collapse: collapsed=%v progress=%g", a.navCollapsed, a.navProgress)
+	}
+	if a.contentInsetX(nil) >= expandedInset {
+		t.Fatal("content did not reclaim navigation space")
+	}
+	if err := tt.Click("展开导航"); err != nil {
+		t.Fatal(err)
+	}
+	tt.Advance(220 * time.Millisecond)
+	tt.Frame()
+	if a.navCollapsed || a.navProgress < .99 {
+		t.Fatalf("navigation did not expand: collapsed=%v progress=%g", a.navCollapsed, a.navProgress)
+	}
+}
+
+func TestModeSelectorKeepsTextAlignmentAndFocusPadding(t *testing.T) {
+	a := &application{cfg: core.DefaultConfig(), draft: core.DefaultConfig(), mode: "自动", target: "自动"}
+	tt := ui.NewTester(a.view, 1040, 704)
+	mode, _ := tt.Find("翻译模式")
+	text, _ := tt.Find("自动")
+	input, _ := tt.Find("待翻译文本")
+	if text.X != input.X+metric("Space/12") {
+		t.Fatalf("selector text moved away from input alignment: text=%+v input=%+v", text, input)
+	}
+	tt.Move(mode.X+mode.W/2, mode.Y+mode.H/2)
+	tt.Frame()
+	got := tt.Image().At(int(mode.X+2), int(mode.Y+mode.H/2))
+	want := ui.Hex(design.Tokens.Colors["Light/Hover"])
+	gr, gg, gb, _ := got.RGBA()
+	wr, wg, wb := uint32(want.R)*257, uint32(want.G)*257, uint32(want.B)*257
+	if gr != wr || gg != wg || gb != wb {
+		t.Fatalf("selector focus padding fill missing: got=%v want=%v mode=%+v", got, want, mode)
 	}
 }
 
@@ -70,10 +128,30 @@ func TestWorkspaceHomeUsesCompactControls(t *testing.T) {
 			t.Fatalf("placeholder %q does not include %q", placeholder, hint)
 		}
 	}
-	for _, label := range []string{"开始翻译", "截图翻译", "演示模式", "清空", "目标语言", "粘贴图片", "选择图片"} {
-		if r, ok := tt.Find(label); !ok || r.W < 24 || r.H < 24 {
+	for _, label := range []string{"开始翻译", "清空", "目标语言", "选择图片"} {
+		if r, ok := tt.Find(label); !ok || r.W < 20 || r.H < 20 {
 			t.Fatalf("compact control %q missing or too small: %+v", label, r)
 		}
+	}
+	for _, label := range []string{"演示模式", "截图翻译", "粘贴图片", "导航：设置"} {
+		if _, ok := tt.Find(label); ok {
+			t.Fatalf("removed control %q is still present", label)
+		}
+	}
+	mode, _ := tt.Find("翻译模式")
+	modeText, _ := tt.Find("自动")
+	input, _ := tt.Find("待翻译文本")
+	start, _ := tt.Find("开始翻译")
+	clear, _ := tt.Find("清空")
+	if modeText.X != input.X+metric("Space/12") || mode.Y != input.Y+metric("Space/12") {
+		t.Fatalf("language selector text is not top-left aligned with input: mode=%+v text=%+v input=%+v", mode, modeText, input)
+	}
+	imageButton, _ := tt.Find("选择图片")
+	if start.X-imageButton.X-imageButton.W != metric("Space/8") {
+		t.Fatalf("bottom icon actions need an 8px gap: image=%+v start=%+v", imageButton, start)
+	}
+	if start.Y <= input.Y+input.H/2 || clear.W != 24 || clear.H != 24 {
+		t.Fatalf("input actions are misplaced: start=%+v clear=%+v input=%+v", start, clear, input)
 	}
 	if err := tt.Click("目标语言"); err != nil {
 		t.Fatal(err)
@@ -91,6 +169,19 @@ func TestWorkspaceHomeUsesCompactControls(t *testing.T) {
 	}
 	if a.input != "" {
 		t.Fatalf("clear left %q", a.input)
+	}
+}
+
+func TestWorkspaceSourceAndResultFirstLinesAlign(t *testing.T) {
+	a := &application{cfg: core.DefaultConfig(), draft: core.DefaultConfig(), mode: "自动", target: "自动"}
+	a.input = "The real voyage of discovery consists not in seeking new landscapes, but in having new eyes."
+	a.workspace = &translation{app: a, embedded: true, mode: "sentence", modeChoice: "自动", targetChoice: "自动", target: "简体中文", done: true, text: "真正的发现之旅，不在于寻找新的风景，而在于拥有新的眼光。"}
+	tt := ui.NewTester(a.view, 1040, 704)
+	input, _ := tt.Find("翻译输入卡片")
+	result, ok := tt.Find(a.workspace.text)
+	wantY := input.Y + metric("Space/12") + metric("Control/Height") + metric("Space/4")
+	if !ok || result.Y != wantY {
+		t.Fatalf("result first line is not aligned with source input: result=%+v wantY=%g", result, wantY)
 	}
 }
 

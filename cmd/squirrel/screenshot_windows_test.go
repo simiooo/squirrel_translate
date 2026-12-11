@@ -31,6 +31,22 @@ func TestConfigRejectsDuplicateScreenshotShortcut(t *testing.T) {
 	}
 }
 
+func TestScreenshotOverlayHintUsesCenteredSurfaceCard(t *testing.T) {
+	img := image.NewRGBA(image.Rect(0, 0, 960, 540))
+	ov := &screenshotOverlay{bitmap: ui.NewBitmap(img), screenBounds: core.Rect{Width: 960, Height: 540}}
+	tt := ui.NewTester(ov.view, 960, 540)
+	hint, ok := tt.Find("截图提示")
+	if !ok {
+		t.Fatal("screenshot hint missing")
+	}
+	if center := hint.X + hint.W/2; center < 479 || center > 481 {
+		t.Fatalf("screenshot hint is not centered: %+v", hint)
+	}
+	if hint.Y < 15.9 || hint.Y > 16.1 || hint.H < 31.9 || hint.H > 32.1 {
+		t.Fatalf("screenshot hint does not use shared card spacing: %+v", hint)
+	}
+}
+
 func TestScreenshotResultKeepsCompactControlsAboveText(t *testing.T) {
 	s := &screenshotResult{
 		text:   "第一段截图译文，用于验证固定紧凑操作栏与文本选择互不干扰。",
@@ -44,7 +60,6 @@ func TestScreenshotResultKeepsCompactControlsAboveText(t *testing.T) {
 		t.Fatal("translation text not rendered")
 	}
 	var controls [3]ui.Rect
-	barWidth := 3*screenshotActionSize + 2*uiSpacing.Translation.HeaderGap
 	for i, label := range []string{"复制", "置顶", "关闭"} {
 		r, found := tt.Find(label)
 		if !found {
@@ -53,16 +68,29 @@ func TestScreenshotResultKeepsCompactControlsAboveText(t *testing.T) {
 		if r.W > screenshotActionSize || r.H > screenshotActionSize {
 			t.Fatalf("control %q was not compact: %+v", label, r)
 		}
-		if r.Y < uiSpacing.Translation.HeaderTop || r.Y+r.H > textBefore.Y || r.X < 420-uiSpacing.Translation.InsetX-barWidth || r.X+r.W > 420-uiSpacing.Translation.InsetX+0.5 {
-			t.Fatalf("control %q overlaps text or left the top-right action bar: %+v text=%+v", label, r, textBefore)
+		if r.Y < uiSpacing.Translation.HeaderTop || r.Y+r.H > textBefore.Y {
+			t.Fatalf("control %q overlaps text: %+v text=%+v", label, r, textBefore)
+		}
+		if label == "关闭" {
+			if r.X+r.W > 420-uiSpacing.Translation.InsetX+0.5 {
+				t.Fatalf("close left the top-right corner: %+v", r)
+			}
+		} else if r.X < uiSpacing.Translation.InsetX-0.5 {
+			t.Fatalf("control %q left the top-left action group: %+v", label, r)
 		}
 		controls[i] = r
 		if s.allowWindowDrag(r.X+r.W/2, r.Y+r.H/2) {
 			t.Fatalf("allowWindowDrag returned true over control %q", label)
 		}
 	}
+	if screenshotActionSize != uiSpacing.Controls.IconButtonSize {
+		t.Fatalf("screenshot actions use %d, workspace uses %g", screenshotActionSize, uiSpacing.Controls.IconButtonSize)
+	}
+	if controls[1].X-controls[0].X-controls[0].W != uiSpacing.Translation.HeaderGap {
+		t.Fatalf("screenshot action gap is inconsistent: %+v", controls)
+	}
 	if !(controls[0].X < controls[1].X && controls[1].X < controls[2].X) {
-		t.Fatalf("expected top-right order Copy -> Pin -> Close, got %+v", controls)
+		t.Fatalf("expected left action group and right Close, got %+v", controls)
 	}
 	if _, found := tt.Find("加入词汇表"); found {
 		t.Fatal("sentence screenshot should not expose vocabulary collection")
