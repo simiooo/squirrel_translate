@@ -32,6 +32,7 @@ type screenshotResult struct {
 	selection     core.Selection
 	targetChoice  string
 	text          string
+	dictionary    *core.Dictionary
 	reasoning     string
 	err           string
 	notice        string
@@ -224,6 +225,9 @@ func (s *screenshotResult) release() {
 		return
 	}
 	s.closed = true
+	if s.app != nil {
+		s.app.stopSpeech(s)
+	}
 	cancel := s.cancel
 	s.cancel = func() {}
 	if cancel != nil {
@@ -244,6 +248,7 @@ func (s *screenshotResult) release() {
 	}
 	s.selection = core.Selection{}
 	s.text = ""
+	s.dictionary = nil
 	s.reasoning = ""
 	s.err = ""
 	s.notice = ""
@@ -256,6 +261,9 @@ func (s *screenshotResult) run() {
 	if s.closed || !core.HasImage(s.selection) {
 		return
 	}
+	if s.app != nil {
+		s.app.stopSpeech(s)
+	}
 	if s.cancel != nil {
 		s.cancel()
 	}
@@ -267,6 +275,7 @@ func (s *screenshotResult) run() {
 	s.err = ""
 	s.notice = ""
 	s.text = ""
+	s.dictionary = nil
 	s.reasoning = ""
 	s.answerStarted = false
 	s.loading = thoughtLine{}
@@ -330,6 +339,9 @@ func (s *screenshotResult) applyEvent(e llm.Event) {
 	case "text":
 		s.finishThinking()
 		s.text += e.Text
+	case "dictionary":
+		s.finishThinking()
+		s.dictionary = e.Dictionary
 	case "reasoning":
 		if s.answerStarted || s.done {
 			return
@@ -346,6 +358,13 @@ func (s *screenshotResult) finishThinking() {
 	s.answerStarted = true
 	s.reasoning = ""
 	s.loading = thoughtLine{}
+}
+
+func (s *screenshotResult) copyText() string {
+	if s.dictionary != nil {
+		return dictionaryCopyText(s.dictionary)
+	}
+	return s.text
 }
 
 func (s *screenshotResult) view(c *ui.Context) {
@@ -389,20 +408,28 @@ func (s *screenshotResult) view(c *ui.Context) {
 				}
 			}
 
-			if s.text != "" {
+			if s.text != "" || s.dictionary != nil {
 				bodyCol := ui.Column(c).Selectable().MinWidth(0)
 				bodyCol.ContextMenu(func(m *ui.Menu) {
 					if m.Item(tr("重新翻译")).Chosen() {
 						s.run()
 					}
 					if m.Item(tr("复制全部译文")).Chosen() {
-						c.WriteClipboard(s.text)
+						c.WriteClipboard(s.copyText())
 						s.copiedUntil = c.Now().Add(2 * time.Second)
 					}
 					m.Separator()
 					m.EditItems()
 				})
 				bodyCol.Children(func() {
+					if s.dictionary != nil {
+						viewDictionary(c, s.dictionary, func(word, language string) {
+							if s.app != nil {
+								s.app.speechButton(c, s, word, language, s.window, func(message string) { s.notice = message }, metric("Type/Word"))
+							}
+						})
+						return
+					}
 					if s.done {
 						markdown.View(c, s.text, &s.md)
 					} else {
@@ -437,7 +464,7 @@ func (s *screenshotResult) view(c *ui.Context) {
 
 		if hovered {
 			bar := ui.Row(c).Absolute().Top(8).Right(8).Padding(3).Gap(2).AlignItems(ui.Center).
-				Radius(metric("Radius/Control") + 2).Background(t.Background.Alpha(0.98)).
+				Radius(metric("Radius/Control")+2).Background(t.Background.Alpha(0.98)).
 				Border(1, t.Border).Shadow(0, 2, 12, 0, ui.RGBA(0, 0, 0, 0.14))
 			bar.Children(func() {
 				copyIcon, copyLabel := "copy", tr("复制")
@@ -445,9 +472,9 @@ func (s *screenshotResult) view(c *ui.Context) {
 					copyIcon, copyLabel = "check", tr("已复制")
 					c.After(s.copiedUntil.Sub(c.Now()))
 				}
-				copyBtn := iconButton(c, copyIcon, copyLabel).Label(tr("复制")).Disabled(strings.TrimSpace(s.text) == "")
+				copyBtn := iconButton(c, copyIcon, copyLabel).Label(tr("复制")).Disabled(strings.TrimSpace(s.copyText()) == "")
 				if copyBtn.Clicked() {
-					c.WriteClipboard(s.text)
+					c.WriteClipboard(s.copyText())
 					s.copiedUntil = c.Now().Add(2 * time.Second)
 				}
 				if pinToggle(c, &s.pinned).Changed() && s.window != nil {

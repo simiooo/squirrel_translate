@@ -406,8 +406,6 @@ func (s *translation) view(c *ui.Context) {
 	})
 }
 func (s *translation) result(c *ui.Context) {
-	t := c.Theme()
-	space := uiSpacing.Dictionary
 	if s.mode == "sentence" {
 		root := ui.Column(c).Selectable().MinWidth(0)
 		root.ContextMenu(func(m *ui.Menu) {
@@ -446,13 +444,25 @@ func (s *translation) result(c *ui.Context) {
 		}
 		return
 	}
-	d := s.dictionary
+	viewDictionary(c, s.dictionary, func(word, language string) {
+		if s.app != nil {
+			s.app.speechButton(c, s, word, language, s.window, func(message string) { s.notice = message }, metric("Type/Word"))
+		}
+	})
+	if s.note != "" {
+		ui.Text(c, s.note).Label(tr("已有备注")).FontSize(12).TextColor(c.Theme().TextMuted).Selectable()
+	}
+}
+
+func viewDictionary(c *ui.Context, d *core.Dictionary, speak func(word, language string)) {
+	t := c.Theme()
+	space := uiSpacing.Dictionary
 	ui.Column(c).Gap(space.SectionGap).Children(func() {
 		ui.Column(c).Gap(space.MetadataGap).Children(func() {
 			ui.Row(c).Padding(metric("Space/4"), 0).Gap(space.MetadataGap).AlignItems(ui.Center).Children(func() {
 				ui.Text(c, d.Word).FontSize(metric("Type/Word")).Bold().Selectable().Shrink(1).MinWidth(0)
-				if s.app != nil {
-					s.app.speechButton(c, s, d.Word, d.SourceLanguage, s.window, func(message string) { s.notice = message }, metric("Type/Word"))
+				if speak != nil {
+					speak(d.Word, d.SourceLanguage)
 				}
 			})
 			if d.Pronunciation != "" {
@@ -490,9 +500,6 @@ func (s *translation) result(c *ui.Context) {
 		})
 		if len(d.Collocations) > 0 {
 			ui.Text(c, tr("搭配：")+strings.Join(d.Collocations, " · ")).FontSize(12)
-		}
-		if s.note != "" {
-			ui.Text(c, s.note).Label(tr("已有备注")).FontSize(12).TextColor(t.TextMuted).Selectable()
 		}
 	})
 }
@@ -575,10 +582,13 @@ func (s *translation) copyText() string {
 	if s.mode == "sentence" {
 		return s.text
 	}
-	if s.dictionary == nil {
+	return dictionaryCopyText(s.dictionary)
+}
+
+func dictionaryCopyText(d *core.Dictionary) string {
+	if d == nil {
 		return ""
 	}
-	d := s.dictionary
 	var b strings.Builder
 	fmt.Fprintf(&b, "%s %s\n", d.Word, d.Pronunciation)
 	for _, sense := range d.Senses {

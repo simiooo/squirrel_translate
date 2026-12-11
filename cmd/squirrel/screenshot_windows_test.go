@@ -5,10 +5,12 @@ package main
 import (
 	"context"
 	"image"
+	"strings"
 	"testing"
 
 	"github.com/egoist/mygo/ui"
 	"github.com/simiooo/squirrel_translate/internal/core"
+	"github.com/simiooo/squirrel_translate/internal/llm"
 )
 
 func TestConfigRejectsDuplicateScreenshotShortcut(t *testing.T) {
@@ -126,6 +128,42 @@ func TestScreenshotResultTextSelectionWorksAndCopiesSelectedText(t *testing.T) {
 	}
 }
 
+func TestScreenshotResultRendersDictionaryAndCopiesDetails(t *testing.T) {
+	s := &screenshotResult{done: true, cancel: func() {}}
+	s.applyEvent(llm.Event{Kind: "dictionary", Dictionary: &core.Dictionary{
+		Word:           "take into account",
+		Lemma:          "take into account",
+		SourceLanguage: "en",
+		Pronunciation:  "/ˌteɪk ˈɪn.tə əˈkaʊnt/",
+		Senses: []core.Sense{{
+			PartOfSpeech: "短语",
+			Meaning:      "考虑到",
+			Usage:        "用于说明在做决定时考虑某因素",
+			Examples:     []core.Example{{Text: "We take costs into account.", Translation: "我们考虑了成本。"}},
+		}},
+		Collocations: []string{"take something into account"},
+	}})
+	tt := ui.NewTester(s.view, 420, 360)
+	for _, text := range []string{"take into account", "/ˌteɪk ˈɪn.tə əˈkaʊnt/", "短语", "考虑到", "用于说明在做决定时考虑某因素", "We take costs into account.", "我们考虑了成本。", "搭配：take something into account"} {
+		if _, found := tt.Find(text); !found {
+			t.Fatalf("dictionary detail %q was not rendered", text)
+		}
+	}
+	tt.Move(120, 120)
+	if err := tt.Click("复制"); err != nil {
+		t.Fatal(err)
+	}
+	if got := tt.Clipboard(); got != dictionaryCopyText(s.dictionary) || !strings.Contains(got, "考虑到") {
+		t.Fatalf("copy did not include dictionary details: %q", got)
+	}
+	if err := tt.Click("关闭"); err != nil {
+		t.Fatal(err)
+	}
+	if !s.closed || s.dictionary != nil {
+		t.Fatalf("close did not release dictionary state: closed=%v dictionary=%+v", s.closed, s.dictionary)
+	}
+}
+
 func TestScreenshotOverlayEscAndRightClickCancelAndRelease(t *testing.T) {
 	for _, method := range []string{"esc", "right-click"} {
 		t.Run(method, func(t *testing.T) {
@@ -178,18 +216,19 @@ func TestScreenshotLifecycleReleasesBuffersAndHandlesRepeatedCycles(t *testing.T
 		ctx, cancel := context.WithCancel(context.Background())
 		resUnsub := 0
 		s := &screenshotResult{
-			app:       a,
-			id:        i,
-			selection: core.Selection{ImagePNG: make([]byte, 4096)},
-			text:      "translated output",
-			reasoning: "thinking",
-			cancel:    cancel,
-			unsub:     []func(){func() { resUnsub++ }},
+			app:        a,
+			id:         i,
+			selection:  core.Selection{ImagePNG: make([]byte, 4096)},
+			text:       "translated output",
+			dictionary: &core.Dictionary{Word: "bank"},
+			reasoning:  "thinking",
+			cancel:     cancel,
+			unsub:      []func(){func() { resUnsub++ }},
 		}
 		a.imageSessions[i] = s
 		s.close()
 		s.close() // Idempotent.
-		if !s.closed || ctx.Err() == nil || s.selection.ImagePNG != nil || s.text != "" || s.reasoning != "" || resUnsub != 1 {
+		if !s.closed || ctx.Err() == nil || s.selection.ImagePNG != nil || s.text != "" || s.dictionary != nil || s.reasoning != "" || resUnsub != 1 {
 			t.Fatalf("result cycle %d leaked state", i)
 		}
 	}

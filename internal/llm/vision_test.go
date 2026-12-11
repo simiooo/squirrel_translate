@@ -83,6 +83,77 @@ func TestVisionStreamSendsMultimodalImagePayload(t *testing.T) {
 	}
 }
 
+func TestVisionWordScreenshotStreamsCompactDictionary(t *testing.T) {
+	var prompt string
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		var body struct {
+			Messages []struct{ Content json.RawMessage }
+		}
+		if err := json.NewDecoder(r.Body).Decode(&body); err != nil {
+			t.Error(err)
+		}
+		if len(body.Messages) > 0 {
+			if err := json.Unmarshal(body.Messages[0].Content, &prompt); err != nil {
+				t.Error(err)
+			}
+		}
+		w.Header().Set("Content-Type", "text/event-stream")
+		sse(w, map[string]string{"content": "  \n" + `{"word":"banks","senses":[{"part_of_speech":"n.","meaning":"银行","in_context":false}`}, "")
+		sse(w, map[string]string{"content": `],"source_language":"en","lemma":"bank","pronunciation":"/bæŋks/"}`}, "")
+		sse(w, map[string]string{}, "stop")
+		fmt.Fprint(w, "data: [DONE]\n\n")
+	}))
+	defer server.Close()
+
+	cfg := core.DefaultConfig()
+	cfg.Endpoint = server.URL
+	var snapshots []core.Dictionary
+	var kinds []string
+	err := Stream(context.Background(), Request{
+		Selection: core.Selection{ImagePNG: []byte{1, 2, 3}, Locale: "zh-CN"},
+		Mode:      "image",
+		Target:    "简体中文",
+		Config:    cfg,
+		Key:       "test-vision-key",
+	}, func(e Event) {
+		kinds = append(kinds, e.Kind)
+		if e.Dictionary != nil {
+			snapshots = append(snapshots, *e.Dictionary)
+		}
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !strings.Contains(prompt, "single word or short phrase") || !strings.Contains(prompt, "word, senses, source_language, lemma, pronunciation") {
+		t.Fatalf("vision prompt does not request compact dictionary output: %q", prompt)
+	}
+	if strings.Join(kinds, ",") != "answer_start,dictionary,dictionary" {
+		t.Fatalf("word screenshot took the text path or lost streaming: %v", kinds)
+	}
+	if len(snapshots) != 2 || snapshots[0].Word != "banks" || snapshots[0].Lemma != "" || snapshots[0].Senses[0].Meaning != "银行" {
+		t.Fatalf("first screenshot sense waited for metadata or lost the recognized word: %+v", snapshots)
+	}
+	final := snapshots[len(snapshots)-1]
+	if err := core.Validate.Struct(final); err != nil || final.Lemma != "bank" || final.SourceLanguage != "en" || final.Pronunciation != "/bæŋks/" {
+		t.Fatalf("screenshot dictionary cannot be collected: %+v %v", final, err)
+	}
+}
+
+func TestVisionDictionaryRequiresRecognizedWord(t *testing.T) {
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		w.Header().Set("Content-Type", "text/event-stream")
+		sse(w, map[string]string{"content": `{"senses":[{"part_of_speech":"n.","meaning":"银行","in_context":false}],"source_language":"en","lemma":"bank"}`}, "")
+		sse(w, map[string]string{}, "stop")
+		fmt.Fprint(w, "data: [DONE]\n\n")
+	}))
+	defer server.Close()
+	cfg := core.DefaultConfig()
+	cfg.Endpoint = server.URL
+	if err := Stream(context.Background(), Request{Selection: core.Selection{ImagePNG: []byte{1}}, Mode: "image", Target: "简体中文", Config: cfg, Key: "test-vision-key"}, func(Event) {}); err == nil {
+		t.Fatal("screenshot dictionary without a recognized word was accepted")
+	}
+}
+
 func TestVisionDemoModeStreamsAndHonorsCancel(t *testing.T) {
 	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
 	defer cancel()

@@ -197,6 +197,7 @@
   "生成内容超过 1 MiB 限制": "Generated content exceeded the 1 MiB limit",
   "连接提前结束，保留已生成内容；请重试": "Connection ended early; generated content is preserved. Please retry",
   "词典数据未通过校验，请重试或调整结构化输出设置：%w": "Dictionary validation failed; retry or adjust structured output settings: %w",
+  "截图词典数据未通过校验，请重试：%w": "Screenshot dictionary validation failed; please retry: %w",
   "模型没有返回正文": "The model returned no content",
   "需要 JSON 对象": "Expected a JSON object",
   "词典字段无效或重复：%v": "Invalid or duplicate dictionary field: %v",

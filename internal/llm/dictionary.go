@@ -35,6 +35,16 @@ type wordSense struct {
 // Emit each validated sense as soon as its object is complete. The word comes
 // from the immutable selection, without waiting for model metadata after it.
 func decodeDictionary(r io.Reader, selected string, emit Emit) error {
+	return decodeDictionaryOutput(r, selected, false, emit)
+}
+
+// Screenshot input has no immutable text selection, so the visual model supplies
+// the recognized word or phrase in the same compact dictionary document.
+func decodeImageDictionary(r io.Reader, emit Emit) error {
+	return decodeDictionaryOutput(r, "", true, emit)
+}
+
+func decodeDictionaryOutput(r io.Reader, selected string, includeWord bool, emit Emit) error {
 	d := json.NewDecoder(io.LimitReader(r, 1024*1024))
 	d.DisallowUnknownFields()
 	tok, err := d.Token()
@@ -58,6 +68,14 @@ func decodeDictionary(r io.Reader, selected string, emit Emit) error {
 		}
 		seen[name] = true
 		switch name {
+		case "word":
+			if !includeWord {
+				return fmt.Errorf(i18n.T("未知词典字段 %s"), name)
+			}
+			if err = d.Decode(&out.Word); err != nil {
+				return err
+			}
+			out.Word = strings.TrimSpace(out.Word)
 		case "senses":
 			if tok, err = d.Token(); err != nil {
 				return err

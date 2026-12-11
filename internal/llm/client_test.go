@@ -52,7 +52,7 @@ func TestDictionaryStreamsCompletedSenseBeforeWholeDocument(t *testing.T) {
 	}
 }
 func TestDictionaryRejectsMalformedOrIncompleteOutput(t *testing.T) {
-	for _, s := range []string{"```json\n{}\n```", `{"senses":[]}`, `{"lemma":"x","source_language":"en","senses":[{"part_of_speech":"noun","meaning":"a"}]} trailing`,
+	for _, s := range []string{"```json\n{}\n```", `{"senses":[]}`, `{"word":"x","senses":[{"part_of_speech":"noun","meaning":"a"}],"source_language":"en","lemma":"x"}`, `{"lemma":"x","source_language":"en","senses":[{"part_of_speech":"noun","meaning":"a"}]} trailing`,
 		`{"senses":[{"part_of_speech":"n.","meaning":"a","examples":[]}],"source_language":"en","lemma":"x"}`,
 		`{"senses":[{"part_of_speech":"n.","meaning":"a"}],"source_language":"en","lemma":"x","lemma":"y"}`,
 		`{"senses":[],"senses":[{"part_of_speech":"n.","meaning":"a"}],"source_language":"en","lemma":"x"}`,

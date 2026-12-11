@@ -39,6 +39,11 @@ func (a *application) invalidateSpeech() {
 			s.window.Invalidate()
 		}
 	}
+	for _, s := range a.imageSessions {
+		if !s.closed && s.window != nil {
+			s.window.Invalidate()
+		}
+	}
 }
 
 func (a *application) speechButton(c *ui.Context, owner any, word, language string, window *mygo.Window, report func(string), wordSize ...float32) {

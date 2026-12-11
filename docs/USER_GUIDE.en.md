@@ -71,6 +71,7 @@ The default follows your system: Chinese locales use Simplified Chinese; other l
 | --- | --- |
 | Translate a selection | Select text in another app, then click Translate on the selection toolbar |
 | Translate with a shortcut | Select text and press **Ctrl+Alt+T**; change it under Settings → Shortcuts |
+| Translate a screenshot | Press **Ctrl+Alt+S** and drag a screen region; words and phrases show dictionary details, while sentences and paragraphs show translations |
 | Translate the clipboard | Copy text, then choose clipboard translation from the tray menu |
 | Type manually | Enter or paste text in the main window and click Translate |
 | Keep a translation window | Pin it; later selections will not replace its content |
@@ -79,6 +80,8 @@ The default follows your system: Chinese locales use Simplified Chinese; other l
 | Exit completely | Choose Quit from the tray menu; closing the main window hides it to the tray |
 
 Translation windows support copy, stop, and retranslate. Unpinned windows close when you leave them and cancel unfinished requests. If automatic classification is incorrect, switch to word, phrase, or sentence / paragraph mode. Sentence translations cannot be saved as vocabulary entries.
+
+Screenshot translation classifies the captured content automatically. Words and phrases show pronunciation, part of speech, and definitions, with a speaker button for reading aloud; sentences and paragraphs keep the Markdown translation. A visual model performs the recognition, so blurry images may occasionally be misclassified.
 
 ## Update and uninstall
 
@@ -101,7 +104,7 @@ The PowerShell script can also upgrade installer and recognized portable ZIP ins
 
 ## Troubleshooting
 
-**Nothing happens when selecting text?** Some apps do not expose readable selections. Images, scanned PDFs, custom controls, remote desktops, and elevated windows may not work. Copy the text and explicitly translate the clipboard, or type it manually. OCR is not supported yet.
+**Nothing happens when selecting text?** Some apps do not expose readable selections. Images, scanned PDFs, custom controls, remote desktops, and elevated windows may not work. Try screenshot translation, copy the text and explicitly translate the clipboard, or type it manually. Screenshot translation requires a model service with image input support.
 
 **Shortcut does not work?** Check for conflicts with other apps and change it under Settings → Shortcuts.
 
@@ -113,7 +116,7 @@ The PowerShell script can also upgrade installer and recognized portable ZIP ins
 
 Settings and vocabulary are stored in `%APPDATA%\SquirrelTranslate`. API keys are stored in Windows Credential Manager. Use Vocabulary's JSON export to back up saved entries.
 
-When translating, selected text and any enabled context are sent to your configured model provider. Selection detection alone does not send model requests. Ordinary translation history is not saved by default. See [Privacy](../PRIVACY.md). Model-generated definitions can be inaccurate.
+When translating, selected text, any enabled context, and captured screenshot regions are sent to your configured model provider. Selection detection alone does not send model requests. Ordinary translation history is not saved by default. See [Privacy](../PRIVACY.md). Model-generated definitions can be inaccurate.
 
 ## Open source
 
