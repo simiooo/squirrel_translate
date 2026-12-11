@@ -1,0 +1,199 @@
+//go:build windows
+
+package main
+
+import (
+	"context"
+	"image"
+	"testing"
+
+	"github.com/egoist/mygo/ui"
+	"github.com/simiooo/squirrel_translate/internal/core"
+)
+
+func TestConfigRejectsDuplicateScreenshotShortcut(t *testing.T) {
+	cfg := core.DefaultConfig()
+	if err := cfg.Check(); err != nil {
+		t.Fatalf("default config invalid: %v", err)
+	}
+	cfg.ScreenshotShortcut = ""
+	if err := cfg.Check(); err != nil {
+		t.Fatalf("blank screenshot shortcut should be allowed: %v", err)
+	}
+	cfg.ScreenshotShortcut = "ctrl+alt+t"
+	if err := cfg.Check(); err == nil {
+		t.Fatal("expected duplicate shortcut to be rejected")
+	}
+}
+
+func TestScreenshotResultHoverRevealsThreeControlsWithoutShiftingText(t *testing.T) {
+	s := &screenshotResult{
+		text:   "第一段截图译文，用于验证悬停控件与文本选择互不干扰。",
+		done:   true,
+		cancel: func() {},
+	}
+	tt := ui.NewTester(s.view, 420, 240)
+
+	// Before hover, the 3 top-right controls must be hidden.
+	for _, label := range []string{"复制", "置顶", "关闭"} {
+		if _, found := tt.Find(label); found {
+			t.Fatalf("control %q should stay hidden before hover", label)
+		}
+	}
+	textBefore, ok := tt.Find("第一段截图译文，用于验证悬停控件与文本选择互不干扰。")
+	if !ok {
+		t.Fatal("translation text not rendered")
+	}
+
+	// Hover into the window: all 3 controls appear in the top-right corner,
+	// and the body text does not move by even a pixel.
+	tt.Move(120, 120)
+	textAfter, ok := tt.Find("第一段截图译文，用于验证悬停控件与文本选择互不干扰。")
+	if !ok || textAfter != textBefore {
+		t.Fatalf("hover shifted body text: before=%+v after=%+v", textBefore, textAfter)
+	}
+	var controls [3]ui.Rect
+	for i, label := range []string{"复制", "置顶", "关闭"} {
+		r, found := tt.Find(label)
+		if !found {
+			t.Fatalf("hover control %q missing", label)
+		}
+		if r.Y > 48 || r.X < 260 || r.X+r.W > 420 {
+			t.Fatalf("hover control %q not in top-right corner: %+v", label, r)
+		}
+		controls[i] = r
+		// Drag controller must NOT hijack presses inside the top-right controls.
+		if s.allowWindowDrag(r.X+r.W/2, r.Y+r.H/2) {
+			t.Fatalf("allowWindowDrag returned true over control %q", label)
+		}
+	}
+	if !(controls[0].X < controls[1].X && controls[1].X < controls[2].X) {
+		t.Fatalf("expected top-right order Copy -> Pin -> Close, got %+v", controls)
+	}
+
+	// Body area remains eligible for long-press dragging.
+	if !s.allowWindowDrag(textAfter.X+20, textAfter.Y+10) {
+		t.Fatal("allowWindowDrag returned false over body text")
+	}
+	// Right scrollbar track stays excluded from long-press dragging.
+	if s.allowWindowDrag(414, 120) {
+		t.Fatal("allowWindowDrag returned true over scrollbar strip")
+	}
+
+	// Copy control copies full text to clipboard.
+	if err := tt.Click("复制"); err != nil {
+		t.Fatal(err)
+	}
+	if tt.Clipboard() != s.text {
+		t.Fatalf("copy button copied %q, want %q", tt.Clipboard(), s.text)
+	}
+
+	// Pin control toggles pinned state.
+	if err := tt.Click("置顶"); err != nil {
+		t.Fatal(err)
+	}
+	if !s.pinned {
+		t.Fatal("pin button did not toggle pinned state")
+	}
+
+	// Close control releases resources and marks session closed.
+	if err := tt.Click("关闭"); err != nil {
+		t.Fatal(err)
+	}
+	if !s.closed || s.text != "" {
+		t.Fatalf("close button did not release session: closed=%v text=%q", s.closed, s.text)
+	}
+}
+
+func TestScreenshotResultTextSelectionWorksAndCopiesSelectedText(t *testing.T) {
+	s := &screenshotResult{
+		text:   "Alpha Beta Gamma",
+		done:   true,
+		cancel: func() {},
+	}
+	tt := ui.NewTester(s.view, 420, 220)
+	r, ok := tt.Find("Alpha Beta Gamma")
+	if !ok {
+		t.Fatal("text not found")
+	}
+	// Quick drag across text selects it natively without being blocked.
+	tt.Press(r.X+2, r.Y+r.H/2)
+	tt.Move(r.X+r.W-2, r.Y+r.H/2)
+	tt.Release(r.X+r.W-2, r.Y+r.H/2)
+	tt.Key(ui.Cmd, ui.KeyC)
+	if got := tt.Clipboard(); got == "" {
+		t.Fatal("dragging across screenshot translation text did not select text")
+	}
+}
+
+func TestScreenshotOverlayEscAndRightClickCancelAndRelease(t *testing.T) {
+	for _, method := range []string{"esc", "right-click"} {
+		t.Run(method, func(t *testing.T) {
+			a := &application{cfg: core.DefaultConfig(), imageSessions: map[uint64]*screenshotResult{}}
+			img := image.NewRGBA(image.Rect(0, 0, 200, 120))
+			ov := &screenshotOverlay{
+				app:          a,
+				raw:          img,
+				bitmap:       ui.NewBitmap(img),
+				screenBounds: core.Rect{Width: 200, Height: 120},
+			}
+			a.screenshot = ov
+			tt := ui.NewTester(ov.view, 200, 120)
+			if method == "esc" {
+				tt.Key(0, ui.KeyEscape)
+			} else {
+				tt.RightClickAt(50, 50)
+			}
+			if !ov.closed || ov.raw != nil || ov.bitmap != nil || a.screenshot != nil {
+				t.Fatalf("%s did not close and release overlay memory", method)
+			}
+		})
+	}
+}
+
+func TestScreenshotLifecycleReleasesBuffersAndHandlesRepeatedCycles(t *testing.T) {
+	a := &application{
+		cfg:           core.DefaultConfig(),
+		sessions:      map[uint64]*translation{},
+		imageSessions: map[uint64]*screenshotResult{},
+		stop:          make(chan struct{}),
+	}
+
+	for i := uint64(1); i <= 50; i++ {
+		img := image.NewRGBA(image.Rect(0, 0, 64, 64))
+		unsubCount := 0
+		ov := &screenshotOverlay{
+			app:    a,
+			raw:    img,
+			bitmap: ui.NewBitmap(img),
+			unsub:  []func(){func() { unsubCount++ }},
+		}
+		a.screenshot = ov
+		ov.close()
+		ov.close() // Idempotent.
+		if !ov.closed || ov.raw != nil || ov.bitmap != nil || a.screenshot != nil || unsubCount != 1 {
+			t.Fatalf("overlay cycle %d leaked state", i)
+		}
+
+		ctx, cancel := context.WithCancel(context.Background())
+		resUnsub := 0
+		s := &screenshotResult{
+			app:       a,
+			id:        i,
+			selection: core.Selection{ImagePNG: make([]byte, 4096)},
+			text:      "translated output",
+			reasoning: "thinking",
+			cancel:    cancel,
+			unsub:     []func(){func() { resUnsub++ }},
+		}
+		a.imageSessions[i] = s
+		s.close()
+		s.close() // Idempotent.
+		if !s.closed || ctx.Err() == nil || s.selection.ImagePNG != nil || s.text != "" || s.reasoning != "" || resUnsub != 1 {
+			t.Fatalf("result cycle %d leaked state", i)
+		}
+	}
+	if len(a.imageSessions) != 0 {
+		t.Fatalf("expected 0 lingering imageSessions, got %d", len(a.imageSessions))
+	}
+}

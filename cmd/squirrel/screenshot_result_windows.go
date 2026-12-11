@@ -1,0 +1,445 @@
+//go:build windows
+
+package main
+
+import (
+	"context"
+	"strings"
+	"sync"
+	"time"
+
+	"github.com/egoist/mygo"
+	"github.com/egoist/mygo/ui"
+	"github.com/egoist/mygo/ui/markdown"
+	"github.com/simiooo/squirrel_translate/internal/core"
+	"github.com/simiooo/squirrel_translate/internal/llm"
+	"github.com/simiooo/squirrel_translate/internal/native"
+)
+
+// screenshotResult is a frameless floating translation result window designed
+// for screenshot translations:
+//   - No permanent header or footer chrome; translated text fills the card.
+//   - Hovering into the window reveals 3 controls in the top-right corner
+//     (Copy, Pin, Close) without shifting text layout.
+//   - Pressing and dragging selects text immediately; holding still for a
+//     short moment anywhere outside controls drags the window smoothly.
+//   - Closing deterministically cancels the LLM stream, detaches native hooks,
+//     destroys the window, and drops the image snapshot to prevent leaks.
+type screenshotResult struct {
+	app           *application
+	id            uint64
+	window        *mygo.Window
+	selection     core.Selection
+	targetChoice  string
+	text          string
+	reasoning     string
+	err           string
+	notice        string
+	pinned        bool
+	closed        bool
+	done          bool
+	demo          bool
+	answerStarted bool
+	dragging      bool
+	activated     bool
+	openedAt      time.Time
+	copiedUntil   time.Time
+	generation    uint64
+	cancel        context.CancelFunc
+	body          ui.ListState
+	md            markdown.Options
+	loading       thoughtLine
+	unsub         []func()
+
+	// Exclusion geometry updated on the UI thread for drag-vs-control hit tests.
+	geomMu             sync.RWMutex
+	viewWidth          float32
+	controlsVisible    bool
+	controlsBounds     ui.Rect
+	errorActionsBounds ui.Rect
+}
+
+func (a *application) openScreenshotTranslation(pngBytes []byte, bounds core.Rect) *screenshotResult {
+	if len(pngBytes) == 0 {
+		return nil
+	}
+	a.closeToolbar()
+	// Replace only unpinned screenshot result windows; pinned ones retain
+	// their own immutable image snapshot independently.
+	for _, s := range a.imageSessions {
+		if !s.pinned {
+			s.close()
+		}
+	}
+	a.next++
+	sel := core.Selection{
+		ImagePNG: pngBytes,
+		Locale:   native.Locale(),
+		Source:   tr("截图翻译"),
+		Bounds:   bounds,
+	}
+	s := &screenshotResult{
+		app:          a,
+		id:           a.next,
+		selection:    sel,
+		targetChoice: "自动",
+		demo:         a.demo,
+		openedAt:     time.Now(),
+		cancel:       func() {},
+	}
+	s.body.FollowEnd = true
+	s.md.ShareSelection = true
+	s.md.Reveal = &markdown.Reveal{Unit: markdown.AtOnce, Fade: -1}
+
+	work, scale := native.WorkArea(bounds.X, bounds.Y)
+	maxH := min(680, int(float64(work.Height)/scale*0.8))
+	maxW := min(620, int(float64(work.Width)/scale*0.92))
+	width := min(max(360, int(float64(bounds.Width)/scale)), maxW)
+	height := min(max(200, min(320, int(float64(bounds.Height)/scale)+96)), maxH)
+
+	w := mygo.NewWindow(mygo.WindowOptions{
+		Title:     tr("截图翻译") + " · " + productName(),
+		Panel:     true,
+		Hidden:    true,
+		Frameless: true,
+		Width:     width,
+		Height:    height,
+		MaxWidth:  maxW,
+		MaxHeight: maxH,
+		MinWidth:  min(260, maxW),
+		MinHeight: min(140, maxH),
+		Content:   ui.View(s.view),
+	})
+	_ = w.SetIcon(appIconPNG)
+	s.window = w
+	if a.imageSessions == nil {
+		a.imageSessions = map[uint64]*screenshotResult{}
+	}
+	a.imageSessions[s.id] = s
+
+	hwnd := w.NativeHandle()
+	native.ConfigurePopupDrag(hwnd, native.PopupDragOptions{
+		AllowDrag: s.allowWindowDrag,
+		Resizable: true,
+		OnDragState: func(dragging bool) {
+			if s.closed {
+				return
+			}
+			s.dragging = dragging
+			if s.window != nil {
+				s.window.Invalidate()
+			}
+		},
+	})
+	s.unsub = append(s.unsub,
+		w.OnFocus(func() { s.activated = true }),
+		w.OnClosed(s.release),
+	)
+	native.Place(hwnd, bounds, width, height)
+	w.Show()
+	w.Focus()
+	s.activated = true
+	s.run()
+	return s
+}
+
+func (s *screenshotResult) allowWindowDrag(dipX, dipY float32) bool {
+	s.geomMu.RLock()
+	defer s.geomMu.RUnlock()
+	if s.controlsVisible && rectContains(s.controlsBounds, dipX, dipY) {
+		return false
+	}
+	if rectContains(s.errorActionsBounds, dipX, dipY) {
+		return false
+	}
+	// Reserve the right scrollbar track so dragging the scrollbar stays native.
+	if s.viewWidth > 24 && dipX >= s.viewWidth-14 {
+		return false
+	}
+	return true
+}
+
+func rectContains(r ui.Rect, x, y float32) bool {
+	return r.W > 0 && r.H > 0 && x >= r.X && x <= r.X+r.W && y >= r.Y && y <= r.Y+r.H
+}
+
+func (s *screenshotResult) closeOnFocusChange(foreground uintptr) {
+	if s.closed || s.pinned || s.dragging {
+		return
+	}
+	if time.Since(s.openedAt) < 250*time.Millisecond {
+		return
+	}
+	if s.window == nil || native.Related(foreground, s.window.NativeHandle()) {
+		s.activated = true
+		return
+	}
+	s.close()
+}
+
+func (s *screenshotResult) close() {
+	if s.closed {
+		return
+	}
+	w := s.window
+	s.release()
+	if w != nil && !w.IsDestroyed() {
+		w.Destroy()
+	}
+}
+
+// release cancels in-flight requests, removes Win32 subclasses, unsubscribes
+// window events, and zeroes image/text buffers so closed windows release all
+// managed and native resources promptly.
+func (s *screenshotResult) release() {
+	if s.closed {
+		return
+	}
+	s.closed = true
+	cancel := s.cancel
+	s.cancel = func() {}
+	if cancel != nil {
+		cancel()
+	}
+	if s.window != nil {
+		native.DetachPopupDrag(s.window.NativeHandle())
+	}
+	for _, off := range s.unsub {
+		if off != nil {
+			off()
+		}
+	}
+	s.unsub = nil
+	s.window = nil
+	if s.app != nil {
+		delete(s.app.imageSessions, s.id)
+	}
+	s.selection = core.Selection{}
+	s.text = ""
+	s.reasoning = ""
+	s.err = ""
+	s.notice = ""
+	s.loading = thoughtLine{}
+	s.md = markdown.Options{}
+	s.dragging = false
+}
+
+func (s *screenshotResult) run() {
+	if s.closed || !core.HasImage(s.selection) {
+		return
+	}
+	if s.cancel != nil {
+		s.cancel()
+	}
+	s.generation++
+	generation := s.generation
+	ctx, cancel := context.WithCancel(context.Background())
+	s.cancel = cancel
+	s.done = false
+	s.err = ""
+	s.notice = ""
+	s.text = ""
+	s.reasoning = ""
+	s.answerStarted = false
+	s.loading = thoughtLine{}
+	s.body = ui.ListState{FollowEnd: true}
+
+	cfg := core.DefaultConfig()
+	key := ""
+	if s.app != nil {
+		cfg = s.app.cfg
+		key = string(s.app.key)
+	}
+	req := llm.Request{
+		Selection: s.selection,
+		Mode:      "image",
+		Target:    s.targetChoice,
+		Config:    cfg,
+		Key:       key,
+		Demo:      s.demo,
+	}
+	w := s.window
+	go func() {
+		updates := &streamUpdates{interval: thoughtRefresh, cancel: cancel, emit: func(e llm.Event) {
+			if w == nil || w.IsDestroyed() {
+				return
+			}
+			w.Update(func() {
+				if s.closed || generation != s.generation {
+					return
+				}
+				s.applyEvent(e)
+			})
+		}}
+		stop := context.AfterFunc(ctx, updates.close)
+		err := llm.Stream(ctx, req, updates.receive)
+		updates.close()
+		stop()
+		if w == nil || w.IsDestroyed() {
+			return
+		}
+		w.Update(func() {
+			if s.closed || generation != s.generation {
+				return
+			}
+			s.done = true
+			s.finishThinking()
+			if err != nil {
+				if ctx.Err() != nil {
+					s.notice = tr("已停止，保留已生成内容")
+				} else {
+					s.err = err.Error()
+				}
+			}
+		})
+	}()
+}
+
+func (s *screenshotResult) applyEvent(e llm.Event) {
+	switch e.Kind {
+	case "answer_start":
+		s.finishThinking()
+	case "text":
+		s.finishThinking()
+		s.text += e.Text
+	case "reasoning":
+		if s.answerStarted || s.done {
+			return
+		}
+		if len(s.reasoning)+len(e.Text) <= 1024*1024 {
+			s.reasoning += e.Text
+		} else {
+			s.cancel()
+		}
+	}
+}
+
+func (s *screenshotResult) finishThinking() {
+	s.answerStarted = true
+	s.reasoning = ""
+	s.loading = thoughtLine{}
+}
+
+func (s *screenshotResult) view(c *ui.Context) {
+	t := minimalTheme(c)
+	space := uiSpacing.Translation
+	viewW, _ := c.Size()
+	s.md.Theme = &markdown.Theme{
+		FontSize:     16,
+		LineHeight:   space.BodyLineHeight,
+		BlockSpacing: space.ParagraphGap / 16,
+		ItemSpacing:  space.ListItemGap / 16,
+	}
+
+	root := ui.Box(c).Fill().MinHeight(0).Background(t.Background)
+	if !s.pinned && root.Shortcut(0, ui.KeyEscape) {
+		s.close()
+		return
+	}
+	if s.dragging {
+		accent := colorToken(c, "Accent")
+		root.DrawOver(func(p *ui.Painter, r ui.Rect) {
+			p.Stroke(ui.Rect{X: r.X + 1, Y: r.Y + 1, W: r.W - 2, H: r.H - 2}, accent.Alpha(0.75), metric("Radius/Window")-1, 2)
+		})
+	}
+	hovered := root.Hovered()
+
+	var controlsRect, errActionsRect ui.Rect
+	root.Children(func() {
+		ui.List(c, &s.body, 1, func(int) {
+			if !s.done && !s.answerStarted {
+				if s.reasoning != "" {
+					s.loading.view(c, s.reasoning, max(120, viewW-2*space.InsetX))
+				} else {
+					ui.Row(c).Gap(metric("Space/8")).AlignItems(ui.Center).Children(func() {
+						ui.Spinner(c).Label(tr("识别并翻译中")).Size(14, 14)
+						ui.Text(c, tr("正在识别并翻译……")).FontSize(14).TextColor(t.TextMuted)
+					})
+				}
+			}
+
+			if s.text != "" {
+				bodyCol := ui.Column(c).Selectable().MinWidth(0)
+				bodyCol.ContextMenu(func(m *ui.Menu) {
+					if m.Item(tr("重新翻译")).Chosen() {
+						s.run()
+					}
+					if m.Item(tr("复制全部译文")).Chosen() {
+						c.WriteClipboard(s.text)
+						s.copiedUntil = c.Now().Add(2 * time.Second)
+					}
+					m.Separator()
+					m.EditItems()
+				})
+				bodyCol.Children(func() {
+					if s.done {
+						markdown.View(c, s.text, &s.md)
+					} else {
+						markdown.Stream(c, s.text, &s.md)
+					}
+				})
+			}
+
+			if s.err != "" {
+				ui.Column(c).Gap(metric("Space/8")).Margin(metric("Space/8"), 0, 0).Children(func() {
+					ui.Text(c, tr("翻译未完成")).FontSize(18).Bold()
+					ui.Text(c, s.err).FontSize(13).TextColor(t.TextMuted).Selectable()
+					actions := ui.Row(c).Gap(metric("Space/8")).Margin(metric("Space/4"), 0, 0).AlignItems(ui.Center)
+					actions.Children(func() {
+						if textButton(c, tr("模型设置"), "settings").Clicked() && s.app != nil {
+							s.app.tab = 2
+							s.app.settingsTab = 0
+							s.app.window.Show()
+						}
+						if primaryButton(c, tr("重试"), "refresh").Clicked() {
+							s.run()
+						}
+					})
+					errActionsRect = actions.Bounds()
+				})
+			}
+
+			if s.notice != "" {
+				ui.Text(c, s.notice).FontSize(12).Margin(metric("Space/8"), 0, 0).TextColor(statusColor(c, s.notice))
+			}
+		}).Fill().MinHeight(space.BodyMinHeight).Padding(space.ContentY, space.InsetX)
+
+		if hovered {
+			bar := ui.Row(c).Absolute().Top(8).Right(8).Padding(3).Gap(2).AlignItems(ui.Center).
+				Radius(metric("Radius/Control") + 2).Background(t.Background.Alpha(0.94)).
+				Border(1, t.Border).Shadow(0, 2, 12, 0, ui.RGBA(0, 0, 0, 0.14))
+			bar.Children(func() {
+				copyIcon, copyLabel := "copy", tr("复制")
+				if c.Now().Before(s.copiedUntil) {
+					copyIcon, copyLabel = "check", tr("已复制")
+					c.After(s.copiedUntil.Sub(c.Now()))
+				}
+				copyBtn := iconButton(c, copyIcon, copyLabel).Label(tr("复制")).Disabled(strings.TrimSpace(s.text) == "")
+				if copyBtn.Clicked() {
+					c.WriteClipboard(s.text)
+					s.copiedUntil = c.Now().Add(2 * time.Second)
+				}
+				if pinToggle(c, &s.pinned).Changed() && s.window != nil {
+					s.window.SetAlwaysOnTop(s.pinned)
+				}
+				if iconButton(c, "close", tr("关闭")).Clicked() {
+					s.close()
+				}
+			})
+			controlsRect = bar.Bounds()
+			if controlsRect.W <= 0 || controlsRect.H <= 0 {
+				btn := uiSpacing.Controls.IconButtonSize
+				barW := 3*btn + 12
+				barH := btn + 8
+				controlsRect = ui.Rect{X: max(0, viewW-8-barW), Y: 8, W: barW, H: barH}
+			}
+		}
+	})
+
+	s.geomMu.Lock()
+	s.viewWidth = viewW
+	s.controlsVisible = hovered
+	s.controlsBounds = controlsRect
+	s.errorActionsBounds = errActionsRect
+	s.geomMu.Unlock()
+}

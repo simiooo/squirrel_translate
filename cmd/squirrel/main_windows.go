@@ -86,7 +86,7 @@ func main() {
 			cfg.SecondaryLanguage = "简体中文"
 		}
 	}
-	a := &application{store: st, cfg: cfg, draft: cfg, demo: *demo, mode: "自动", target: "自动", sessions: map[uint64]*translation{}, stop: make(chan struct{})}
+	a := &application{store: st, cfg: cfg, draft: cfg, demo: *demo, mode: "自动", target: "自动", sessions: map[uint64]*translation{}, imageSessions: map[uint64]*screenshotResult{}, stop: make(chan struct{})}
 	a.timeoutDraft = fmt.Sprint(cfg.TimeoutSeconds)
 	a.parameters = parameterDraft(cfg)
 	mygo.App.SetName("squirrel_translate") // Stable system identity, independent of UI language.
@@ -112,8 +112,19 @@ func main() {
 		default:
 			close(a.stop)
 		}
+		if a.cfg.Shortcut != "" {
+			mygo.GlobalShortcut.Unregister(a.cfg.Shortcut)
+		}
+		if a.cfg.ScreenshotShortcut != "" {
+			mygo.GlobalShortcut.Unregister(a.cfg.ScreenshotShortcut)
+		}
+		a.closeToolbar()
+		a.closeScreenshot()
 		for _, s := range a.sessions {
 			s.cancel()
+		}
+		for _, s := range a.imageSessions {
+			s.close()
 		}
 		if a.workspace != nil {
 			a.workspace.closed = true
@@ -149,7 +160,7 @@ func main() {
 		a.key, _ = appSecrets.Get("llm-api-key")
 		a.keyDraft = string(a.key)
 		a.setupTray()
-		a.registerShortcut("")
+		a.registerShortcuts("", "")
 		a.initUpdates(*cleanup)
 		go a.monitor()
 	})
@@ -188,6 +199,8 @@ type application struct {
 	vocabDetail                                 bool
 	trayHintShown                               bool
 	sessions                                    map[uint64]*translation
+	imageSessions                               map[uint64]*screenshotResult
+	screenshot                                  *screenshotOverlay
 	next                                        uint64
 	toolbar                                     *mygo.Window
 	toolSelection                               core.Selection

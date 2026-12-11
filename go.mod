@@ -7,6 +7,7 @@ require (
 	github.com/go-playground/validator/v10 v10.30.5
 	github.com/invopop/jsonschema v0.14.0
 	github.com/sashabaranov/go-openai v1.43.0
+	golang.org/x/image v0.46.0
 	golang.org/x/sys v0.49.0
 	golang.org/x/text v0.43.0
 )
@@ -23,5 +24,4 @@ require (
 	github.com/pb33f/ordered-map/v2 v2.3.1 // indirect
 	go.yaml.in/yaml/v4 v4.0.0-rc.2 // indirect
 	golang.org/x/crypto v0.57.0 // indirect
-	golang.org/x/image v0.46.0 // indirect
 )

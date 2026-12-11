@@ -38,6 +38,7 @@ type translation struct {
 	body                                       ui.ListState
 	md                                         markdown.Options
 	loading                                    thoughtLine
+	unsub                                      []func()
 }
 
 func (a *application) openTranslation(sel core.Selection, mode, target string) *translation {
@@ -73,21 +74,35 @@ func (a *application) newTranslation(sel core.Selection, mode, target string, st
 	_ = s.window.SetIcon(appIconPNG)
 	native.RoundCorners(s.window.NativeHandle())
 	a.sessions[s.id] = s
-	s.window.OnFocus(func() { s.activated = true })
-	s.window.OnClosed(func() {
-		if s.closed {
-			return
-		}
-		s.closed = true
-		a.stopSpeech(s)
-		s.cancel()
-		delete(a.sessions, s.id)
-		s.text = ""
-		s.reasoning = ""
-		s.loading = thoughtLine{}
-		s.dictionary = nil
-		s.selection = core.Selection{}
-	})
+	s.unsub = append(s.unsub,
+		s.window.OnFocus(func() { s.activated = true }),
+		s.window.OnClosed(func() {
+			if s.closed {
+				return
+			}
+			s.closed = true
+			a.stopSpeech(s)
+			cancel := s.cancel
+			s.cancel = func() {}
+			if cancel != nil {
+				cancel()
+			}
+			for _, off := range s.unsub {
+				if off != nil {
+					off()
+				}
+			}
+			s.unsub = nil
+			delete(a.sessions, s.id)
+			s.text = ""
+			s.reasoning = ""
+			s.loading = thoughtLine{}
+			s.dictionary = nil
+			s.selection = core.Selection{}
+			s.md = markdown.Options{}
+			s.window = nil
+		}),
+	)
 	native.Place(s.window.NativeHandle(), sel.Bounds, min(520, maxW), min(height, maxH))
 	// Keep the source active while reading; ordinary clicks may still activate
 	// this window, so do not apply the toolbar's WS_EX_NOACTIVATE style.
@@ -154,9 +169,13 @@ func (s *translation) run() {
 	cfg := s.app.cfg
 	cfg.IncludeContext = s.includeContext
 	req := llm.Request{Selection: s.selection, Mode: s.mode, Target: s.target, Config: cfg, Key: string(s.app.key), Demo: s.demo}
+	w := s.window
 	go func() {
 		updates := &streamUpdates{interval: thoughtRefresh, cancel: cancel, emit: func(e llm.Event) {
-			s.window.Update(func() {
+			if w == nil || w.IsDestroyed() {
+				return
+			}
+			w.Update(func() {
 				if s.closed || generation != s.generation {
 					return
 				}
@@ -167,7 +186,10 @@ func (s *translation) run() {
 		err := llm.Stream(ctx, req, updates.receive)
 		updates.close()
 		stop()
-		s.window.Update(func() {
+		if w == nil || w.IsDestroyed() {
+			return
+		}
+		w.Update(func() {
 			if s.closed || generation != s.generation {
 				return
 			}

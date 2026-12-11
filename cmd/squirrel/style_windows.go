@@ -227,7 +227,7 @@ func iconButton(c *ui.Context, icon, label string) ui.Element {
 			color = colorToken(c, "Text")
 		}
 	}
-	if icon == "star-filled" {
+	if icon == "star-filled" || icon == "check" {
 		color = colorToken(c, "Success")
 	}
 	if b.Pressed() {
@@ -338,6 +338,12 @@ func drawIcon(p *ui.Painter, r ui.Rect, name string, color ui.Color) {
 		}
 	case "copy":
 		path.MoveTo(x+6, y+5).LineTo(x+6, y+2).LineTo(x+15, y+2).LineTo(x+15, y+12).LineTo(x+12, y+12).MoveTo(x+3, y+5).LineTo(x+12, y+5).LineTo(x+12, y+16).LineTo(x+3, y+16).Close()
+	case "screenshot":
+		path.MoveTo(x+2, y+6).LineTo(x+2, y+2).LineTo(x+6, y+2).
+			MoveTo(x+12, y+2).LineTo(x+16, y+2).LineTo(x+16, y+6).
+			MoveTo(x+16, y+12).LineTo(x+16, y+16).LineTo(x+12, y+16).
+			MoveTo(x+6, y+16).LineTo(x+2, y+16).LineTo(x+2, y+12).
+			MoveTo(x+6, y+9).LineTo(x+12, y+9).MoveTo(x+9, y+6).LineTo(x+9, y+12)
 	}
 	p.StrokePath(&path, 1.65, color)
 }

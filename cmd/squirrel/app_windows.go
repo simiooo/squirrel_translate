@@ -19,6 +19,7 @@ import (
 func (a *application) setupTray() {
 	menu := mygo.NewMenu([]*mygo.MenuItem{
 		{Label: tr("打开") + " " + productName(), Click: func(*mygo.MenuItem, *mygo.Window) { a.window.Show() }},
+		{Label: tr("截图翻译"), Click: func(*mygo.MenuItem, *mygo.Window) { a.startScreenshot() }},
 		{Label: tr("翻译剪贴板"), Click: func(*mygo.MenuItem, *mygo.Window) { a.fromClipboard() }},
 		{Label: tr("词汇表"), Click: func(*mygo.MenuItem, *mygo.Window) { a.tab = 1; a.window.Show() }},
 		{Label: tr("模型设置"), Click: func(*mygo.MenuItem, *mygo.Window) { a.tab = 2; a.window.Show() }},
@@ -41,12 +42,26 @@ func (a *application) setupTray() {
 	}
 }
 func trayIcon() []byte { return appIconPNG }
-func (a *application) registerShortcut(old string) {
-	if old != "" {
-		mygo.GlobalShortcut.Unregister(old)
+func (a *application) registerShortcuts(oldSelection, oldScreenshot string) {
+	if oldSelection != "" {
+		mygo.GlobalShortcut.Unregister(oldSelection)
 	}
-	if e := mygo.GlobalShortcut.Register(a.cfg.Shortcut, func() { a.capture(true) }); e != nil {
-		a.status = tr("快捷键注册失败（可能被占用）：") + e.Error()
+	if oldScreenshot != "" {
+		mygo.GlobalShortcut.Unregister(oldScreenshot)
+	}
+	var errs []string
+	if a.cfg.Shortcut != "" {
+		if e := mygo.GlobalShortcut.Register(a.cfg.Shortcut, func() { a.capture(true) }); e != nil {
+			errs = append(errs, tr("划词翻译")+": "+e.Error())
+		}
+	}
+	if a.cfg.ScreenshotShortcut != "" {
+		if e := mygo.GlobalShortcut.Register(a.cfg.ScreenshotShortcut, func() { a.startScreenshot() }); e != nil {
+			errs = append(errs, tr("截图翻译")+": "+e.Error())
+		}
+	}
+	if len(errs) > 0 {
+		a.status = tr("快捷键注册失败（可能被占用）：") + strings.Join(errs, "；")
 	}
 }
 func (a *application) fromClipboard() {
@@ -199,8 +214,13 @@ func (a *application) monitor() {
 					}
 					if e.Kind == "down" {
 						for _, s := range a.sessions {
-							if !s.closed && !s.pinned && !native.Contains(s.window.NativeHandle(), e.X, e.Y) && !native.Related(native.Foreground(), s.window.NativeHandle()) {
+							if !s.closed && !s.pinned && s.window != nil && !native.Contains(s.window.NativeHandle(), e.X, e.Y) && !native.Related(native.Foreground(), s.window.NativeHandle()) {
 								s.window.Close()
+							}
+						}
+						for _, s := range a.imageSessions {
+							if !s.closed && !s.pinned && !s.dragging && time.Since(s.openedAt) >= 250*time.Millisecond && s.window != nil && !native.Contains(s.window.NativeHandle(), e.X, e.Y) && !native.Related(native.Foreground(), s.window.NativeHandle()) {
+								s.close()
 							}
 						}
 					}
@@ -227,12 +247,23 @@ func (a *application) monitor() {
 					}
 				}
 				for _, s := range a.sessions {
-					if s.closed {
+					if s.closed || s.window == nil {
 						continue
 					}
 					h := s.window.NativeHandle()
 					s.closeOnFocusChange(fg)
 					if s.closed {
+						continue
+					}
+					native.Clamp(h)
+				}
+				for _, s := range a.imageSessions {
+					if s.closed || s.window == nil {
+						continue
+					}
+					h := s.window.NativeHandle()
+					s.closeOnFocusChange(fg)
+					if s.closed || s.dragging {
 						continue
 					}
 					native.Clamp(h)
@@ -265,12 +296,34 @@ func (a *application) saveSettings() {
 		return
 	}
 	a.draft = draft
-	old := a.cfg.Shortcut
-	if old != a.draft.Shortcut {
+	a.draft.Shortcut = strings.TrimSpace(a.draft.Shortcut)
+	a.draft.ScreenshotShortcut = strings.TrimSpace(a.draft.ScreenshotShortcut)
+	if e := a.draft.Check(); e != nil {
+		a.status = e.Error()
+		return
+	}
+	oldSel := a.cfg.Shortcut
+	oldShot := a.cfg.ScreenshotShortcut
+	var registered []string
+	rollbackShortcuts := func() {
+		for _, sc := range registered {
+			mygo.GlobalShortcut.Unregister(sc)
+		}
+	}
+	if oldSel != a.draft.Shortcut {
 		if e := mygo.GlobalShortcut.Register(a.draft.Shortcut, func() { a.capture(true) }); e != nil {
 			a.status = tr("快捷键不可用：") + e.Error()
 			return
 		}
+		registered = append(registered, a.draft.Shortcut)
+	}
+	if oldShot != a.draft.ScreenshotShortcut && a.draft.ScreenshotShortcut != "" {
+		if e := mygo.GlobalShortcut.Register(a.draft.ScreenshotShortcut, func() { a.startScreenshot() }); e != nil {
+			rollbackShortcuts()
+			a.status = tr("快捷键不可用：") + e.Error()
+			return
+		}
+		registered = append(registered, a.draft.ScreenshotShortcut)
 	}
 	keyChanged := a.keyDraft != string(a.key)
 	var keyErr error
@@ -278,9 +331,7 @@ func (a *application) saveSettings() {
 		keyErr = saveKey([]byte(a.keyDraft))
 	}
 	if e := keyErr; e != nil {
-		if old != a.draft.Shortcut {
-			mygo.GlobalShortcut.Unregister(a.draft.Shortcut)
-		}
+		rollbackShortcuts()
 		a.status = tr("密钥保存失败：") + e.Error()
 		return
 	}
@@ -289,17 +340,18 @@ func (a *application) saveSettings() {
 		if keyChanged {
 			rollbackErr = saveKey(a.key)
 		}
-		if old != a.draft.Shortcut {
-			mygo.GlobalShortcut.Unregister(a.draft.Shortcut)
-		}
+		rollbackShortcuts()
 		a.status = e.Error()
 		if rollbackErr != nil {
 			a.status += tr("；凭据恢复失败，请重新保存模型配置")
 		}
 		return
 	}
-	if old != a.draft.Shortcut {
-		mygo.GlobalShortcut.Unregister(old)
+	if oldSel != a.draft.Shortcut && oldSel != "" {
+		mygo.GlobalShortcut.Unregister(oldSel)
+	}
+	if oldShot != a.draft.ScreenshotShortcut && oldShot != "" {
+		mygo.GlobalShortcut.Unregister(oldShot)
 	}
 	a.cfg = a.draft
 	appearance = a.cfg.Appearance
@@ -309,8 +361,16 @@ func (a *application) saveSettings() {
 	a.setupTray()
 	a.closeToolbar()
 	for _, s := range a.sessions {
-		s.window.SetTitle(tr("翻译") + " · " + productName())
-		s.window.Invalidate()
+		if s.window != nil {
+			s.window.SetTitle(tr("翻译") + " · " + productName())
+			s.window.Invalidate()
+		}
+	}
+	for _, s := range a.imageSessions {
+		if s.window != nil {
+			s.window.SetTitle(tr("截图翻译") + " · " + productName())
+			s.window.Invalidate()
+		}
 	}
 	a.key = []byte(a.keyDraft)
 	if a.tray != nil {

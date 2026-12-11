@@ -118,6 +118,9 @@ func (a *application) sidebar(c *ui.Context, compact bool) {
 			}
 			ui.Text(c, tr(label)).FontSize(12).TextColor(colorToken(c, "Secondary")).Padding(0, metric("Space/8"))
 			ui.Text(c, a.cfg.Shortcut).Font("Segoe UI Variable Text").FontSize(12).TextColor(colorToken(c, "Muted")).Padding(metric("Space/4"), metric("Space/8"), 0)
+			if a.cfg.ScreenshotShortcut != "" {
+				ui.Text(c, tr("截图翻译")+" · "+a.cfg.ScreenshotShortcut).Font("Segoe UI Variable Text").FontSize(12).TextColor(colorToken(c, "Muted")).Padding(metric("Space/4"), metric("Space/8"), 0)
+			}
 		}
 	})
 }
@@ -144,6 +147,9 @@ func (a *application) home(c *ui.Context) {
 		ui.Row(c).AlignItems(ui.Center).Gap(metric("Space/8")).Children(func() {
 			formSelect(c, &a.mode, core.Modes).Label(tr("翻译模式"))
 			ui.Spacer(c)
+			if textButton(c, tr("截图翻译"), "screenshot").Tooltip(tr("框选屏幕区域并识别翻译")).Clicked() {
+				a.startScreenshot()
+			}
 			if primaryButton(c, tr("翻译"), "arrow").Label(tr("开始翻译")).Disabled(strings.TrimSpace(a.input) == "").Clicked() {
 				a.startWorkspace()
 			}
@@ -270,6 +276,8 @@ func (a *application) settings(c *ui.Context) {
 				case 2:
 					sectionTitle(c, tr("快捷键与启动"))
 					formRow(c, tr("划词翻译"), func() { field(c, &a.draft.Shortcut, "Ctrl+Alt+T").Label(tr("全局快捷键")).Grow(1) })
+					formRow(c, tr("截图翻译"), func() { field(c, &a.draft.ScreenshotShortcut, "Ctrl+Alt+S").Label(tr("截图翻译快捷键")).Grow(1) })
+					ui.Text(c, tr("留空可禁用截图翻译快捷键")).FontSize(12).TextColor(colorToken(c, "Muted"))
 					if check(c, &a.openAtLogin, tr("开机启动")).Changed() {
 						if err := mygo.App.SetOpenAtLogin(a.openAtLogin); err != nil {
 							a.openAtLogin = !a.openAtLogin

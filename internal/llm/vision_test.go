@@ -1,0 +1,107 @@
+package llm
+
+import (
+	"context"
+	"encoding/base64"
+	"encoding/json"
+	"fmt"
+	"net/http"
+	"net/http/httptest"
+	"strings"
+	"testing"
+	"time"
+
+	"github.com/simiooo/squirrel_translate/internal/core"
+)
+
+func TestVisionStreamSendsMultimodalImagePayload(t *testing.T) {
+	pngSample := []byte{0x89, 'P', 'N', 'G', 0x0d, 0x0a, 0x1a, 0x0a, 1, 2, 3, 4}
+	wantDataURL := "data:image/png;base64," + base64.StdEncoding.EncodeToString(pngSample)
+
+	for _, target := range []string{"自动", "日本語"} {
+		t.Run(target, func(t *testing.T) {
+			var captured map[string]any
+			server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+				if err := json.NewDecoder(r.Body).Decode(&captured); err != nil {
+					t.Error(err)
+				}
+				w.Header().Set("Content-Type", "text/event-stream")
+				sse(w, map[string]string{"reasoning_content": "reading screenshot"}, "")
+				sse(w, map[string]string{"content": "译文结果"}, "")
+				sse(w, map[string]string{}, "stop")
+				fmt.Fprint(w, "data: [DONE]\n\n")
+			}))
+			defer server.Close()
+
+			cfg := core.DefaultConfig()
+			cfg.Endpoint = server.URL
+			var gotText, gotThought string
+			err := Stream(context.Background(), Request{
+				Selection: core.Selection{ImagePNG: pngSample, Locale: "zh-CN", Bounds: core.Rect{Width: 120, Height: 60}},
+				Mode:      "image",
+				Target:    target,
+				Config:    cfg,
+				Key:       "test-vision-key",
+			}, func(e Event) {
+				if e.Kind == "text" {
+					gotText += e.Text
+				}
+				if e.Kind == "reasoning" {
+					gotThought += e.Text
+				}
+			})
+			if err != nil {
+				t.Fatal(err)
+			}
+			if gotText != "译文结果" || gotThought != "reading screenshot" {
+				t.Fatalf("unexpected stream output: text=%q thought=%q", gotText, gotThought)
+			}
+			msgs, _ := captured["messages"].([]any)
+			if len(msgs) != 2 {
+				t.Fatalf("expected 2 messages, got %d", len(msgs))
+			}
+			sysMsg := msgs[0].(map[string]any)["content"].(string)
+			userParts := msgs[1].(map[string]any)["content"].([]any)
+			if len(userParts) != 2 {
+				t.Fatalf("expected 2 multimodal parts, got %d", len(userParts))
+			}
+			textPart := userParts[0].(map[string]any)["text"].(string)
+			imgPart := userParts[1].(map[string]any)["image_url"].(map[string]any)["url"].(string)
+			if imgPart != wantDataURL {
+				t.Fatalf("unexpected image data url: %q", imgPart)
+			}
+			if target == "自动" {
+				if !strings.Contains(sysMsg, "secondary_language") || !strings.Contains(textPart, `"secondary_language":"English"`) {
+					t.Fatalf("auto image target missing primary/secondary language guidance: sys=%q text=%q", sysMsg, textPart)
+				}
+			} else {
+				if !strings.Contains(textPart, `"target_language":"日本語"`) {
+					t.Fatalf("explicit image target missing target_language: %q", textPart)
+				}
+			}
+		})
+	}
+}
+
+func TestVisionDemoModeStreamsAndHonorsCancel(t *testing.T) {
+	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
+	defer cancel()
+	var text string
+	err := Stream(ctx, Request{
+		Selection: core.Selection{ImagePNG: []byte{1, 2, 3}, Bounds: core.Rect{Width: 320, Height: 180}},
+		Mode:      "image",
+		Target:    "自动",
+		Config:    core.DefaultConfig(),
+		Demo:      true,
+	}, func(e Event) {
+		if e.Kind == "text" {
+			text += e.Text
+		}
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !strings.Contains(text, "320 × 180") {
+		t.Fatalf("demo image output missing dimensions: %q", text)
+	}
+}

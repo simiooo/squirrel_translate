@@ -18,10 +18,11 @@ type Config struct {
 	UILanguage        string   `json:"ui_language,omitempty" validate:"omitempty,oneof=system zh-CN en"`
 	Endpoint          string   `json:"endpoint" validate:"required,url"`
 	Model             string   `json:"model" validate:"required,max=160"`
-	PrimaryLanguage   string   `json:"primary_language" validate:"required"`
-	SecondaryLanguage string   `json:"secondary_language" validate:"required"`
-	Shortcut          string   `json:"shortcut" validate:"required"`
-	TimeoutSeconds    int      `json:"timeout_seconds" validate:"min=10,max=600"`
+	PrimaryLanguage    string   `json:"primary_language" validate:"required"`
+	SecondaryLanguage  string   `json:"secondary_language" validate:"required"`
+	Shortcut           string   `json:"shortcut" validate:"required"`
+	ScreenshotShortcut string   `json:"screenshot_shortcut,omitempty"`
+	TimeoutSeconds     int      `json:"timeout_seconds" validate:"min=10,max=600"`
 	IncludeContext    bool     `json:"include_context"`
 	AutoCapture       bool     `json:"auto_capture"`
 	StructuredMode    string   `json:"structured_mode" validate:"oneof=prompt json_object json_schema"`
@@ -38,7 +39,7 @@ type Config struct {
 }
 
 func DefaultConfig() Config {
-	return Config{Endpoint: "https://api.deepseek.com", Model: "deepseek-chat", PrimaryLanguage: "简体中文", SecondaryLanguage: "English", Shortcut: "Ctrl+Alt+T", TimeoutSeconds: 90, IncludeContext: true, AutoCapture: true, StructuredMode: "prompt", ReasoningEffort: "default", TokenLimitField: "max_tokens", Appearance: "跟随系统"}
+	return Config{Endpoint: "https://api.deepseek.com", Model: "deepseek-chat", PrimaryLanguage: "简体中文", SecondaryLanguage: "English", Shortcut: "Ctrl+Alt+T", ScreenshotShortcut: "Ctrl+Alt+S", TimeoutSeconds: 90, IncludeContext: true, AutoCapture: true, StructuredMode: "prompt", ReasoningEffort: "default", TokenLimitField: "max_tokens", Appearance: "跟随系统"}
 }
 
 var ReasoningEfforts = []string{"default", "none", "minimal", "low", "medium", "high", "xhigh", "max"}
@@ -64,6 +65,9 @@ func (c Config) Check() error {
 	if c.PrimaryLanguage == c.SecondaryLanguage {
 		return fmt.Errorf("%s", i18n.T("首选语言与第二语言需要不同"))
 	}
+	if ss := strings.TrimSpace(c.ScreenshotShortcut); ss != "" && strings.EqualFold(ss, strings.TrimSpace(c.Shortcut)) {
+		return fmt.Errorf("%s", i18n.T("划词翻译与截图翻译快捷键不能相同"))
+	}
 	return nil
 }
 
@@ -88,13 +92,16 @@ func LanguageForLocale(locale string) string {
 
 type Rect struct{ X, Y, Width, Height int }
 type Selection struct {
-	Text    string  `json:"text"`
-	Context string  `json:"context,omitempty"`
-	Locale  string  `json:"locale,omitempty"`
-	Source  string  `json:"source,omitempty"`
-	Owner   uintptr `json:"owner,omitempty"`
-	Bounds  Rect    `json:"bounds"`
+	Text     string  `json:"text"`
+	ImagePNG []byte  `json:"-"`
+	Context  string  `json:"context,omitempty"`
+	Locale   string  `json:"locale,omitempty"`
+	Source   string  `json:"source,omitempty"`
+	Owner    uintptr `json:"owner,omitempty"`
+	Bounds   Rect    `json:"bounds"`
 }
+
+func HasImage(s Selection) bool { return len(s.ImagePNG) > 0 }
 
 // HasText reports whether a selection contains readable content. Providers
 // can return whitespace, zero-width spaces, a BOM or an object replacement
