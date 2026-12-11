@@ -87,6 +87,7 @@ func main() {
 		}
 	}
 	a := &application{store: st, cfg: cfg, draft: cfg, demo: *demo, mode: "自动", target: "自动", sessions: map[uint64]*translation{}, imageSessions: map[uint64]*screenshotResult{}, stop: make(chan struct{})}
+	a.windowState, _ = st.LoadWindowState()
 	a.timeoutDraft = fmt.Sprint(cfg.TimeoutSeconds)
 	a.parameters = parameterDraft(cfg)
 	mygo.App.SetName("squirrel_translate") // Stable system identity, independent of UI language.
@@ -120,6 +121,7 @@ func main() {
 		}
 		a.closeToolbar()
 		a.closeScreenshot()
+		a.persistMainBounds()
 		for _, s := range a.sessions {
 			s.cancel()
 		}
@@ -135,8 +137,23 @@ func main() {
 		a.window = mygo.NewWindow(mygo.WindowOptions{Title: productName(), Width: int(metric("Layout/MainWidth")), Height: int(metric("Layout/MainHeight")), MinWidth: int(metric("Layout/MinWidth")), MinHeight: int(metric("Layout/MinHeight")), Frameless: true, Hidden: *hidden || mygo.App.WasOpenedAtLogin(), Content: ui.View(a.view)})
 		_ = a.window.SetIcon(appIconPNG)
 		native.ConfigureMainFrame(a.window.NativeHandle())
+		if a.windowState.Main != nil {
+			native.PlaceRemembered(a.window.NativeHandle(), *a.windowState.Main, nil)
+		}
+		recordMainBounds := func() {
+			if a.window == nil || a.window.IsDestroyed() || a.window.IsMaximized() || a.window.IsMinimized() {
+				return
+			}
+			if r, ok := native.WindowBounds(a.window.NativeHandle()); ok {
+				copy := r
+				a.windowState.Main = &copy
+			}
+		}
+		a.window.OnMove(recordMainBounds)
+		a.window.OnResize(recordMainBounds)
 		a.openAtLogin = mygo.App.OpenAtLogin()
 		a.window.OnClose(func(e *mygo.CloseEvent) {
+			a.persistMainBounds()
 			if !a.quitting {
 				e.PreventDefault()
 				if a.tray == nil {
@@ -201,6 +218,7 @@ type application struct {
 	sessions                                    map[uint64]*translation
 	imageSessions                               map[uint64]*screenshotResult
 	screenshot                                  *screenshotOverlay
+	windowState                                 store.WindowState
 	next                                        uint64
 	toolbar                                     *mygo.Window
 	toolSelection                               core.Selection

@@ -261,5 +261,7 @@
   "截图捕获失败：%w": "Screen capture failed: %w",
   "截图图像为空": "Captured image is empty",
   "截图区域过小": "Selected region is too small",
-  "截图区域超出屏幕范围": "Selected region is outside screen bounds"
+  "截图区域超出屏幕范围": "Selected region is outside screen bounds",
+  "窗口": "Window",
+  "记住浮窗位置与尺寸": "Remember floating window position and size"
 }

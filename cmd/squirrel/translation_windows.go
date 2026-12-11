@@ -6,6 +6,7 @@ import (
 	"context"
 	"fmt"
 	"strings"
+	"sync"
 	"time"
 
 	"github.com/egoist/mygo"
@@ -29,6 +30,7 @@ type translation struct {
 	answerStarted                              bool
 	saveFailed                                 bool
 	embedded                                   bool
+	dragging                                   bool
 	availableWidth                             float32
 	copiedUntil                                time.Time
 	focusOrigin                                uintptr
@@ -39,6 +41,8 @@ type translation struct {
 	md                                         markdown.Options
 	loading                                    thoughtLine
 	unsub                                      []func()
+	geomMu                                     sync.RWMutex
+	viewW, viewH                               float32
 }
 
 func (a *application) openTranslation(sel core.Selection, mode, target string) *translation {
@@ -72,7 +76,26 @@ func (a *application) newTranslation(sel core.Selection, mode, target string, st
 	}
 	s.window = mygo.NewWindow(mygo.WindowOptions{Title: tr("翻译") + " · " + productName(), Panel: true, Hidden: true, Frameless: true, Width: min(520, maxW), Height: min(height, maxH), MaxWidth: maxW, MaxHeight: maxH, MinWidth: min(360, maxW), MinHeight: min(260, maxH), Content: ui.View(s.view)})
 	_ = s.window.SetIcon(appIconPNG)
-	native.RoundCorners(s.window.NativeHandle())
+	hwnd := s.window.NativeHandle()
+	native.ConfigurePopupDrag(hwnd, native.PopupDragOptions{
+		AllowDrag: s.allowWindowDrag,
+		Resizable: true,
+		OnDragState: func(dragging bool) {
+			if s.closed {
+				return
+			}
+			s.dragging = dragging
+			if s.window != nil {
+				s.window.Invalidate()
+			}
+		},
+		OnBoundsChanged: func(r core.Rect) {
+			if s.closed {
+				return
+			}
+			a.savePopupBounds("translation", r)
+		},
+	})
 	a.sessions[s.id] = s
 	s.unsub = append(s.unsub,
 		s.window.OnFocus(func() { s.activated = true }),
@@ -87,6 +110,9 @@ func (a *application) newTranslation(sel core.Selection, mode, target string, st
 			if cancel != nil {
 				cancel()
 			}
+			if s.window != nil {
+				native.DetachPopupDrag(s.window.NativeHandle())
+			}
 			for _, off := range s.unsub {
 				if off != nil {
 					off()
@@ -100,10 +126,20 @@ func (a *application) newTranslation(sel core.Selection, mode, target string, st
 			s.dictionary = nil
 			s.selection = core.Selection{}
 			s.md = markdown.Options{}
+			s.dragging = false
 			s.window = nil
 		}),
 	)
-	native.Place(s.window.NativeHandle(), sel.Bounds, min(520, maxW), min(height, maxH))
+	if a.cfg.RememberPopupPosition && a.windowState.TranslationPopup != nil {
+		native.PlaceRemembered(hwnd, *a.windowState.TranslationPopup, a.openPopupBounds(hwnd))
+	} else {
+		native.Place(hwnd, sel.Bounds, min(520, maxW), min(height, maxH))
+		if placed, ok := native.WindowBounds(hwnd); ok {
+			if occ := a.openPopupBounds(hwnd); len(occ) > 0 {
+				native.PlaceRemembered(hwnd, placed, occ)
+			}
+		}
+	}
 	// Keep the source active while reading; ordinary clicks may still activate
 	// this window, so do not apply the toolbar's WS_EX_NOACTIVATE style.
 	s.window.ShowInactive()
@@ -113,8 +149,23 @@ func (a *application) newTranslation(sel core.Selection, mode, target string, st
 	return s
 }
 
+func (s *translation) allowWindowDrag(dipX, dipY float32) bool {
+	s.geomMu.RLock()
+	vw, vh := s.viewW, s.viewH
+	s.geomMu.RUnlock()
+	// Keep header bar (has its own immediate DragWindow + controls), footer bar,
+	// and right scrollbar track outside the long-press drag zone.
+	if dipY < 50 || (vh > 100 && dipY > vh-50) {
+		return false
+	}
+	if vw > 24 && dipX >= vw-14 {
+		return false
+	}
+	return true
+}
+
 func (s *translation) closeOnFocusChange(foreground uintptr) {
-	if s.closed || s.pinned {
+	if s.closed || s.pinned || s.dragging {
 		return
 	}
 	if native.Related(foreground, s.window.NativeHandle()) {
@@ -239,6 +290,10 @@ func (s *translation) finishThinking() {
 func (s *translation) view(c *ui.Context) {
 	t := minimalTheme(c)
 	space, controls := uiSpacing.Translation, uiSpacing.Controls
+	vw, vh := c.Size()
+	s.geomMu.Lock()
+	s.viewW, s.viewH = vw, vh
+	s.geomMu.Unlock()
 	s.md.Theme = &markdown.Theme{FontSize: 16, LineHeight: space.BodyLineHeight, BlockSpacing: space.ParagraphGap / 16, ItemSpacing: space.ListItemGap / 16}
 	ui.Column(c).Fill().MinHeight(0).Background(t.Background).Children(func() {
 		if !s.embedded {

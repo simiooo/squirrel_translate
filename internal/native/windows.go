@@ -88,6 +88,25 @@ func Contains(h uintptr, x, y int) bool {
 	ok, _, _ := procRect.Call(h, uintptr(unsafe.Pointer(&r)))
 	return ok != 0 && x >= int(r.Left) && x < int(r.Right) && y >= int(r.Top) && y < int(r.Bottom)
 }
+func WindowBounds(h uintptr) (core.Rect, bool) {
+	if h == 0 {
+		return core.Rect{}, false
+	}
+	var r rect
+	ok, _, _ := procRect.Call(h, uintptr(unsafe.Pointer(&r)))
+	if ok == 0 || r.Right <= r.Left || r.Bottom <= r.Top {
+		return core.Rect{}, false
+	}
+	return core.Rect{X: int(r.Left), Y: int(r.Top), Width: int(r.Right - r.Left), Height: int(r.Bottom - r.Top)}, true
+}
+func PlaceRemembered(h uintptr, saved core.Rect, occupied []core.Rect) {
+	if h == 0 || saved.Width <= 0 || saved.Height <= 0 {
+		return
+	}
+	work, scale := WorkArea(saved.X+saved.Width/2, saved.Y+saved.Height/2)
+	r := core.PlaceRemembered(saved, work, occupied, max(16, int(28*scale)))
+	SetBounds(h, r)
+}
 func Related(h, root uintptr) bool {
 	// Panels share MyGo's hidden application owner. Equality of root owners
 	// would incorrectly make every translation part of the same focus group.

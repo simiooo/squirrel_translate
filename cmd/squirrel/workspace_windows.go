@@ -294,6 +294,8 @@ func (a *application) settings(c *ui.Context) {
 						formSelect(c, &a.draft.Appearance, []string{"跟随系统", "浅色", "深色"}).Label(tr("应用主题")).Grow(1)
 					})
 					ui.Text(c, tr("窗口与浮层使用同一主题")).FontSize(12).TextColor(colorToken(c, "Muted"))
+					sectionTitle(c, tr("窗口"))
+					check(c, &a.draft.RememberPopupPosition, tr("记住浮窗位置与尺寸"))
 				}
 			})
 		})

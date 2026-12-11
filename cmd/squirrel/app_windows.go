@@ -252,7 +252,7 @@ func (a *application) monitor() {
 					}
 					h := s.window.NativeHandle()
 					s.closeOnFocusChange(fg)
-					if s.closed {
+					if s.closed || s.dragging {
 						continue
 					}
 					native.Clamp(h)
@@ -379,6 +379,62 @@ func (a *application) saveSettings() {
 	a.status = tr("设置已保存")
 	if !a.cfg.AutoCapture {
 		a.closeToolbar()
+	}
+}
+
+func (a *application) openPopupBounds(exclude uintptr) []core.Rect {
+	var out []core.Rect
+	for _, s := range a.sessions {
+		if !s.closed && s.window != nil {
+			if h := s.window.NativeHandle(); h != 0 && h != exclude {
+				if r, ok := native.WindowBounds(h); ok {
+					out = append(out, r)
+				}
+			}
+		}
+	}
+	for _, s := range a.imageSessions {
+		if !s.closed && s.window != nil {
+			if h := s.window.NativeHandle(); h != 0 && h != exclude {
+				if r, ok := native.WindowBounds(h); ok {
+					out = append(out, r)
+				}
+			}
+		}
+	}
+	return out
+}
+
+func (a *application) savePopupBounds(kind string, r core.Rect) {
+	if a == nil || r.Width <= 0 || r.Height <= 0 {
+		return
+	}
+	copy := r
+	switch kind {
+	case "screenshot":
+		a.windowState.ScreenshotPopup = &copy
+	case "translation":
+		a.windowState.TranslationPopup = &copy
+	default:
+		return
+	}
+	if a.store != nil {
+		_ = a.store.SaveWindowState(a.windowState)
+	}
+}
+
+func (a *application) persistMainBounds() {
+	if a == nil || a.store == nil {
+		return
+	}
+	if a.window != nil && !a.window.IsDestroyed() && !a.window.IsMaximized() && !a.window.IsMinimized() {
+		if r, ok := native.WindowBounds(a.window.NativeHandle()); ok {
+			copy := r
+			a.windowState.Main = &copy
+		}
+	}
+	if a.windowState.Main != nil || a.windowState.ScreenshotPopup != nil || a.windowState.TranslationPopup != nil {
+		_ = a.store.SaveWindowState(a.windowState)
 	}
 }
 

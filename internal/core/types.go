@@ -34,12 +34,13 @@ type Config struct {
 	PresencePenalty   *float64 `json:"presence_penalty,omitempty" validate:"omitempty,gte=-2,lte=2"`
 	FrequencyPenalty  *float64 `json:"frequency_penalty,omitempty" validate:"omitempty,gte=-2,lte=2"`
 	Seed              *int     `json:"seed,omitempty"`
-	ExcludedApps      string   `json:"excluded_apps"`
-	Appearance        string   `json:"appearance,omitempty" validate:"omitempty,oneof=跟随系统 浅色 深色"`
+	ExcludedApps          string   `json:"excluded_apps"`
+	Appearance            string   `json:"appearance,omitempty" validate:"omitempty,oneof=跟随系统 浅色 深色"`
+	RememberPopupPosition bool     `json:"remember_popup_position"`
 }
 
 func DefaultConfig() Config {
-	return Config{Endpoint: "https://api.deepseek.com", Model: "deepseek-chat", PrimaryLanguage: "简体中文", SecondaryLanguage: "English", Shortcut: "Ctrl+Alt+T", ScreenshotShortcut: "Ctrl+Alt+S", TimeoutSeconds: 90, IncludeContext: true, AutoCapture: true, StructuredMode: "prompt", ReasoningEffort: "default", TokenLimitField: "max_tokens", Appearance: "跟随系统"}
+	return Config{Endpoint: "https://api.deepseek.com", Model: "deepseek-chat", PrimaryLanguage: "简体中文", SecondaryLanguage: "English", Shortcut: "Ctrl+Alt+T", ScreenshotShortcut: "Ctrl+Alt+S", TimeoutSeconds: 90, IncludeContext: true, AutoCapture: true, StructuredMode: "prompt", ReasoningEffort: "default", TokenLimitField: "max_tokens", Appearance: "跟随系统", RememberPopupPosition: true}
 }
 
 var ReasoningEfforts = []string{"default", "none", "minimal", "low", "medium", "high", "xhigh", "max"}
