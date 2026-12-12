@@ -8,7 +8,6 @@ import (
 	"image"
 	"image/png"
 	"os"
-	"path/filepath"
 	"strings"
 	"time"
 
@@ -37,16 +36,16 @@ func (a *application) view(c *ui.Context) {
 				a.settings(c)
 			}
 			if r := a.updates.release; r != nil && !(a.tab == 2 && a.settingsTab == 4) {
-				ui.Row(c).Padding(6, uiSpacing.Main.InsetX, 6, a.contentInsetX(c)).Gap(metric("Space/8")).AlignItems(ui.Center).Children(func() {
-					ui.Text(c, fmt.Sprintf(tr("发现新版本 %s"), r.Version())).FontSize(12)
+				ui.Row(c).Padding(metric("Space/8"), uiSpacing.Main.InsetX, metric("Space/8"), a.contentInsetX(c)).Gap(metric("Space/8")).AlignItems(ui.Center).Children(func() {
+					ui.Text(c, fmt.Sprintf(tr("发现新版本 %s"), r.Version())).FontSize(metric("Type/Body"))
 					if textButton(c, tr("查看更新")).Clicked() {
 						a.showUpdates()
 					}
 				})
 			}
 			if a.status != "" {
-				ui.Text(c, a.status).Label(tr("应用状态")).FontSize(12).TextColor(statusColor(c, a.status)).
-					Padding(8, uiSpacing.Main.InsetX, 8, a.contentInsetX(c)).MaxHeight(64).Selectable()
+				ui.Text(c, a.status).Label(tr("应用状态")).FontSize(metric("Type/Body")).TextColor(statusColor(c, a.status)).
+					Padding(metric("Space/8"), uiSpacing.Main.InsetX, metric("Space/8"), a.contentInsetX(c)).MaxHeight(64).Selectable()
 			}
 		})
 		ui.Overlay(c, func() { a.floatingNavigation(c) })
@@ -70,7 +69,7 @@ func statusColor(c *ui.Context, text string) ui.Color {
 }
 
 func (a *application) titleBar(c *ui.Context) {
-	ui.Row(c).Height(metric("Layout/TitleBarHeight")).Shrink(0).Padding(4, metric("Space/8")).Gap(metric("Space/4")).AlignItems(ui.Center).Children(func() {
+	ui.Row(c).Height(metric("Layout/TitleBarHeight")).Shrink(0).Padding(metric("Space/4"), metric("Space/8")).Gap(metric("Space/4")).AlignItems(ui.Center).Children(func() {
 		navLabel := tr("展开导航")
 		if !a.navCollapsed {
 			navLabel = tr("收起导航")
@@ -82,7 +81,7 @@ func (a *application) titleBar(c *ui.Context) {
 			a.tab = 2
 			a.status = ""
 		}
-		ui.Row(c).Grow(1).Height(28).AlignItems(ui.Center).Gap(metric("Space/8")).DragWindow().Label(tr("窗口拖动区")).ContextMenu(func(m *ui.Menu) {
+		ui.Row(c).Grow(1).Height(uiSpacing.Controls.IconButtonSize).AlignItems(ui.Center).Gap(metric("Space/8")).DragWindow().Label(tr("窗口拖动区")).ContextMenu(func(m *ui.Menu) {
 			if m.Item(tr("最小化")).Chosen() && a.window != nil {
 				a.window.Minimize()
 			}
@@ -183,8 +182,8 @@ func (a *application) home(c *ui.Context) {
 					}
 				})
 				if a.workspace == nil {
-					ui.Column(c).Grow(1).AlignItems(ui.Center).Justify(ui.Center).Gap(6).Children(func() {
-						ui.Box(c).Size(32, 32).Radius(999).Background(c.Theme().Background).Draw(func(p *ui.Painter, r ui.Rect) {
+					ui.Column(c).Grow(1).AlignItems(ui.Center).Justify(ui.Center).Gap(metric("Space/8")).Children(func() {
+						ui.Box(c).Size(metric("Space/32"), metric("Space/32")).Radius(metric("Radius/Icon")).Background(c.Theme().Background).Draw(func(p *ui.Painter, r ui.Rect) {
 							drawIcon(p, r, "globe", colorToken(c, "Muted"))
 						})
 						ui.Text(c, tr("译文")).FontSize(metric("Type/Reading")).TextColor(colorToken(c, "Muted"))
@@ -423,9 +422,9 @@ func (a *application) settings(c *ui.Context) {
 		ui.Scroll(c).Grow(1).MinHeight(0).Children(func() {
 			ui.Column(c).MaxWidth(metric("Layout/SettingsMaxWidth")).Gap(s.SectionGap).Children(func() {
 				section := func(title string, body func()) {
-					ui.Column(c).Gap(8).Children(func() {
+					ui.Column(c).Gap(metric("Space/8")).Children(func() {
 						sectionTitle(c, title)
-						surfaceCard(c, 12, body)
+						surfaceCard(c, metric("Space/12"), body)
 					})
 				}
 				switch a.settingsTab {
@@ -465,7 +464,7 @@ func (a *application) settings(c *ui.Context) {
 					section(tr("快捷键与启动"), func() {
 						formRow(c, tr("划词翻译"), func() { field(c, &a.draft.Shortcut, "Ctrl+Alt+T").Label(tr("全局快捷键")).Grow(1) })
 						formRow(c, tr("截图翻译"), func() { field(c, &a.draft.ScreenshotShortcut, "Ctrl+Alt+S").Label(tr("截图翻译快捷键")).Grow(1) })
-						ui.Text(c, tr("留空可禁用截图翻译快捷键")).FontSize(12).TextColor(colorToken(c, "Muted"))
+						ui.Text(c, tr("留空可禁用截图翻译快捷键")).FontSize(metric("Type/Body")).TextColor(colorToken(c, "Muted"))
 						if check(c, &a.openAtLogin, tr("开机启动")).Changed() {
 							if err := mygo.App.SetOpenAtLogin(a.openAtLogin); err != nil {
 								a.openAtLogin = !a.openAtLogin
@@ -478,13 +477,13 @@ func (a *application) settings(c *ui.Context) {
 						formRow(c, tr("界面语言"), func() {
 							formSelect(c, &a.draft.UILanguage, []string{"system", "zh-CN", "en"}).Label(tr("界面语言")).Grow(1)
 						})
-						ui.Text(c, tr("保存后应用界面语言；不影响翻译目标语言")).FontSize(12).TextColor(colorToken(c, "Muted"))
+						ui.Text(c, tr("保存后应用界面语言；不影响翻译目标语言")).FontSize(metric("Type/Body")).TextColor(colorToken(c, "Muted"))
 					})
 					section(tr("主题"), func() {
 						formRow(c, tr("外观"), func() {
 							formSelect(c, &a.draft.Appearance, []string{"跟随系统", "浅色", "深色"}).Label(tr("应用主题")).Grow(1)
 						})
-						ui.Text(c, tr("窗口与浮层使用同一主题")).FontSize(12).TextColor(colorToken(c, "Muted"))
+						ui.Text(c, tr("窗口与浮层使用同一主题")).FontSize(metric("Type/Body")).TextColor(colorToken(c, "Muted"))
 					})
 					section(tr("窗口"), func() {
 						check(c, &a.draft.RememberPopupPosition, tr("记住浮窗位置与尺寸"))
@@ -498,152 +497,6 @@ func (a *application) settings(c *ui.Context) {
 			}
 			if a.settingsTab == 0 && textButton(c, tr("测试连接")).Tooltip(tr("使用已保存配置发送测试请求")).Disabled(a.busy).Clicked() {
 				a.testConnection()
-			}
-		})
-	})
-}
-
-func (a *application) vocabulary(c *ui.Context) {
-	w, _ := c.Size()
-	compact := w < metric("Layout/CompactBreakpoint")
-	s := uiSpacing.Main
-	ui.Column(c).Grow(1).MinHeight(0).Padding(s.InsetY, s.InsetX, s.InsetY, a.contentInsetX(c)).Gap(s.HeaderGap).Children(func() {
-		pageHeading(c, tr("词汇表"), func() {
-			ui.Text(c, fmt.Sprintf(tr("%d 条"), len(a.entries))).FontSize(12).TextColor(colorToken(c, "Muted"))
-			if textButton(c, tr("导出")).Label(tr("导出 JSON")).Clicked() {
-				p := filepath.Join(a.store.Dir, "vocabulary-export.json")
-				if err := a.store.Export(p); err != nil {
-					a.status = err.Error()
-				} else {
-					a.status = tr("已导出：") + p
-				}
-			}
-		})
-		field(c, &a.search, tr("搜索词汇")).Label(tr("搜索词汇")).MaxWidth(metric("Layout/SearchWidth"))
-		var selected *core.Entry
-		for i := range a.entries {
-			if a.entries[i].ID == a.selectedEntry {
-				selected = &a.entries[i]
-				break
-			}
-		}
-		if selected == nil {
-			a.vocabDetail = false
-		}
-		ui.Row(c).Grow(1).MinHeight(0).Gap(s.HeaderGap).AlignItems(ui.Stretch).Children(func() {
-			if !compact || !a.vocabDetail {
-				list := ui.Column(c).Grow(1).MinHeight(0).Padding(6).Gap(2).Radius(metric("Radius/Card")).Background(c.Theme().Surface).Clip()
-				if !compact {
-					list.Width(metric("Layout/VocabularyListWidth")).Basis(metric("Layout/VocabularyListWidth")).MinWidth(metric("Layout/VocabularyListWidth")).Grow(0).Shrink(0)
-				}
-				list.Children(func() {
-					ui.Scroll(c).Grow(1).MinHeight(0).Gap(2).Children(func() {
-						count := 0
-						for _, e := range a.entries {
-							hay := e.Word + " " + e.Note
-							for _, sense := range e.Definition.Senses {
-								hay += " " + sense.Meaning
-							}
-							if !strings.Contains(strings.ToLower(hay), strings.ToLower(a.search)) {
-								continue
-							}
-							count++
-							b := ui.ButtonBase(c).Key(e.ID).Label(tr("词条：") + e.Word).Padding(10).Radius(metric("Radius/Control")).Justify(ui.Start)
-							color := selectedAppearance(c, b, selected != nil && e.ID == selected.ID)
-							secondary := colorToken(c, "Secondary")
-							if selected != nil && e.ID == selected.ID {
-								secondary = colorToken(c, "SelectionText")
-							}
-							b.Children(func() {
-								ui.Column(c).Grow(1).MinWidth(0).Gap(4).Children(func() {
-									ui.Text(c, e.Word).FontSize(13).TextColor(color).SingleLine()
-									if e.Definition.Pronunciation != "" {
-										ui.Text(c, e.Definition.Pronunciation).FontSize(12).TextColor(secondary).SingleLine()
-									}
-									if len(e.Definition.Senses) > 0 {
-										ui.Text(c, e.Definition.Senses[0].Meaning).FontSize(12).FontWeight(400).TextColor(secondary).SingleLine()
-									}
-								})
-							})
-							if b.Clicked() {
-								a.stopSpeech(a.selectedEntry)
-								a.selectedEntry = e.ID
-								a.vocabDetail = true
-							}
-						}
-						if count == 0 {
-							ui.Text(c, tr("暂无词汇")).FontSize(12).TextColor(colorToken(c, "Muted")).Padding(12, 8)
-						}
-					})
-				})
-			}
-			if !compact || a.vocabDetail {
-				ui.Column(c).Grow(1).MinWidth(0).MinHeight(0).Padding(16).Gap(12).Radius(metric("Radius/Card")).Background(c.Theme().Surface).Clip().Children(func() {
-					if compact && iconButton(c, "back", tr("返回词汇列表")).Clicked() {
-						a.vocabDetail = false
-					}
-					if selected == nil {
-						ui.Column(c).Grow(1).AlignItems(ui.Center).Justify(ui.Center).Children(func() {
-							ui.Text(c, tr("选择一个词条")).FontSize(12).TextColor(colorToken(c, "Muted"))
-						})
-						return
-					}
-					e := *selected
-					ui.Scroll(c).Grow(1).MinHeight(0).Gap(12).Children(func() {
-						ui.Column(c).Gap(4).Children(func() {
-							ui.Row(c).Gap(8).AlignItems(ui.Center).Children(func() {
-								ui.Text(c, e.Word).FontSize(22).Bold().Selectable().Shrink(1).MinWidth(0)
-								a.speechButton(c, e.ID, e.Word, e.SourceLanguage, a.window, func(message string) { a.status = message }, 24)
-							})
-							if e.Definition.Pronunciation != "" {
-								ui.Text(c, e.Definition.Pronunciation).TextColor(colorToken(c, "Secondary")).Selectable()
-							}
-							ui.Text(c, tr(core.ModeLabel(e.LexicalKind()))+" · "+e.SourceLanguage+" → "+e.TargetLanguage).FontSize(12).TextColor(colorToken(c, "Secondary"))
-						})
-						for _, sense := range e.Definition.Senses {
-							ui.Column(c).Gap(4).Children(func() {
-								ui.Text(c, sense.PartOfSpeech).FontSize(12).TextColor(colorToken(c, "Muted"))
-								ui.Text(c, sense.Meaning).FontSize(15).Selectable()
-							})
-						}
-						if e.Context != "" {
-							ui.Text(c, e.Context).FontSize(12).TextColor(colorToken(c, "Secondary")).Selectable()
-						}
-						if e.Note != "" {
-							ui.Text(c, e.Note).FontSize(12).TextColor(colorToken(c, "Secondary")).Selectable()
-						}
-					})
-					ui.Row(c).Gap(8).Children(func() {
-						if iconButton(c, "copy", tr("复制")).Clicked() {
-							s := translation{dictionary: &e.Definition}
-							mygo.Clipboard.WriteText(s.copyText())
-							a.status = tr("已复制")
-						}
-						if textButton(c, tr("浮窗查看")).Clicked() {
-							a.openStored(e)
-						}
-						if e.Definition.Pronunciation == "" && textButton(c, tr("补充音标")).Clicked() {
-							a.openStored(e).run()
-						}
-						ui.Spacer(c)
-						if dangerButton(c, tr("移除")).Label(tr("移除词条")).Clicked() {
-							a.stopSpeech(e.ID)
-							if err := a.store.Remove(e.ID); err != nil {
-								a.status = tr("移除失败：") + err.Error()
-							} else {
-								a.entries, _ = a.store.List()
-								a.selectedEntry = ""
-								a.vocabDetail = false
-								a.status = tr("已从词汇表移除")
-								for _, session := range a.sessions {
-									if session.window != nil {
-										session.window.Invalidate()
-									}
-								}
-							}
-						}
-					})
-				})
 			}
 		})
 	})

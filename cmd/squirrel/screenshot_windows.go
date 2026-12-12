@@ -169,8 +169,10 @@ func (ov *screenshotOverlay) view(c *ui.Context) {
 		return false
 	})
 
-	accent := colorToken(c, "Secondary")
-	root.DrawOver(func(p *ui.Painter, r ui.Rect) {
+	accent := colorToken(c, "Accent")
+	// Dim and frame between the frozen screen and the hint cards. Painting
+	// this over the root would also darken the hint and size badge.
+	drawSelection := func(p *ui.Painter, r ui.Rect) {
 		dim := ui.RGBA(0, 0, 0, 0.42)
 		if !ov.selecting {
 			p.Fill(r, dim, 0)
@@ -195,40 +197,59 @@ func (ov *screenshotOverlay) view(c *ui.Context) {
 		if x1 < r.X+r.W && sh > 0 {
 			p.Fill(ui.Rect{X: x1, Y: y0, W: r.X + r.W - x1, H: sh}, dim, 0)
 		}
-		if sw >= 2 && sh >= 2 {
-			sel := ui.Rect{X: x0, Y: y0, W: sw, H: sh}
-			p.Stroke(sel, accent, 0, 1.5)
-			if sw >= 6 && sh >= 6 {
-				inner := ui.Rect{X: x0 + 1.5, Y: y0 + 1.5, W: sw - 3, H: sh - 3}
-				p.Stroke(inner, ui.RGBA(255, 255, 255, 0.8), 0, 1)
-			}
+		if sw < 2 || sh < 2 {
+			return
 		}
-	})
+		sel := ui.Rect{X: x0, Y: y0, W: sw, H: sh}
+		// A dark hairline keeps the white frame visible over light content.
+		p.Stroke(ui.Rect{X: x0 - 1, Y: y0 - 1, W: sw + 2, H: sh + 2}, ui.RGBA(0, 0, 0, .28), 0, 1)
+		p.Stroke(sel, ui.RGBA(255, 255, 255, .92), 0, 1)
+		// Corner brackets mark the region without covering its content.
+		arm := min(float32(14), sw/2, sh/2)
+		var corners ui.Path
+		corners.MoveTo(x0, y0+arm).LineTo(x0, y0).LineTo(x0+arm, y0).
+			MoveTo(x1-arm, y0).LineTo(x1, y0).LineTo(x1, y0+arm).
+			MoveTo(x1, y1-arm).LineTo(x1, y1).LineTo(x1-arm, y1).
+			MoveTo(x0+arm, y1).LineTo(x0, y1).LineTo(x0, y1-arm)
+		corners.Cap(ui.SquareCap)
+		p.StrokePath(&corners, 3, accent)
+	}
 
 	root.Children(func() {
 		if ov.bitmap != nil {
 			ui.Image(c, ov.bitmap).Fill().Fit(ui.FillBox)
 		}
+		ui.Box(c).Absolute().Left(0).Top(0).Width(viewW).Height(viewH).PassThrough().AccessHidden(true).Draw(drawSelection)
+		card := func(e ui.Element, label string) {
+			e.Padding(metric("Space/8"), metric("Space/12")).Radius(metric("Radius/Card")).AlignItems(ui.Center).
+				Background(t.Surface.Alpha(.96)).Shadow(0, 4, 16, 0, ui.RGBA(0, 0, 0, .16)).PassThrough().Label(label)
+		}
 		if !ov.selecting {
 			ui.Row(c).Absolute().Top(metric("Space/16")).Left(0).Width(viewW).Justify(ui.Center).PassThrough().Children(func() {
-				hint := ui.Row(c).Padding(metric("Space/8"), metric("Space/12")).Radius(metric("Radius/Card")).
-					Background(t.Surface.Alpha(.96)).Shadow(0, 4, 16, 0, ui.RGBA(0, 0, 0, .12)).PassThrough().Label(tr("截图提示"))
+				hint := ui.Row(c).Gap(metric("Space/8"))
+				card(hint, tr("截图提示"))
 				hint.Children(func() {
-					ui.Text(c, tr("拖动选择翻译区域 · 右键或 Esc 取消")).FontSize(12).TextColor(t.Text).SingleLine()
+					ui.Box(c).Size(metric("Icon/Size"), metric("Icon/Size")).Shrink(0).Draw(func(p *ui.Painter, r ui.Rect) {
+						drawIcon(p, r, "screenshot", colorToken(c, "Secondary"))
+					})
+					ui.Text(c, tr("拖动选择翻译区域 · 右键或 Esc 取消")).FontSize(metric("Type/Label")).TextColor(t.Text).SingleLine()
 				})
 			})
 		} else {
 			region := native.MapOverlayRegion(ov.startX, ov.startY, ov.curX, ov.curY, viewW, viewH, ov.screenBounds)
 			if region.Width >= 2 && region.Height >= 2 {
-				badgeX := max(8, min(min(ov.startX, ov.curX), viewW-120))
-				badgeY := min(ov.startY, ov.curY) - 30
-				if badgeY < 8 {
-					badgeY = min(viewH-32, max(ov.startY, ov.curY)+8)
+				gap := metric("Space/8")
+				badgeH := metric("Control/Height") - 4
+				badgeX := max(gap, min(min(ov.startX, ov.curX), viewW-120))
+				badgeY := min(ov.startY, ov.curY) - badgeH - gap
+				if badgeY < gap {
+					badgeY = min(viewH-badgeH-gap, max(ov.startY, ov.curY)+gap)
 				}
-				badge := ui.Row(c).Absolute().Left(float32(math.Round(float64(badgeX)))).Top(float32(math.Round(float64(badgeY)))).
-					Padding(4, 8).Radius(metric("Radius/Control")).Background(t.Surface.Alpha(.96)).Shadow(0, 4, 12, 0, ui.RGBA(0, 0, 0, .12)).PassThrough().Label(tr("选区尺寸"))
+				badge := ui.Row(c).Absolute().Left(float32(math.Round(float64(badgeX)))).Top(float32(math.Round(float64(badgeY)))).Height(badgeH)
+				card(badge, tr("选区尺寸"))
+				badge.Padding(0, metric("Space/8")).Radius(metric("Radius/Control"))
 				badge.Children(func() {
-					ui.Text(c, fmt.Sprintf("%d × %d", region.Width, region.Height)).FontSize(12).TextColor(t.Text).SingleLine()
+					ui.Text(c, fmt.Sprintf("%d × %d", region.Width, region.Height)).FontSize(metric("Type/Label")).TextColor(t.Text).SingleLine()
 				})
 			}
 		}

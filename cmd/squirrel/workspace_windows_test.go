@@ -294,6 +294,42 @@ func TestVocabularyListDetailAndNarrowBack(t *testing.T) {
 	}
 }
 
+func TestVocabularyRelativeTimeAndSearch(t *testing.T) {
+	now := time.Date(2026, 12, 12, 10, 0, 0, 0, time.Local)
+	for _, tc := range []struct {
+		then time.Time
+		want string
+	}{
+		{time.Time{}, ""},
+		{now.Add(time.Hour), ""},
+		{now.Add(-20 * time.Second), "刚刚"},
+		{now.Add(-5 * time.Minute), "5 分钟前"},
+		{now.Add(-3 * time.Hour), "3 小时前"},
+		{now.Add(-50 * time.Hour), "2 天前"},
+		{now.Add(-30 * 24 * time.Hour), now.Add(-30 * 24 * time.Hour).Format("2006-01-02")},
+	} {
+		if got := relativeTime(now, tc.then); got != tc.want {
+			t.Errorf("relativeTime(%v) = %q, want %q", tc.then, got, tc.want)
+		}
+	}
+	a := &application{tab: 1, cfg: core.DefaultConfig(), search: "保重", entries: []core.Entry{
+		{ID: "bank", Word: "bank", Definition: core.Dictionary{Senses: []core.Sense{{Meaning: "银行"}}}},
+		{ID: "phrase", Word: "take care", Definition: core.Dictionary{Senses: []core.Sense{{Meaning: "保重"}}}},
+	}}
+	tt := ui.NewTester(a.view, 1040, 704)
+	if _, ok := tt.Find("词条：bank"); ok {
+		t.Fatal("search kept a non-matching entry")
+	}
+	if _, ok := tt.Find("词条：take care"); !ok {
+		t.Fatal("search hid the matching entry")
+	}
+	a.search = "zzz"
+	tt.Frame()
+	if _, ok := tt.Find("没有匹配的词汇"); !ok {
+		t.Fatal("no-match state missing")
+	}
+}
+
 // A separate process owns hidden native windows, without a tray, global
 // shortcuts, user files, credentials or network requests.
 func TestMain(m *testing.M) {

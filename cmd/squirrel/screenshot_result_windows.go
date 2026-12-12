@@ -372,6 +372,17 @@ func (s *screenshotResult) finishThinking() {
 	s.loading = thoughtLine{}
 }
 
+// stop cancels the stream but keeps whatever was already generated.
+func (s *screenshotResult) stop() {
+	if s.closed || s.done {
+		return
+	}
+	if s.cancel != nil {
+		s.cancel()
+	}
+	s.finishThinking()
+}
+
 func (s *screenshotResult) copyText() string {
 	if s.dictionary != nil {
 		return dictionaryCopyText(s.dictionary)
@@ -518,6 +529,13 @@ func (s *screenshotResult) view(c *ui.Context) {
 				if pinToggle(c, &s.pinned, screenshotActionSize).Changed() && s.window != nil {
 					s.window.SetAlwaysOnTop(s.pinned)
 				}
+				if !s.done {
+					if iconButton(c, "stop", tr("停止"), screenshotActionSize).Clicked() {
+						s.stop()
+					}
+				} else if iconButton(c, "refresh", tr("重新翻译"), screenshotActionSize).Clicked() {
+					s.run()
+				}
 			})
 			controlsRect = actions.Bounds()
 			ui.Box(c).Grow(1).Height(screenshotActionSize).DragWindow()
@@ -533,14 +551,9 @@ func (s *screenshotResult) view(c *ui.Context) {
 
 		ui.List(c, &s.body, 1, func(int) {
 			if !s.done && !s.answerStarted {
-				if s.reasoning != "" {
-					s.loading.view(c, s.reasoning, max(120, viewW-2*space.InsetX))
-				} else {
-					ui.Row(c).Gap(metric("Space/8")).AlignItems(ui.Center).Children(func() {
-						thinkingDots(c)
-						ui.Text(c, tr("正在识别并翻译……")).FontSize(12).TextColor(t.TextMuted)
-					})
-				}
+				s.loading.view(c, s.reasoning, tr("识别并翻译中"), max(120, viewW-2*space.InsetX))
+			} else if !s.done && s.text == "" && s.dictionary == nil {
+				thinkingStatus(c, tr("翻译中"))
 			}
 
 			if s.text != "" || s.dictionary != nil {
@@ -574,18 +587,17 @@ func (s *screenshotResult) view(c *ui.Context) {
 			}
 
 			if s.err != "" {
-				ui.Column(c).Gap(metric("Space/8")).Margin(metric("Space/8"), 0, 0).Children(func() {
-					ui.Text(c, tr("翻译未完成")).FontSize(14).Bold()
-					ui.Text(c, s.err).FontSize(12).TextColor(t.TextMuted).Selectable()
-					actions := ui.Row(c).Gap(metric("Space/8")).Margin(metric("Space/4"), 0, 0).AlignItems(ui.Center)
+				ui.Column(c).Gap(metric("Space/12")).Margin(metric("Space/8"), 0, 0).Children(func() {
+					failure(c, s.err)
+					actions := ui.Row(c).Gap(metric("Space/8")).AlignItems(ui.Center)
 					actions.Children(func() {
-						if textButton(c, tr("模型设置"), "settings").Clicked() && s.app != nil {
+						if primaryButton(c, "重试", "refresh").Clicked() {
+							s.run()
+						}
+						if textButton(c, "模型设置", "settings").Clicked() && s.app != nil {
 							s.app.tab = 2
 							s.app.settingsTab = 0
 							s.app.window.Show()
-						}
-						if primaryButton(c, tr("重试"), "refresh").Clicked() {
-							s.run()
 						}
 					})
 					errActionsRect = actions.Bounds()
@@ -593,14 +605,14 @@ func (s *screenshotResult) view(c *ui.Context) {
 			}
 
 			if s.notice != "" {
-				ui.Text(c, s.notice).FontSize(12).Margin(metric("Space/8"), 0, 0).TextColor(statusColor(c, s.notice))
+				ui.Text(c, s.notice).FontSize(metric("Type/Body")).Margin(metric("Space/8"), 0, 0).TextColor(statusColor(c, s.notice))
 			}
 		}).Grow(1).MinHeight(space.BodyMinHeight).Padding(space.ContentY, space.InsetX)
 
 		if controlsRect.W <= 0 || controlsRect.H <= 0 {
-			controlCount := float32(2)
+			controlCount := float32(3)
 			if s.dictionary != nil {
-				controlCount = 3
+				controlCount = 4
 			}
 			barW := controlCount*screenshotActionSize + (controlCount-1)*space.HeaderGap
 			controlsRect = ui.Rect{X: space.InsetX, Y: space.HeaderTop, W: barW, H: screenshotActionSize}

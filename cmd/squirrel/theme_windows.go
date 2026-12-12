@@ -75,7 +75,15 @@ func dangerButton(c *ui.Context, label string, icon ...string) ui.Element {
 }
 
 func sectionTitle(c *ui.Context, title string) {
-	ui.Text(c, tr(title)).FontSize(14).Bold()
+	ui.Text(c, tr(title)).FontSize(metric("Type/Reading")).Bold()
+}
+
+// failure is the shared incomplete-translation message of every popup.
+func failure(c *ui.Context, message string) {
+	ui.Column(c).Gap(metric("Space/4")).Children(func() {
+		ui.Text(c, tr("翻译未完成")).FontSize(metric("Type/Reading")).Bold()
+		ui.Text(c, message).FontSize(metric("Type/Body")).TextColor(c.Theme().TextMuted).Selectable()
+	})
 }
 
 func surfaceCard(c *ui.Context, padding float32, children func()) {

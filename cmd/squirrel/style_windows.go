@@ -63,13 +63,59 @@ func toneButton(c *ui.Context, label string, tone actionTone, icon ...string) ui
 	b.TextColor(color)
 	b.Children(func() {
 		if len(icon) > 0 {
-			ui.Box(c).Size(16, 16).Shrink(0).Draw(func(p *ui.Painter, r ui.Rect) { drawIcon(p, r, icon[0], color) })
+			ui.Box(c).Size(metric("Icon/Size"), metric("Icon/Size")).Shrink(0).Draw(func(p *ui.Painter, r ui.Rect) { drawIcon(p, r, icon[0], color) })
 		}
 		ui.Text(c, tr(label)).SingleLine()
 	})
 	return b
 }
 func actionColor(c *ui.Context, b ui.Element) ui.Color { return colorToken(c, "Secondary") }
+
+// pillButton is a fully rounded ghost action with semibold text, the
+// Instagram / Threads shape without a resting fill or border (actions stay
+// ghost per the project's minimal rule).
+func pillButton(c *ui.Context, label string, icon ...string) ui.Element {
+	s := uiSpacing.Controls
+	b := ui.ButtonBase(c).Label(tr(label)).Padding(s.ButtonY, s.ButtonX+metric("Space/4")).MinHeight(metric("Control/Height")).Gap(s.IconGap).
+		AlignItems(ui.Center).Radius(metric("Radius/Pill")).FocusRing(false)
+	color := colorToken(c, "Text")
+	switch {
+	case b.IsDisabled():
+		color = colorToken(c, "Disabled")
+	case b.Pressed():
+		b.Background(colorToken(c, "Pressed"))
+	case b.Hovered() || b.FocusVisible():
+		b.Background(colorToken(c, "Hover"))
+	}
+	b.TextColor(color).Children(func() {
+		if len(icon) > 0 {
+			ui.Box(c).Size(metric("Icon/Size"), metric("Icon/Size")).Shrink(0).Draw(func(p *ui.Painter, r ui.Rect) { drawIcon(p, r, icon[0], color) })
+		}
+		ui.Text(c, tr(label)).FontSize(metric("Type/Label")).FontWeight(600).SingleLine()
+	})
+	return b
+}
+
+// searchField is a filled pill with a leading magnifier, as Instagram's
+// search box. It returns the text input so callers can label it.
+func searchField(c *ui.Context, value *string, placeholder string) ui.Element {
+	s := uiSpacing.Controls
+	icon, height := metric("Icon/Size"), metric("Control/NavHeight")
+	inset := s.InputX + metric("Space/4")
+	var input ui.Element
+	ui.Box(c).Width(metric("Layout/SearchWidth") - metric("Space/32")*2).Shrink(1).MinWidth(metric("Space/32") * 4).Height(height).Children(func() {
+		input = ui.TextInputBase(c, value).Placeholder(tr(placeholder)).Fill().FontSize(metric("Type/Body")).
+			Padding(s.InputY, inset, s.InputY, inset+icon+s.IconGap).Radius(metric("Radius/Pill")).FocusRing(false).Background(colorToken(c, "Hover"))
+		if input.Hovered() || input.Focused() {
+			input.Background(colorToken(c, "Pressed"))
+		}
+		muted := colorToken(c, "Muted")
+		ui.Box(c).Absolute().Left(inset).Top((height-icon)/2).Size(icon, icon).PassThrough().AccessHidden(true).Draw(func(p *ui.Painter, r ui.Rect) {
+			drawIcon(p, r, "search", muted)
+		})
+	})
+	return input
+}
 
 // Text alone is the disclosure affordance. Expanded state remains available
 // to assistive technology; weight distinguishes an open section visually.
@@ -110,7 +156,7 @@ func check(c *ui.Context, value *bool, label string) ui.Element {
 	s := uiSpacing.Controls
 	row := ui.CheckboxBase(c, value).Label(tr(label)).Gap(s.ToggleGap).AlignItems(ui.Center).
 		Padding(s.ToggleY, s.ToggleX).Margin(0, -s.ToggleX).MinHeight(s.ToggleMinHeight).
-		Radius(t.Radius).FontSize(12).TextColor(t.Text).FocusRing(false)
+		Radius(t.Radius).FontSize(metric("Type/Body")).TextColor(t.Text).FocusRing(false)
 	accent := actionColor(c, row)
 	if row.Pressed() {
 		row.Background(t.SurfacePressed)
@@ -390,6 +436,12 @@ func drawIcon(p *ui.Painter, r ui.Rect, name string, color ui.Color) {
 			}
 		case "check":
 			path.MoveTo(x+3, y+9).LineTo(x+7, y+13).LineTo(x+15, y+4)
+		case "search":
+			path.Circle(x+8, y+8, 5.5)
+			path.MoveTo(x+12.2, y+12.2).LineTo(x+16, y+16)
+		case "popout":
+			path.MoveTo(x+8, y+3).LineTo(x+3, y+3).LineTo(x+3, y+15).LineTo(x+15, y+15).LineTo(x+15, y+10)
+			path.MoveTo(x+11, y+3).LineTo(x+15, y+3).LineTo(x+15, y+7).MoveTo(x+15, y+3).LineTo(x+9, y+9)
 		case "star", "star-filled":
 			path.MoveTo(x+9, y+1.5).LineTo(x+11.3, y+6.2).
 				LineTo(x+16.5, y+6.9).LineTo(x+12.75, y+10.55).

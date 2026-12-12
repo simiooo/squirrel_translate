@@ -283,7 +283,9 @@ func TestUIPreviews(t *testing.T) {
 	save("ui-settings-advanced", ui.NewTester(a.view, 680, 480))
 	a.advanced = false
 	a.tab = 1
-	a.entries = []core.Entry{{ID: "bank", Word: "bank", SourceLanguage: "en", TargetLanguage: "简体中文", Definition: dictionary, Context: "She deposited the money in the bank."}, {ID: "serendipity", Word: "serendipity", SourceLanguage: "en", TargetLanguage: "简体中文", Definition: core.Dictionary{Senses: []core.Sense{{PartOfSpeech: "n.", Meaning: "意外发现美好事物的机缘；偶然的幸运"}}}}}
+	a.entries = []core.Entry{{ID: "bank", Word: "bank", SourceLanguage: "en", TargetLanguage: "简体中文", Definition: dictionary, Context: "She deposited the money in the bank.", AddedAt: time.Now().Add(-2 * time.Hour)}, {ID: "serendipity", Word: "serendipity", SourceLanguage: "en", TargetLanguage: "简体中文", AddedAt: time.Now().Add(-72 * time.Hour), Definition: core.Dictionary{Pronunciation: "/ˌserənˈdɪpəti/", Senses: []core.Sense{{PartOfSpeech: "n.", Meaning: "意外发现美好事物的机缘；偶然的幸运"}}}}, {ID: "take-care", Word: "take care", Kind: "phrase", SourceLanguage: "en", TargetLanguage: "简体中文", Definition: core.Dictionary{Senses: []core.Sense{{PartOfSpeech: "短语", Meaning: "保重；当心"}}}}}
+	empty := &application{cfg: core.DefaultConfig(), draft: core.DefaultConfig(), tab: 1}
+	save("ui-vocabulary-empty", ui.NewTester(empty.view, 1040, 704))
 	a.selectedEntry = "bank"
 	vocab := ui.NewTester(a.view, 1040, 704)
 	save("ui-vocabulary", vocab)
@@ -331,6 +333,17 @@ func TestUIPreviews(t *testing.T) {
 	save("ui-screenshot-dictionary", ui.NewTester(screenshot.view, 520, 360))
 	screenshot = &screenshotResult{app: a, done: true, text: "真正的发现之旅，不在于寻找新的风景，而在于拥有新的眼光。", targetChoice: "简体中文", cancel: func() {}}
 	save("ui-screenshot-sentence", ui.NewTester(screenshot.view, 520, 260))
+	screenshot = &screenshotResult{app: a, targetChoice: "简体中文", cancel: func() {}}
+	shotLoading := ui.NewTester(screenshot.view, 420, 220)
+	save("ui-screenshot-loading", shotLoading)
+	screenshot.reasoning = "**Reading the image**\n\n图片中是一段英文说明，先识别全部文字。\n然后按原有段落结构翻译，并保留专有名词。"
+	shotLoading.Frame()
+	shotLoading.Advance(thoughtFade)
+	save("ui-screenshot-thinking", shotLoading)
+	shotLoading.SetDark(true)
+	save("ui-screenshot-thinking-dark", shotLoading)
+	screenshot = &screenshotResult{app: a, done: true, err: "请求超时，请检查网络或模型配置。", targetChoice: "简体中文", cancel: func() {}}
+	save("ui-screenshot-error", ui.NewTester(screenshot.view, 420, 240))
 	overlayImage := image.NewRGBA(image.Rect(0, 0, 960, 540))
 	for y := 0; y < 540; y++ {
 		for x := 0; x < 960; x++ {

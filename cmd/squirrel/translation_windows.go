@@ -310,11 +310,11 @@ func (s *translation) view(c *ui.Context) {
 	ui.Column(c).Fill().MinHeight(0).Radius(metric("Radius/Window")).Background(t.Surface).Clip().Children(func() {
 		if !s.embedded {
 			ui.Row(c).Padding(space.HeaderTop, space.InsetX, space.HeaderBottom).Gap(space.HeaderGap).AlignItems(ui.Center).Children(func() {
-				ui.Text(c, tr("翻译")).FontSize(14).Bold().DragWindow()
+				ui.Text(c, tr("翻译")).FontSize(metric("Type/Reading")).Bold().DragWindow()
 				if iconButton(c, "refresh", tr("重新翻译")).Clicked() {
 					s.run()
 				}
-				ui.Box(c).Grow(1).Height(32).DragWindow()
+				ui.Box(c).Grow(1).Height(uiSpacing.Controls.IconButtonSize).DragWindow()
 				language := s.targetChoice
 				if language == "自动" && s.target != "" {
 					language = s.target
@@ -342,16 +342,15 @@ func (s *translation) view(c *ui.Context) {
 				if s.embedded && s.availableWidth > 0 {
 					contentWidth = max(1, s.availableWidth-2*inset)
 				}
-				s.loading.view(c, s.reasoning, contentWidth)
+				s.loading.view(c, s.reasoning, tr("翻译中"), contentWidth)
 			}
 			s.result(c)
 			if s.err != "" {
-				ui.Text(c, tr("翻译未完成")).FontSize(14).Bold().Margin(0, 0, 6)
-				ui.Text(c, s.err).FontSize(12).TextColor(t.TextMuted).Selectable()
+				failure(c, s.err)
 			}
 		}).Grow(1).MinHeight(space.BodyMinHeight).Padding(contentY, inset)
 		if s.notice != "" {
-			ui.Text(c, s.notice).FontSize(12).Padding(space.FooterY, inset).MaxHeight(50).TextColor(statusColor(c, s.notice))
+			ui.Text(c, s.notice).FontSize(metric("Type/Body")).Padding(space.FooterY, inset).MaxHeight(50).TextColor(statusColor(c, s.notice))
 		}
 		footerBottom := space.FooterY
 		if s.embedded {
@@ -437,7 +436,7 @@ func (s *translation) result(c *ui.Context) {
 	}
 	if s.dictionary == nil {
 		if !s.done && s.answerStarted {
-			thinkingDots(c)
+			thinkingStatus(c, tr("正在生成释义"))
 		}
 		return
 	}
@@ -447,7 +446,7 @@ func (s *translation) result(c *ui.Context) {
 		}
 	})
 	if s.note != "" {
-		ui.Text(c, s.note).Label(tr("已有备注")).FontSize(12).TextColor(c.Theme().TextMuted).Selectable()
+		ui.Text(c, s.note).Label(tr("已有备注")).FontSize(metric("Type/Body")).TextColor(c.Theme().TextMuted).Selectable()
 	}
 }
 
@@ -466,10 +465,10 @@ func viewDictionary(c *ui.Context, d *core.Dictionary, speak func(word, language
 				ui.Text(c, d.Pronunciation).TextColor(t.TextMuted).Selectable()
 			}
 			if d.Lemma != "" && d.Lemma != d.Word {
-				ui.Text(c, d.Lemma).FontSize(12).TextColor(t.TextMuted)
+				ui.Text(c, d.Lemma).FontSize(metric("Type/Body")).TextColor(t.TextMuted)
 			}
 			if len(d.Forms) > 0 {
-				ui.Text(c, strings.Join(d.Forms, " · ")).FontSize(12).TextColor(t.TextMuted)
+				ui.Text(c, strings.Join(d.Forms, " · ")).FontSize(metric("Type/Body")).TextColor(t.TextMuted)
 			}
 		})
 		ui.Column(c).Gap(space.SenseGap).Children(func() {
@@ -480,23 +479,23 @@ func viewDictionary(c *ui.Context, d *core.Dictionary, speak func(word, language
 						label += tr(" · 当前语境")
 					}
 					ui.Column(c).Gap(space.PairGap).Children(func() {
-						ui.Text(c, tr(label)).FontSize(12).TextColor(t.TextMuted)
-						ui.Text(c, sense.Meaning).FontSize(14)
+						ui.Text(c, tr(label)).FontSize(metric("Type/Label")).TextColor(t.TextMuted)
+						ui.Text(c, sense.Meaning).FontSize(metric("Type/Reading"))
 					})
 					if sense.Usage != "" {
-						ui.Text(c, sense.Usage).FontSize(12).TextColor(t.TextMuted)
+						ui.Text(c, sense.Usage).FontSize(metric("Type/Body")).TextColor(t.TextMuted)
 					}
 					for _, example := range sense.Examples {
 						ui.Column(c).Gap(space.PairGap).Children(func() {
-							ui.Text(c, example.Text).FontSize(12)
-							ui.Text(c, example.Translation).FontSize(11).TextColor(t.TextMuted)
+							ui.Text(c, example.Text).FontSize(metric("Type/Body"))
+							ui.Text(c, example.Translation).FontSize(metric("Type/Caption")).TextColor(t.TextMuted)
 						})
 					}
 				})
 			}
 		})
 		if len(d.Collocations) > 0 {
-			ui.Text(c, tr("搭配：")+strings.Join(d.Collocations, " · ")).FontSize(12)
+			ui.Text(c, tr("搭配：")+strings.Join(d.Collocations, " · ")).FontSize(metric("Type/Body"))
 		}
 	})
 }

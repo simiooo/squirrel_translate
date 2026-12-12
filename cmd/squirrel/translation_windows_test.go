@@ -89,19 +89,21 @@ func TestThinkingLatestRowAndFadeDoNotRestartForEveryToken(t *testing.T) {
 	tt.Advance(90 * time.Millisecond)
 	s.reasoning += "继续输出"
 	tt.Frame()
-	if s.loading.text != "最新内容继续输出" || s.loading.appeared != appeared {
-		t.Fatal("same-row token reset the fade or retained old lines")
+	if s.loading.text != "上一行\n最新内容继续输出" || s.loading.appeared != appeared || !s.loading.slid.IsZero() {
+		t.Fatal("same-row token restarted the reveal or moved rows")
 	}
-	s.reasoning += "\n新的一行"
+	s.reasoning += "\n\n**新的一行**"
 	tt.Frame()
-	if s.loading.text != "新的一行" || !s.loading.appeared.After(appeared) {
-		t.Fatal("new line did not start its own fade")
+	if s.loading.text != "上一行\n最新内容继续输出\n新的一行" || s.loading.appeared != appeared || !s.loading.slid.After(appeared) {
+		t.Fatal("a new row did not slide in continuously")
 	}
 	// A custom-drawn wrapped layout must never paint its preceding rows over
 	// the header. Capture that region before replacing a short thought.
 	var header []color.Color
+	// The status row below the header animates; compare the header itself.
+	headerH := int(uiSpacing.Translation.HeaderTop + uiSpacing.Controls.IconButtonSize + uiSpacing.Translation.HeaderBottom)
 	before := tt.Image()
-	for y := 0; y < 50; y++ {
+	for y := 0; y < headerH; y++ {
 		for x := 0; x < 360; x++ {
 			header = append(header, before.At(x, y))
 		}
@@ -110,7 +112,7 @@ func TestThinkingLatestRowAndFadeDoNotRestartForEveryToken(t *testing.T) {
 	tt.Frame()
 	tt.Advance(thoughtFade)
 	after := tt.Image()
-	for y := 0; y < 50; y++ {
+	for y := 0; y < headerH; y++ {
 		for x := 0; x < 360; x++ {
 			if header[y*360+x] != after.At(x, y) {
 				t.Fatalf("old thought rows painted over header at %d,%d", x, y)
@@ -118,8 +120,9 @@ func TestThinkingLatestRowAndFadeDoNotRestartForEveryToken(t *testing.T) {
 		}
 	}
 	r, ok := tt.Find("最新思考")
-	if !ok || r.H > 30 || r.X < 0 || r.X+r.W > 360 || s.loading.lastRow.Y <= 0 {
-		t.Fatalf("wrapped thought should show exactly its last visible row: %+v", r)
+	rowH := metric("Type/Body") * uiSpacing.Translation.LoadingLineHeight
+	if !ok || r.H > thoughtRows*rowH+0.5 || r.X < 0 || r.X+r.W > 360 || s.loading.lastRow.Y <= 0 {
+		t.Fatalf("wrapped thought should show only its latest rows: %+v", r)
 	}
 	if !strings.HasSuffix(s.loading.text, "最新内容") || !utf8.ValidString(s.loading.text) || len(s.loading.text) > 4096 {
 		t.Fatal("bounded tail lost latest text or split a UTF-8 sequence")
