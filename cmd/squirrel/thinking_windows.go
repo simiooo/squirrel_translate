@@ -22,6 +22,8 @@ const (
 	// highlight sweep and the progress ring's rotation.
 	thoughtShimmer = 1600 * time.Millisecond
 	thoughtSpin    = 900 * time.Millisecond
+	// thoughtTextAlpha de-emphasizes reasoning against the full-ink answer.
+	thoughtTextAlpha = .72
 )
 
 // Cache only a bounded tail of the reasoning. Shape it with the native text
@@ -82,8 +84,8 @@ func easeOut(k float32) float32 {
 }
 
 // view renders the reasoning state: a progress ring and a softly shimmering
-// status, then the latest reasoning rows under a thin guide rule. New rows
-// slide up instead of jumping, and the previous row fades out at the top.
+// status, then the latest reasoning rows in a lighter gray. New rows slide up
+// instead of jumping, and the previous row fades out at the top.
 func (line *thoughtLine) view(c *ui.Context, reasoning, status string, available float32) {
 	space, theme := uiSpacing.Translation, c.Theme()
 	width := available
@@ -159,11 +161,9 @@ func (line *thoughtLine) view(c *ui.Context, reasoning, status string, available
 		contentH := last.Y + last.H
 		offset := min(0, boxH-contentH) + slide
 		ui.Row(c).Height(boxH).Shrink(0).MinWidth(0).Opacity(alpha).Children(func() {
-			guide := colorToken(c, "Rule")
-			ui.Box(c).Width(textX).Height(boxH).Shrink(0).AccessHidden(true).Draw(func(p *ui.Painter, r ui.Rect) {
-				x := r.X + indicator/2
-				p.Line(x, r.Y+2, x, r.Y+r.H-2, 1.5, guide)
-			})
+			// Keep the thought column aligned with the status label without a
+			// decorative guide rule.
+			ui.Box(c).Width(textX).Height(boxH).Shrink(0).AccessHidden(true)
 			preview := ui.Box(c).Width(textW).Height(boxH).Clip().Label(tr("最新思考"))
 			if contentH > rowH*1.25 {
 				// Fade the older row; keep the newest row fully legible.
@@ -173,7 +173,7 @@ func (line *thoughtLine) view(c *ui.Context, reasoning, status string, available
 			preview.Children(func() {
 				// Clip applies to descendants; keep the custom drawing inside it.
 				ui.Box(c).Fill().Draw(func(p *ui.Painter, r ui.Rect) {
-					p.TextLayout(layout, r.X, r.Y+offset, theme.TextMuted)
+					p.TextLayout(layout, r.X, r.Y+offset, theme.TextMuted.Alpha(thoughtTextAlpha))
 				})
 			})
 		})

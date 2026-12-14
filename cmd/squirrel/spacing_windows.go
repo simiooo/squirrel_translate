@@ -96,6 +96,7 @@ type dictionarySpacing struct {
 
 type vocabularySpacing struct {
 	EntryY    float32 `json:"entry_y" validate:"gte=0,lte=128"`
+	EntryGap  float32 `json:"entry_gap" validate:"gte=0,lte=128"`
 	DetailGap float32 `json:"detail_gap" validate:"gte=0,lte=128"`
 }
 
@@ -156,6 +157,7 @@ func configureSpacing(path string) error {
 		return fmt.Errorf(tr("间距主题 %s 无效：%w"), path, err)
 	}
 	uiSpacing = s
+	invalidateAppThemes()
 	return nil
 }
 

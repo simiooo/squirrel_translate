@@ -9,35 +9,7 @@ import (
 // One palette and one set of control metrics for every application surface.
 // The base controls retain their keyboard, focus and accessibility behavior.
 func minimalTheme(c *ui.Context) *ui.Theme {
-	t := *c.Theme()
-	if appearance == "浅色" {
-		t.Dark = false
-	} else if appearance == "深色" {
-		t.Dark = true
-	}
-	t.Radius = metric("Radius/Control")
-	t.FontSize = metric("Type/Body")
-	t.Font = "Segoe UI Variable Text, Microsoft YaHei UI, Microsoft YaHei, sans-serif"
-	t.Spacing = uiSpacing.Controls.Unit
-	t.Background = colorToken(c, "Canvas")
-	t.Surface = colorToken(c, "Surface")
-	t.SurfaceHover = colorToken(c, "Hover")
-	t.SurfacePressed = colorToken(c, "Pressed")
-	t.Border = colorToken(c, "Rule")
-	t.Text = colorToken(c, "Text")
-	t.TextMuted = colorToken(c, "Muted")
-	t.Accent = colorToken(c, "Accent")
-	t.AccentHover = t.Accent
-	t.AccentPressed = t.Accent
-	t.AccentText = t.Background
-	t.Success = colorToken(c, "Success")
-	t.Danger = colorToken(c, "Danger")
-	t.Selection = colorToken(c, "Selection")
-	t.Focus = colorToken(c, "Focus")
-	t.Scrollbar = colorToken(c, "Border").Alpha(.6)
-	t.ScrollbarWidth = 4
-	c.SetTheme(&t)
-	return c.Theme()
+	return provideTheme(c).ui
 }
 
 func textButton(c *ui.Context, label string, icon ...string) ui.Element {
@@ -51,11 +23,16 @@ func toneButton(c *ui.Context, label string, tone actionTone, icon ...string) ui
 		color = c.Theme().AccentText
 		b.Draw(func(p *ui.Painter, r ui.Rect) {
 			radius := metric("Radius/Control")
-			if b.IsDisabled() {
-				p.Fill(r, colorToken(c, "Disabled"), radius)
-			} else {
-				p.Fill(r, c.Theme().Accent, radius)
+			fill := c.Theme().Accent
+			switch {
+			case b.IsDisabled():
+				fill = colorToken(c, "Disabled")
+			case b.Pressed():
+				fill = colorToken(c, "AccentPressed")
+			case b.Hovered():
+				fill = colorToken(c, "AccentHover")
 			}
+			p.Fill(r, fill, radius)
 		})
 	}
 	b.TextColor(color)
@@ -187,7 +164,7 @@ func selectControlWithLabels(c *ui.Context, value *string, options []string, lab
 	b.Children(func() {
 		ui.Text(c, label).SingleLine()
 		if arrow {
-			ui.Box(c).Size(10, 10).Shrink(0).Draw(func(p *ui.Painter, r ui.Rect) {
+			ui.Box(c).Size(metric("Control/ArrowSize"), metric("Control/ArrowSize")).Shrink(0).Draw(func(p *ui.Painter, r ui.Rect) {
 				var path ui.Path
 				path.MoveTo(r.X+1, r.Y+3).LineTo(r.X+5, r.Y+7).LineTo(r.X+9, r.Y+3)
 				p.StrokePath(&path, 1, color)
@@ -195,11 +172,11 @@ func selectControlWithLabels(c *ui.Context, value *string, options []string, lab
 		}
 	})
 	sel.Popup(func(panel ui.Element) {
-		panel.Margin(s.MenuOffset, 0, 0, 0).Padding(s.MenuInset).Radius(t.Radius+2).Background(t.Background).Shadow(0, 4, 20, 0, ui.RGBA(0, 0, 0, .14))
+		panel.Margin(s.MenuOffset, 0, 0, 0).Padding(s.MenuInset).Radius(t.Radius+2).Background(t.Background).Shadow(0, 4, 20, 0, colorToken(c, "Shadow").Alpha(.14))
 		_, height := c.Size()
 		anchor := b.Bounds()
 		room := max(anchor.Y, height-anchor.Y-anchor.H) - s.MenuOffset - 3*s.MenuInset
-		ui.Scroll(c).MaxHeight(min(280, max(32, room))).MinHeight(0).Children(func() {
+		ui.Scroll(c).MaxHeight(min(metric("Layout/MenuMaxHeight"), max(metric("Layout/MenuMinHeight"), room))).MinHeight(0).Children(func() {
 			for _, opt := range options {
 				text := labelFor(opt)
 				item := sel.Item(text).Label(text).Padding(s.MenuItemY, s.MenuItemX).Radius(t.Radius).TextColor(t.Text)
@@ -235,11 +212,11 @@ func iconSelect(c *ui.Context, value *string, options []string, icon, label, too
 	b.Radius(iconButtonRadius(s.IconButtonSize))
 	b.DrawOver(func(p *ui.Painter, r ui.Rect) { drawIcon(p, r, icon, color) })
 	sel.Popup(func(panel ui.Element) {
-		panel.Margin(s.MenuOffset, 0, 0, 0).Padding(s.MenuInset).Radius(t.Radius+2).Background(t.Background).Shadow(0, 4, 16, 0, ui.RGBA(0, 0, 0, .12))
+		panel.Margin(s.MenuOffset, 0, 0, 0).Padding(s.MenuInset).Radius(t.Radius+2).Background(t.Background).Shadow(0, 4, 16, 0, colorToken(c, "Shadow").Alpha(.12))
 		_, height := c.Size()
 		anchor := b.Bounds()
 		room := max(anchor.Y, height-anchor.Y-anchor.H) - s.MenuOffset - 3*s.MenuInset
-		ui.Scroll(c).MaxHeight(min(240, max(32, room))).MinHeight(0).Children(func() {
+		ui.Scroll(c).MaxHeight(min(metric("Layout/IconMenuMaxHeight"), max(metric("Layout/MenuMinHeight"), room))).MinHeight(0).Children(func() {
 			for _, opt := range options {
 				item := sel.Item(tr(opt)).Label(tr(opt)).Padding(s.MenuItemY, s.MenuItemX).Radius(t.Radius).TextColor(t.Text)
 				if item.Highlighted() {
@@ -303,11 +280,16 @@ func primaryIconButton(c *ui.Context, icon, label string) ui.Element {
 	color := actionAppearance(c, b, primaryAction)
 	color = c.Theme().AccentText
 	b.Draw(func(p *ui.Painter, r ui.Rect) {
-		if b.IsDisabled() {
-			p.Fill(r, colorToken(c, "Disabled"), iconButtonRadius(size))
-		} else {
-			p.Fill(r, c.Theme().Accent, iconButtonRadius(size))
+		fill := c.Theme().Accent
+		switch {
+		case b.IsDisabled():
+			fill = colorToken(c, "Disabled")
+		case b.Pressed():
+			fill = colorToken(c, "AccentPressed")
+		case b.Hovered():
+			fill = colorToken(c, "AccentHover")
 		}
+		p.Fill(r, fill, iconButtonRadius(size))
 	})
 	b.Radius(iconButtonRadius(size))
 	b.DrawOver(func(p *ui.Painter, r ui.Rect) { drawIcon(p, r, icon, color) })

@@ -13,6 +13,7 @@
 不改变边框宽度、内边距或控件尺寸，文字、光标和同行内容在状态切换时保持原位。
 演示、自动划词、附带上下文和开机启动统一采用 14px 圆角复选框，选中时显示主题色与对勾，
 标签使用中性色。整项可点击，支持 Tab / Space；hover 和键盘焦点保留轻量反馈，切换不改变布局。
+设置页的布尔开关统一使用「是否…」提问式标签，开关紧跟在标签右侧并保留 8 DIP 间距。
 复选框的内距、尺寸、图文间距和最小点击高度由 `controls.toggle_*` 统一调整。
 同类界面遵循同一规则：相关信息紧密成组，文字沿同一条线对齐，
 不添加义项序号或折叠前缀符号，展开状态由字重及无障碍语义表达。
@@ -23,29 +24,25 @@
 节流在 UI 调度之前完成，正文和词典义项仍即时流式更新。
 模型开始输出正文时立即隐藏思考，停止、完成或出错也会清理；遵循系统减少动态效果的偏好。
 短句默认使用较矮的浮窗，底部操作始终可见。
-主窗口采用自绘无边框顶栏与左侧导航，默认 1040 × 704；翻译工作台并排显示输入与流式结果。词汇表分为列表与详情。设置页采用 Meta 风格的纯白/纯黑画布、左侧图标导航和图标按钮：不显示「设置」标题，分类通过图标与 tooltip 切换，设置项在图标旁显示可见标签，保存/测试连接在底部右侧；标题和字段保持紧凑，父容器使用统一留白，左右保留外间距。宽度低于 880 时收起导航文字，翻译内容区不足 600 时上下排列，词汇详情提供返回入口。主题支持跟随系统、浅色、深色。
+主窗口采用自绘无边框顶栏与左侧导航，默认 1040 × 704；浅色画布为纯白，翻译工作台的输入与流式结果以留白和中性底色区分，不描边。词汇表分为响应式窄列表与右侧悬浮圆角详情面板：词条、音标和首条释义在列表卡片中纵向排列，卡片之间保留间距；选中行使用主色色阶的浅底与深蓝文字，大块背景和详情面板使用中性背景色阶，详情面板保留细描边与轻微阴影。设置页采用 Meta 风格的纯白/纯黑画布、左侧图标导航和图标按钮：不显示「设置」标题，分类通过图标与 tooltip 切换，设置项在图标旁显示可见标签，保存设置位于底部右侧，模型测试位于服务商与模型页的模型行；标题和字段保持紧凑，父容器使用统一留白，左右保留外间距。宽度低于 880 时收起导航文字，翻译内容区不足 600 时上下排列，词汇详情提供返回入口。主题支持跟随系统、浅色、深色。
 
 关闭主窗口会隐藏至托盘，退出使用托盘菜单；首次关闭给出一次提示。拖动和双击最大化沿用原生窗口行为，顶部补充 8 DIP 的缩放命中，最大化按显示器工作区布局。
 
-### 间距主题
+### 主题与间距
 
-颜色、字阶、圆角与主要布局尺寸直接嵌入 OpenPencil 共用的 `design/tokens.json`。细分间距定义在 `cmd/squirrel/theme/spacing.json`。主窗口左右留白为 28，
-翻译窗为 16；页面与翻译正文上下留白为 16。词典元信息、
-义项和例句分别分组，只使用一层间距，避免 `gap` 与上下 `padding` 叠加。
-设置行间距为 8，输入和选择器上下内距为 6；词性/释义与例句/译文的
-配对间距由 `dictionary.pair_gap` 控制，默认为 4，义项之间保持独立分组。
+界面颜色和尺寸通过主题令牌读取，不再在组件里写死。`internal/theme` 是 Ant Design 风格的简化主题引擎：seed token 经 `default`、`dark`、`compact` 算法派生 map token。颜色部分沿用 `@ant-design/colors` 的十级色阶和 Ant Design 的主色、状态色、中性色映射；尺寸部分沿用其字号指数阶梯、size/controlHeight 和圆角派生规则。`internal/theme/theme_test.go` 锁定默认 seed 的输出与 Ant Design 一致。
 
-| 主题分组 | 调整范围 |
-|---|---|
-| `main` | 主窗口边距、导航、区块、表单行、标签列宽 |
-| `translation` | 浮窗边距、顶部/底部、loading 行、操作间距、正文段落与行高 |
-| `controls` | ghost 按钮内距、图文间距、输入、选择器、下拉选项 |
-| `dictionary` | 单词元信息、区块、义项、释义细节 |
-| `vocabulary` | 词汇表行内距与详情间距 |
-| `toolbar` | 划词工具条内距、控件间距与拖拽区内距 |
+`cmd/squirrel/apptheme.go` 定义本应用的 seed（浅色/深色）：主色 `#315ECA`，成功/警告/错误沿用 Ant Design 默认种子色，字号基准 12、`sizeUnit`/`sizeStep` 为 4、圆角基准 10、控件高度 28；浅色背景/文字基色为 `#FFFFFF`/`#000000`，深色为 `#000000`/`#FFFFFF`。**所有颜色角色都由 seed 和算法派生，没有手写的角色颜色覆盖**：
 
-距离采用 DIP 逻辑像素；`*_line_height` 为行高倍数。
-默认主题内嵌在程序中。调试时完全退出托盘程序，再加载外部主题，无需重新编译：
+- 中性界面：Canvas/Surface/Panel 取自 `colorBgBase`/`colorBgContainer`/`colorBgLayout`（深色 Panel 取 `colorBgContainer` 以区别于画布）；Text 取自 `colorText`，Secondary/Muted/Close 统一取自 `colorTextSecondary`（`colorTextTertiary` 在小字号说明文字上对比度不足 4.5:1，因此不使用）；Rule/Border/PanelBorder 取自 `colorBorderSecondary`/`colorBorder`。
+- 主色与状态色：Accent、Active、ActiveHover、ActiveText、AccentHover、AccentPressed 取自主色色阶；主按钮的 hover/pressed 在浅色主题取更深色阶、在深色主题取更浅色阶，保证 AccentText 对比度。Success/Danger/Warning 前景取自对应色阶的深色档（浅色主题）或浅色档（深色主题），以保证文字对比度；SuccessSubtle/DangerHover/DangerPressed 使用 Ant Design 的语义背景 token。深色主题下 Accent 也取主色色阶的浅色档，因为本应用把 Accent 用作深色表面上的前景色。
+- 交互与遮罩：Hover/Pressed/Selection/SelectionHover 使用 `colorFillTertiary`/`colorFillSecondary`/`colorFill`，Disabled 使用 `colorTextDisabled`，文本选区使用 `colorPrimaryBgHover`，Shadow/Scrim 使用 `colorBgMask`，AccentText 使用 `colorBgBase`。颜色统一写为 `#RRGGBB`/`#RRGGBBAA`，与 mygo 的 `ui.Hex` 和设计快照兼容。
+
+`TestAppThemeColorsAreDerivedFromSeeds` 验证修改主色、状态色、背景色或文字基色会带动对应角色变化；`TestAppThemeTextContrast` 验证浅色和深色下所有文字角色在画布、卡片、面板及各交互/状态背景上的对比度不低于 4.5:1。`Space/4`–`Space/32` 和 `Type/*` 由 seed 派生；`Space/1`、`Space/2` 是紧凑排版的补充细分值。
+
+`cmd/squirrel/theme_windows.go` 是对应的 mygo ThemeProvider。每个界面构建时调用 `minimalTheme(c)`（内部为 `provideTheme(c)`）：按 `appearance`（跟随系统/浅色/深色）和系统外观选择浅色或深色算法，缓存两个 `ui.Theme`（同一外观复用同一指针），通过 `c.SetTheme` 注入当前 context。`colorToken(c, name)` 按 context 的主题取角色色，嵌套 `ui.Themed` 可切换颜色；`metric(name)` 读取当前活动主题的度量。系统外观变化会触发重构并重新选择主题。
+
+大块背景使用中性色阶，主色只用于选中、强调和少量交互反馈；浅色画布为纯白，面板为中性浅灰。细分组件间距（按钮、输入框、选择器内距，工具栏、词典、词汇表、浮窗的具体间距）是组件 token，集中在 `cmd/squirrel/theme/spacing.json`，与通用 `Space/*` 阶梯分开，便于按组件调优。默认主题内嵌在程序中。调试时完全退出托盘程序，再加载外部间距主题，无需重新编译：
 
 ```powershell
 .\dist\windows-amd64\squirrel_translate.exe --demo --spacing-file .\cmd\squirrel\theme\spacing.json
@@ -60,6 +57,15 @@
 未知字段、类型错误及超出范围的值会被拒绝。工具条窗口尺寸随内距调整。
 loading 的上边距、图文间距与行高分别由 `translation.loading_y`、`loading_gap`、
 `loading_line_height` 控制；旧的原文/思考展开面板间距已移除。
+
+`design/tokens.json` 是 OpenPencil 设计文件使用的快照。应用运行时不再直接读取它，`TestAppThemeMatchesDesignTokens` 会校验生成主题与快照中所有颜色和度量的值一致。修改 seed 后运行下面的命令重写快照，再运行完整测试：
+
+```powershell
+go test ./cmd/squirrel -run '^TestAppThemeMatchesDesignTokens$' -count=1 -update-design-tokens
+```
+
+`design/tools/build-design.mjs` 也从该快照读取变量，不再维护独立调色板；设计稿中的历史角色名（Sidebar/Selected/Indicator 等）在脚本中映射到当前的 Panel/Active/Accent 等 token。
+
 可离线渲染调试主题，不打开窗口、不发送模型请求：
 
 ```powershell
@@ -76,9 +82,9 @@ go test ./cmd/squirrel -run TestUIPreviews -count=1
 - `models`：稳定配置标识 `id`、所属 `provider_id`、发给接口的 `model_id`、显示名、是否接受图片输入，以及该模型自己的请求参数。
 - `current_model`：当前使用的模型配置 `id`。请求时通过 `Config.ActiveModel()` 解析出服务商和模型；保存的翻译会话使用自己的配置快照。
 
-应用默认接入 [models.dev](https://models.dev) 的服务商与模型目录（MIT）：启动时若本地缓存超过 24 小时会在后台更新，模型设置页右上角的刷新按钮可手动更新；缓存写入数据目录的 `models.dev.json`。目录通过 v2 API 的 `chat-completions` 端点筛选可用的 Chat Completions 服务商，保留模型 ID、显示名、图片/推理/结构化输出能力；依赖部署变量的地址（如 Azure、Bedrock、Vertex）不自动导入，需要自定义服务商。首次启动、离线或更新失败时使用内置的少量精选服务商作为回退。
+应用默认接入 [models.dev](https://models.dev) 的服务商与模型目录（MIT）：启动时若本地缓存超过 24 小时会在后台更新，「服务商与模型」二级页中悬停服务商标题后显示的刷新模型列表按钮可手动更新；缓存写入数据目录的 `models.dev.json`。目录通过 v2 API 的 `chat-completions` 端点筛选可用的 Chat Completions 服务商，保留模型 ID、显示名、图片/推理/结构化输出能力；依赖部署变量的地址（如 Azure、Bedrock、Vertex）不自动导入，需要自定义服务商。首次启动、离线或更新失败时使用内置的少量精选服务商作为回退。
 
-设置页支持切换服务商/模型、添加/删除模型和服务商，以及通过可搜索的目录面板从 models.dev 添加服务商和模型。基础地址、模型 ID、显示名和 API Key 均可修改；模型列表按服务商保存，当前模型只保存引用。
+设置「模型」一级页只保留服务商与模型级联选择、当前模型高亮和空状态；当前模型为空或引用失效时自动选择第一个可用模型。管理位于「服务商与模型」二级页：顶部可从 models.dev 远程目录或自定义添加服务商，服务商和模型的操作图标只在悬停对应行或确认框打开时显示；供应商和模型分别在独立表单中编辑，删除均使用 popconfirm 二次确认。两张表单默认精简：服务商只显示服务商 ID，API 地址与 API Key 在「是否显示更多选项」后；模型只显示模型 ID 与「是否支持图片输入」开关，新模型默认开启图片输入，模型名称及请求参数在「是否显示更多选项」后；隐藏字段校验失败时会自动展开更多选项。表单完成时只应用设置草稿，底部保存设置后写入配置。基础地址、模型 ID、显示名和 API Key 均可修改；模型列表按服务商保存，当前模型只保存引用。
 
 旧版 `settings.json` 中的单一 `endpoint`、`model` 及模型参数会在加载时迁移为 `default` 服务商下的一个模型；保存后只写新结构。不同模型的参数互不影响，切换模型时读取对应模型的参数。
 
@@ -101,7 +107,7 @@ go test ./cmd/squirrel -run TestUIPreviews -count=1
 再输出收藏去重所需的 `source_language` 和 `lemma`。所选单词由本地会话提供，模型无需重复生成。
 第一条完整释义解析完成即显示，无需等待后续元数据；旧词汇表中的详细释义仍可正常打开。
 精简通过减少请求的字段与义项数量实现，不会截断 JSON 或覆盖已配置的思考等级、输出上限。
-思考等级、温度和输出上限直接显示在当前模型的设置中；其他选项位于「更多参数」。截图翻译前会检查当前模型是否勾选了图片输入支持。
+模型默认只展示模型 ID 与「是否支持图片输入」；思考等级、温度、输出上限及其他参数位于「是否显示更多选项」后。截图翻译前会检查当前模型是否开启图片输入支持。
 
 | 参数 | 配置 |
 |---|---|
@@ -194,7 +200,7 @@ LLM 内容是生成释义，并非经过词典数据库核验的完整辞条。
 
 截图翻译由视觉模型在同一次图片请求中判定内容类型：单词或短语返回包含识别词、义项、词形和音标的精简词典 JSON；句子或段落返回 `<source>` 与 `<translation>` 两个标记块。请求同时附带框选图片和四周扩大的上下文图片，模型只翻译框选图片，上下文图片仅用于消歧。客户端只缓存开头少量字节用于区分词典 JSON、标记块和纯文本回退，随后分别复用词典义项流式解析和正文流式显示；模型偶尔用 ` ```json ` 包裹词典时也会去掉代码围栏，避免把协议数据直接展示给用户。
 
-原文区域的悬停查词使用 `internal/segment` 的离线分词：拉丁文字按单词边界切分，中文使用内置的紧凑词频表做最短路径切分，不额外发起模型请求。悬停状态和查词卡片由共享的 `source_windows.go` 组件渲染。点击词语时，第二级请求沿用现有词典 JSON 协议，并强制附带原句附近的上下文和当前译文，因此仍然复用词形、词性、收藏与朗读逻辑；未置顶窗口关闭时，父请求和查词请求都会取消。
+原文区域的悬停查词使用 `internal/segment` 的离线分词：拉丁文字按单词边界切分，中文使用内置的紧凑词频表做最短路径切分，不额外发起模型请求。悬停只改变词语文字颜色，不绘制背景；查词内容由共享的 `source_windows.go` 组件作为内容栏渲染：窗口达到 `Layout/PaneBreakpoint` 时固定在右侧，窄窗口时紧跟主内容下方，短内容不会在主内容与查词栏之间留下空白，长译文仍由主区域自己滚动，不再覆盖原文或译文。点击词语时，第二级请求沿用现有词典 JSON 协议，并强制附带原句附近的上下文和当前译文，因此仍然复用词形、词性、收藏与朗读逻辑；请求期间与主翻译共用思考预览，先展示思考文字，再逐条追加词典义项并跟随末尾。思考文字不使用左侧竖线，改为比正文更淡的灰色。未置顶窗口关闭时，父请求和查词请求都会取消。
 
 本次桌面实测验证了：原型渲染、释义展示、收藏、置顶保留、独立进程取词、
 不抢焦点的工具条，以及工具条到流式浮窗的切换。

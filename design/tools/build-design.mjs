@@ -1,38 +1,25 @@
-import { writeFileSync, mkdirSync } from 'node:fs';
+import { readFileSync, writeFileSync, mkdirSync } from 'node:fs';
 mkdirSync('design/previews', { recursive: true });
 const target={document_id:process.env.OPENPENCIL_DOCUMENT_ID||'tab-1',page_id:process.env.OPENPENCIL_PAGE_ID||'0:3'};
-const colors={
-  'Light/Surface':'#FFFFFF','Light/Canvas':'#F4F5F7','Light/Text':'#20242C',
-  'Light/Secondary':'#596272','Light/Muted':'#626D7E','Light/Accent':'#315ECA',
-  'Light/Rule':'#E7EAF0','Light/Hover':'#ECEEF2','Light/Pressed':'#E1E5EB',
-  'Light/Sidebar':'#F4F5F7','Light/Selected':'#DCE7FC','Light/SelectedHover':'#CFDDF8',
-  'Light/SelectedText':'#234A9C','Light/SelectedSecondary':'#465873','Light/Indicator':'#315ECA',
-  'Light/AccentHover':'#EAF0FC','Light/AccentPressed':'#DBE6FA',
-  'Light/Focus':'#315ECA','Light/Border':'#8791A0',
-  'Light/Success':'#237A57','Light/SuccessSubtle':'#E7F3EC',
-  'Light/Danger':'#AA3542','Light/DangerHover':'#FBEDEF','Light/DangerPressed':'#F4D9DE',
-  'Light/Disabled':'#626D7E',
-  'Dark/Surface':'#20232A','Dark/Canvas':'#171A20','Dark/Text':'#EBEEF5',
-  'Dark/Secondary':'#B3BDCD','Dark/Muted':'#9CA7B8','Dark/Accent':'#9ABBFF',
-  'Dark/Rule':'#383E49','Dark/Hover':'#30353E','Dark/Pressed':'#3A414C',
-  'Dark/Sidebar':'#171A20','Dark/Selected':'#334B77','Dark/SelectedHover':'#3E5888',
-  'Dark/SelectedText':'#E0EAFF','Dark/SelectedSecondary':'#C3D1EA','Dark/Indicator':'#9ABBFF',
-  'Dark/AccentHover':'#2A3852','Dark/AccentPressed':'#35486B',
-  'Dark/Focus':'#9ABBFF','Dark/Border':'#919FB5',
-  'Dark/Success':'#8ED5B3','Dark/SuccessSubtle':'#213B31',
-  'Dark/Danger':'#FFADB8','Dark/DangerHover':'#482A31','Dark/DangerPressed':'#59333D',
-  'Dark/Disabled':'#9CA7B8',
-  'Status/Success':'#237A57','Status/Error':'#B43D45',
-};
-const scalars={'Space/4':4,'Space/8':8,'Space/12':12,'Space/16':16,'Space/24':24,'Space/32':32,
-  'Type/Caption':12,'Type/Label':13,'Type/Body':14,'Type/Reading':16,'Type/Title':24,'Type/Word':28,
-  'Radius/Window':12,'Radius/Control':8,'Radius/Nav':8,'Radius/Row':8,'Radius/Check':4,'Radius/Indicator':2,
-  'Layout/PopupInset':16,'Layout/GhostInset':8,'Layout/SidebarInset':12};
+// design/tokens.json is generated from the Go theme (cmd/squirrel/apptheme.go);
+// this script only reads it and keeps the design sheet's historical role names
+// as aliases of the current tokens.
+const snapshot=JSON.parse(readFileSync('design/tokens.json','utf8'));
+const colors={...snapshot.colors};
+const scalars={...snapshot.scalars};
+for (const prefix of ['Light/','Dark/']) {
+  const aliases={Sidebar:'Panel',Selected:'Active',SelectedHover:'ActiveHover',
+    SelectedText:'ActiveText',SelectedSecondary:'Secondary',Indicator:'Accent'};
+  for (const [legacy,current] of Object.entries(aliases)) {
+    if (colors[prefix+legacy]===undefined) colors[prefix+legacy]=colors[prefix+current];
+  }
+}
+if (scalars['Radius/Indicator']===undefined) scalars['Radius/Indicator']=2;
+if (scalars['Layout/SidebarInset']===undefined) scalars['Layout/SidebarInset']=12;
 const jobs=Object.entries({...colors,...scalars}).map(([name,value])=>({
  name:'create_variable',args:{...target,collection_id:'1858066909:5',name,type:typeof value==='number'?'FLOAT':'COLOR',value:String(value)}
 }));
 writeFileSync('artifacts/openpencil/tokens.json',JSON.stringify(jobs));
-writeFileSync('design/tokens.json',JSON.stringify({colors,scalars},null,2));
 const token=name=>`{designVar(${JSON.stringify(name)})}`;
 const C=(role,dark=false)=>token(`${dark?'Dark':'Light'}/${role}`);
 const S=n=>token(`Space/${n}`);

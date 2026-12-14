@@ -297,18 +297,37 @@ func TestUIPreviews(t *testing.T) {
 		save(fmt.Sprintf("ui-settings-tab-%d", tab), ui.NewTester(a.view, 1040, 704))
 	}
 	a.settingsTab = 0
-	a.openSettingsPicker(settingsPickerProvider)
+	a.showModelOverview()
+	manager := ui.NewTester(a.view, 1040, 704)
+	save("ui-settings-provider-manager", manager)
+	if r, ok := manager.Find("DeepSeek Flash"); ok {
+		manager.Move(r.X+r.W/2, r.Y+r.H/2)
+		manager.Frame()
+		save("ui-settings-provider-manager-hover", manager)
+	}
+	a.showAddProviderPage()
 	save("ui-settings-provider-picker", ui.NewTester(a.view, 1040, 704))
-	a.closeSettingsPicker()
-	a.openSettingsPicker(settingsPickerModel)
+	a.showAddModelPage("deepseek")
 	save("ui-settings-model-picker", ui.NewTester(a.view, 1040, 704))
-	a.closeSettingsPicker()
-	a.moreModelParameters = true
+	a.editModel(a.draft.CurrentModelID)
+	save("ui-model-form", ui.NewTester(a.view, 1040, 704))
+	a.modelForm.more = true
 	save("ui-model-parameters", ui.NewTester(a.view, 1040, 704))
-	a.moreModelParameters = false
+	a.modelForm.more = false
+	a.showModelOverview()
 	a.advanced = true
 	save("ui-settings-advanced", ui.NewTester(a.view, 680, 480))
 	a.advanced = false
+	a.showModelOverview()
+	a.editProvider(a.draft.Providers[0].ID)
+	save("ui-settings-provider-form", ui.NewTester(a.view, 1040, 704))
+	a.providerForm.more = true
+	save("ui-settings-provider-more", ui.NewTester(a.view, 1040, 704))
+	a.showModelOverview()
+	a.requestModelDelete(a.draft.CurrentModelID)
+	save("ui-settings-delete-confirm", ui.NewTester(a.view, 1040, 704))
+	a.clearSettingsConfirm()
+	a.showModelSelection()
 	a.tab = 1
 	a.entries = []core.Entry{{ID: "bank", Word: "bank", SourceLanguage: "en", TargetLanguage: "简体中文", Definition: dictionary, Context: "She deposited the money in the bank.", AddedAt: time.Now().Add(-2 * time.Hour)}, {ID: "serendipity", Word: "serendipity", SourceLanguage: "en", TargetLanguage: "简体中文", AddedAt: time.Now().Add(-72 * time.Hour), Definition: core.Dictionary{Pronunciation: "/ˌserənˈdɪpəti/", Senses: []core.Sense{{PartOfSpeech: "n.", Meaning: "意外发现美好事物的机缘；偶然的幸运"}}}}, {ID: "take-care", Word: "take care", Kind: "phrase", SourceLanguage: "en", TargetLanguage: "简体中文", Definition: core.Dictionary{Senses: []core.Sense{{PartOfSpeech: "短语", Meaning: "保重；当心"}}}}}
 	empty := &application{cfg: core.DefaultConfig(), draft: core.DefaultConfig(), tab: 1}

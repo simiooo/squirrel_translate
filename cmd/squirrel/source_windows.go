@@ -14,8 +14,8 @@ import (
 )
 
 // sourceState owns the hoverable original-text view and its second-level
-// dictionary card. Each translation surface has one, so closing a window
-// cancels both the parent request and any open lookup.
+// lookup pane. Each translation surface has one, so closing a window cancels
+// both the parent request and any open lookup.
 type sourceState struct {
 	open      bool
 	token     int
@@ -49,6 +49,53 @@ func (s *sourceState) release() {
 	s.tokens = nil
 }
 
+// content splits the translation surface when a lookup is open. On wide
+// windows the lookup becomes a docked column on the right; on narrow ones it
+// moves below the primary content instead of covering it. width and height are
+// the content area available to the caller, excluding its own header/footer.
+func (s *sourceState) content(c *ui.Context, width, height float32, main func()) {
+	if !s.open {
+		main()
+		return
+	}
+	if width >= metric("Layout/PaneBreakpoint") {
+		ui.Row(c).Grow(1).MinHeight(0).AlignItems(ui.Stretch).Children(func() {
+			ui.Column(c).Grow(1).Basis(0).MinWidth(0).MinHeight(0).Clip().Children(main)
+			ui.Divider(c)
+			paneWidth := lookupPaneWidth(width)
+			pane := ui.Column(c).Width(paneWidth).Shrink(0).MinHeight(0).AlignSelf(ui.Stretch)
+			pane.Children(func() { s.lookupPane(c, paneWidth) })
+		})
+		return
+	}
+	ui.Column(c).Grow(1).MinHeight(0).Children(func() {
+		// On narrow windows the lookup follows the content instead of being
+		// pinned to the bottom of the window. The primary column hugs short
+		// content and shrinks into its own scroll area when it is taller than
+		// the remaining space; the unused height stays below the stack rather
+		// than as a gap between the content and the lookup.
+		ui.Column(c).MinWidth(0).MinHeight(0).Clip().Children(main)
+		ui.Divider(c)
+		pane := ui.Column(c).Height(lookupStackHeight(height)).Shrink(0).MinHeight(0)
+		pane.Children(func() { s.lookupPane(c, width) })
+	})
+}
+
+func (s *sourceState) lookupPane(c *ui.Context, width float32) {
+	s.lookup.view(c, width, s.closeLookup)
+}
+
+func lookupPaneWidth(width float32) float32 {
+	return min(320, max(260, width*0.42))
+}
+
+func lookupStackHeight(height float32) float32 {
+	if height <= 0 {
+		return 0
+	}
+	return min(height, min(240, max(96, height*0.42)))
+}
+
 func (s *sourceState) view(c *ui.Context, v sourceView) {
 	if strings.TrimSpace(v.text) == "" {
 		s.closeLookup()
@@ -77,7 +124,6 @@ func (s *sourceState) view(c *ui.Context, v sourceView) {
 			}
 		})
 
-		anchors := make([]ui.Element, len(s.tokens))
 		word := make([]bool, len(s.tokens))
 		paragraph := ui.RichText(c).FontSize(metric("Type/Reading")).TextColor(textColor).Selectable().MinWidth(0)
 		paragraph.Children(func() {
@@ -86,7 +132,7 @@ func (s *sourceState) view(c *ui.Context, v sourceView) {
 					ui.Text(c, token.Text)
 					continue
 				}
-				label := ui.Text(c, token.Text).Cursor(ui.CursorPointer).Padding(2, 0).Radius(metric("Radius/Check"))
+				label := ui.Text(c, token.Text).Cursor(ui.CursorPointer)
 				if label.Clicked() {
 					if s.open && s.token == i {
 						s.closeLookup()
@@ -98,32 +144,21 @@ func (s *sourceState) view(c *ui.Context, v sourceView) {
 				}
 				hovered := label.Hovered()
 				active := s.open && s.token == i
-				background, ink := ui.Transparent, textColor
-				switch {
-				case active:
-					background, ink = colorToken(c, "Active"), colorToken(c, "ActiveText")
-				case hovered:
-					background, ink = colorToken(c, "AccentHover"), colorToken(c, "ActiveText")
+				ink := textColor
+				if hovered || active {
+					ink = colorToken(c, "Accent")
 				}
 				animation := ui.Animation{Duration: 140 * time.Millisecond, Ease: ui.EaseInOut}
-				label.Background(label.AnimateColor("word-background", background, animation)).
-					TextColor(label.AnimateColor("word-ink", ink, animation))
-				anchors[i] = label
+				label.TextColor(label.AnimateColor("word-ink", ink, animation))
 				word[i] = true
 			}
 		})
 
 		if s.open {
 			i := s.token
-			if i < 0 || i >= len(anchors) || !word[i] {
+			if i < 0 || i >= len(word) || !word[i] {
 				s.closeLookup()
 				return
-			}
-			panel := ui.PopoverBase(c, anchors[i], &s.open, func(panel ui.Element) {
-				s.lookup.view(c, panel)
-			})
-			if panel.Dismissed() {
-				s.closeLookup()
 			}
 		}
 	})

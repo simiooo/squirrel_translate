@@ -45,7 +45,7 @@ func (a *application) view(c *ui.Context) {
 			}
 			if a.status != "" {
 				ui.Text(c, a.status).Label(tr("应用状态")).FontSize(metric("Type/Body")).TextColor(statusColor(c, a.status)).
-					Padding(metric("Space/8"), uiSpacing.Main.InsetX, metric("Space/8"), a.contentInsetX(c)).MaxHeight(64).Selectable()
+					Padding(metric("Space/8"), uiSpacing.Main.InsetX, metric("Space/8"), a.contentInsetX(c)).MaxHeight(metric("Layout/UpdateBannerMaxHeight")).Selectable()
 			}
 		})
 		ui.Overlay(c, func() { a.floatingNavigation(c) })
@@ -79,6 +79,9 @@ func (a *application) titleBar(c *ui.Context) {
 		}
 		if iconButton(c, "settings", tr("设置")).Clicked() {
 			a.tab = 2
+			if a.settingsTab == 0 {
+				a.resetModelSettings()
+			}
 			a.status = ""
 		}
 		ui.Row(c).Grow(1).Height(uiSpacing.Controls.IconButtonSize).AlignItems(ui.Center).Gap(metric("Space/8")).DragWindow().Label(tr("窗口拖动区")).ContextMenu(func(m *ui.Menu) {
@@ -122,7 +125,7 @@ func (a *application) floatingNavigation(c *ui.Context) {
 	a.navProgress = progress
 	nav.Width(fullWidth*progress).Translate(-(1-progress)*fullWidth, 0).Opacity(progress).
 		Padding(metric("Space/4")).Gap(uiSpacing.Main.NavGap).AlignItems(ui.Center).
-		Radius(metric("Radius/Card")).Background(t.Surface.Alpha(.96)).Shadow(0, 4, 16, 0, ui.RGBA(0, 0, 0, .10)).Children(func() {
+		Radius(metric("Radius/Card")).Background(t.Surface.Alpha(.96)).Shadow(0, 4, 16, 0, colorToken(c, "Shadow").Alpha(.10)).Children(func() {
 		for i, label := range []string{tr("翻译"), tr("词汇表")} {
 			icon := []string{"translate", "book"}[i]
 			b := ui.ButtonBase(c).Label(tr("导航：")+label).Tooltip(tr(label)).Size(size, size).Radius(metric("Radius/Control"))
@@ -163,8 +166,8 @@ func (a *application) home(c *ui.Context) {
 			ui.Column(c).Grow(1).Basis(0).MinWidth(0).MinHeight(0).Radius(metric("Radius/Card")).Background(c.Theme().Surface).Clip().Label(tr("翻译输入卡片")).Children(func() {
 				a.translationInput(c)
 			})
-			ui.Column(c).Grow(1).Basis(0).MinWidth(0).MinHeight(0).Radius(metric("Radius/Card")).Background(c.Theme().Surface).Clip().Label(tr("译文卡片")).Children(func() {
-				ui.Row(c).Absolute().Top(metric("Space/12")).Right(metric("Space/12")).Gap(metric("Space/4")).AlignItems(ui.Center).Children(func() {
+			ui.Column(c).Grow(1).Basis(0).MinWidth(0).MinHeight(0).Radius(metric("Radius/Card")).Background(colorToken(c, "Panel")).Clip().Label(tr("译文卡片")).Children(func() {
+				ui.Row(c).Absolute().Top(workspaceHeaderTop()).Right(workspaceSideInset()).Gap(metric("Space/4")).AlignItems(ui.Center).Children(func() {
 					label := core.Target(a.input, a.target, a.cfg)
 					if a.workspace != nil && a.workspace.target != "" {
 						label = a.workspace.target // The displayed result owns its language snapshot.
@@ -212,17 +215,22 @@ func (a *application) inputPlaceholder() string {
 
 func (a *application) translationInput(c *ui.Context) {
 	t := minimalTheme(c)
-	root := ui.Box(c).Grow(1).MinHeight(40).Radius(t.Radius).Background(ui.Transparent)
+	// The input and result share one header row, text inset and action footer.
+	// Keeping the three measures in one place prevents the two columns from
+	// drifting apart as the surrounding spacing theme changes.
+	root := ui.Box(c).Grow(1).MinHeight(metric("Layout/ComposerMinHeight")).Radius(t.Radius).Background(ui.Transparent)
 	if files := root.DroppedFiles(); len(files) > 0 {
 		a.loadInputImageFiles(files)
 	}
 	dragOver := root.FileDragOver()
 	root.Children(func() {
-		top := metric("Space/12")
+		top := workspaceContentTop()
 		if a.inputImagePreview != nil {
-			top += 72
+			top = max(top, workspaceHeaderTop()+72)
 		}
-		input := textArea(c, &a.input, a.inputPlaceholder()).Fill().Padding(top, metric("Space/12"), 44, 44).FontSize(metric("Type/Reading")).Label(tr("待翻译文本"))
+		input := textArea(c, &a.input, a.inputPlaceholder()).Fill().
+			Padding(top, workspaceSideInset(), workspaceFooterHeight(), workspaceSideInset()).
+			FontSize(metric("Type/Reading")).Label(tr("待翻译文本"))
 		if dragOver {
 			input.Background(t.SurfaceHover)
 		}
@@ -236,18 +244,18 @@ func (a *application) translationInput(c *ui.Context) {
 			a.clearInputImage()
 		}
 		if a.inputImagePreview != nil {
-			ui.Row(c).Absolute().Left(metric("Space/12")).Top(metric("Space/12")).Padding(4).Gap(4).AlignItems(ui.Center).Radius(t.Radius).Background(t.Background.Alpha(.94)).Children(func() {
-				ui.Image(c, a.inputImagePreview).Size(56, 56).Fit(ui.Contain)
+			ui.Row(c).Absolute().Left(workspaceSideInset()).Top(workspaceHeaderTop()).Padding(metric("Space/4")).Gap(metric("Space/4")).AlignItems(ui.Center).Radius(t.Radius).Background(t.Background.Alpha(.94)).Children(func() {
+				ui.Image(c, a.inputImagePreview).Size(metric("Layout/InputImageSize"), metric("Layout/InputImageSize")).Fit(ui.Contain)
 				if iconButton(c, "close", tr("移除图片")).Clicked() {
 					a.clearInputImage()
 				}
 			})
 		}
-		if iconButton(c, "hand", tr("清空"), 24).Absolute().Top(metric("Space/8")).Right(metric("Space/8")).Disabled(!core.HasText(a.input) && len(a.inputImagePNG) == 0).Clicked() {
+		if iconButton(c, "hand", tr("清空")).Absolute().Top(workspaceHeaderTop()).Right(workspaceSideInset()).Disabled(!core.HasText(a.input) && len(a.inputImagePNG) == 0).Clicked() {
 			a.input = ""
 			a.clearInputImage()
 		}
-		ui.Row(c).Absolute().Right(metric("Space/12")).Bottom(metric("Space/12")).Gap(metric("Space/8")).AlignItems(ui.Center).Children(func() {
+		ui.Row(c).Absolute().Right(workspaceSideInset()).Bottom(workspaceFooterBottom()).Gap(metric("Space/8")).AlignItems(ui.Center).Children(func() {
 			if iconButton(c, "image", tr("选择图片")).Clicked() {
 				a.openInputImageDialog()
 			}
@@ -256,6 +264,18 @@ func (a *application) translationInput(c *ui.Context) {
 			}
 		})
 	})
+}
+
+// Shared geometry for the embedded translation workspace. Header, content and
+// footer use the same insets on both the input and result cards.
+func workspaceHeaderTop() float32 { return metric("Space/12") }
+func workspaceSideInset() float32 { return uiSpacing.Translation.InsetX }
+func workspaceContentTop() float32 {
+	return workspaceHeaderTop() + uiSpacing.Controls.IconButtonSize + metric("Space/4")
+}
+func workspaceFooterBottom() float32 { return metric("Space/12") }
+func workspaceFooterHeight() float32 {
+	return uiSpacing.Translation.FooterY + uiSpacing.Controls.IconButtonSize + workspaceFooterBottom()
 }
 
 func targetLanguageSelect(c *ui.Context, value *string, label string) ui.Element {

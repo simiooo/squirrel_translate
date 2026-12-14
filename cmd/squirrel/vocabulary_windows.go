@@ -12,14 +12,15 @@ import (
 	"github.com/simiooo/squirrel_translate/internal/core"
 )
 
-// The vocabulary is organised by typography and layout alone: one shared
-// left edge, a fixed list column, whitespace between groups, and hierarchy
-// carried by size, weight and colour rather than containers or ornaments.
+// The vocabulary sits on the white page: a fluid word column of separate row
+// cards, then an elevated, softly tinted detail panel. Word, pronunciation
+// and the first sense stack vertically so narrow columns stay readable.
 
 func (a *application) vocabulary(c *ui.Context) {
 	w, _ := c.Size()
 	compact := w < metric("Layout/CompactBreakpoint")
 	s := uiSpacing.Main
+	available := w - a.contentInsetX(c) - s.InsetX
 	var selected *core.Entry
 	for i := range a.entries {
 		if a.entries[i].ID == a.selectedEntry {
@@ -46,9 +47,9 @@ func (a *application) vocabulary(c *ui.Context) {
 			vocabularyNote(c, tr("还没有收藏的词汇"))
 			return
 		}
-		ui.Row(c).Grow(1).MinHeight(0).Gap(metric("Space/32")).AlignItems(ui.Stretch).Children(func() {
+		ui.Row(c).Grow(1).MinHeight(0).Gap(metric("Space/24")).AlignItems(ui.Stretch).Children(func() {
 			if !compact || !a.vocabDetail {
-				a.vocabularyList(c, selected, compact)
+				a.vocabularyList(c, selected, compact, available)
 			}
 			if !compact || a.vocabDetail {
 				a.vocabularyDetail(c, selected, compact)
@@ -57,23 +58,26 @@ func (a *application) vocabulary(c *ui.Context) {
 	})
 }
 
-func (a *application) vocabularyList(c *ui.Context, selected *core.Entry, compact bool) {
-	rowX := metric("Space/8")
-	col := ui.Column(c).Grow(1).MinHeight(0).Gap(metric("Space/8"))
+const vocabularyListShare = .19
+
+// vocabularyListWidth keeps the word column proportional on wide windows,
+// then clamps it so pronunciation and long headwords still have room.
+func vocabularyListWidth(available float32) float32 {
+	return min(metric("Layout/VocabularyListWidth"), max(metric("Layout/VocabularyListMinWidth"), available*vocabularyListShare))
+}
+
+func (a *application) vocabularyList(c *ui.Context, selected *core.Entry, compact bool, available float32) {
+	col := ui.Column(c).Grow(1).MinHeight(0).Gap(metric("Space/8")).Label(tr("词汇列表"))
 	if !compact {
-		width := metric("Layout/VocabularyListWidth")
+		width := vocabularyListWidth(available)
 		col.Width(width).Basis(width).MinWidth(width).Grow(0).Shrink(0)
 	}
 	col.Children(func() {
-		// Like the rows below, the field's fill extends past the column so its
-		// text shares the heading's left edge.
-		search := field(c, &a.search, tr("搜索词汇")).Label(tr("搜索词汇")).MinHeight(metric("Control/Height")).Margin(0, -uiSpacing.Controls.InputX)
+		search := field(c, &a.search, tr("搜索词汇")).Label(tr("搜索词汇")).MinHeight(metric("Control/Height"))
 		if !search.Hovered() && !search.Focused() {
-			search.Background(c.Theme().Surface) // Visible on the page canvas.
+			search.Background(colorToken(c, "Panel"))
 		}
-		// Rows keep their hit padding outside the column, so row text shares
-		// the left edge of the heading and the search text above.
-		ui.Scroll(c).Grow(1).MinHeight(0).Margin(0, -rowX).Children(func() {
+		ui.Scroll(c).Grow(1).MinHeight(0).Gap(uiSpacing.Vocabulary.EntryGap).Children(func() {
 			query := strings.ToLower(strings.TrimSpace(a.search))
 			count := 0
 			for _, e := range a.entries {
@@ -82,23 +86,31 @@ func (a *application) vocabularyList(c *ui.Context, selected *core.Entry, compac
 				}
 				count++
 				active := selected != nil && e.ID == selected.ID
-				b := ui.ButtonBase(c).Key(e.ID).Label(tr("词条：")+e.Word).Padding(metric("Space/8"), rowX).Radius(metric("Radius/Row")).Justify(ui.Start)
+				b := ui.ButtonBase(c).Key(e.ID).Label(tr("词条：")+e.Word).
+					Padding(uiSpacing.Vocabulary.EntryY, metric("Space/8")).Radius(metric("Radius/Row")).
+					Justify(ui.Start).AlignItems(ui.Start)
 				b.Background(ui.Transparent)
+				wordColor, pronunciationColor, meaningColor := colorToken(c, "Text"), colorToken(c, "Muted"), colorToken(c, "Secondary")
 				if active {
-					b.Background(colorToken(c, "Selection"))
+					b.Background(colorToken(c, "Active"))
+					if b.Hovered() {
+						b.Background(colorToken(c, "ActiveHover"))
+					}
+					ink := colorToken(c, "ActiveText")
+					wordColor, pronunciationColor, meaningColor = ink, ink.Alpha(.72), ink.Alpha(.88)
+				} else if b.Pressed() {
+					b.Background(colorToken(c, "Pressed"))
 				} else if b.Hovered() {
-					b.Background(colorToken(c, "Hover"))
+					b.Background(colorToken(c, "Panel"))
 				}
 				b.Children(func() {
-					ui.Column(c).Grow(1).MinWidth(0).Gap(2).Children(func() {
-						ui.Row(c).Gap(metric("Space/8")).AlignItems(ui.Baseline).MinWidth(0).Children(func() {
-							ui.Text(c, e.Word).FontSize(metric("Type/Reading")).FontWeight(600).TextColor(colorToken(c, "Text")).SingleLine().Shrink(0)
-							if e.Definition.Pronunciation != "" {
-								ui.Text(c, e.Definition.Pronunciation).FontSize(metric("Type/Body")).FontWeight(400).TextColor(colorToken(c, "Muted")).SingleLine().Shrink(1).MinWidth(0)
-							}
-						})
+					ui.Column(c).Grow(1).MinWidth(0).Gap(uiSpacing.Vocabulary.DetailGap).Children(func() {
+						ui.Text(c, e.Word).FontSize(metric("Type/Reading")).FontWeight(600).TextColor(wordColor).MaxLines(2)
+						if e.Definition.Pronunciation != "" {
+							ui.Text(c, e.Definition.Pronunciation).FontSize(metric("Type/Body")).FontWeight(400).TextColor(pronunciationColor).MaxLines(2)
+						}
 						if len(e.Definition.Senses) > 0 {
-							ui.Text(c, e.Definition.Senses[0].Meaning).FontSize(metric("Type/Body")).FontWeight(400).TextColor(colorToken(c, "Secondary")).SingleLine()
+							ui.Text(c, e.Definition.Senses[0].Meaning).FontSize(metric("Type/Body")).FontWeight(400).TextColor(meaningColor).MaxLines(2)
 						}
 					})
 				})
@@ -109,7 +121,7 @@ func (a *application) vocabularyList(c *ui.Context, selected *core.Entry, compac
 				}
 			}
 			if count == 0 {
-				ui.Text(c, tr("没有匹配的词汇")).FontSize(metric("Type/Body")).TextColor(colorToken(c, "Muted")).Padding(metric("Space/8"), rowX)
+				ui.Text(c, tr("没有匹配的词汇")).FontSize(metric("Type/Body")).TextColor(colorToken(c, "Muted")).Padding(metric("Space/8"))
 			}
 		})
 	})
@@ -117,7 +129,14 @@ func (a *application) vocabularyList(c *ui.Context, selected *core.Entry, compac
 
 func (a *application) vocabularyDetail(c *ui.Context, selected *core.Entry, compact bool) {
 	muted, secondary := colorToken(c, "Muted"), colorToken(c, "Secondary")
-	ui.Column(c).Grow(1).MinWidth(0).MinHeight(0).Gap(metric("Space/16")).Children(func() {
+	card := ui.Column(c).Grow(1).MinWidth(0).MinHeight(0).Gap(metric("Space/16")).
+		Padding(metric("Space/20"), metric("Space/24")).Radius(metric("Radius/Card")).
+		Background(colorToken(c, "Panel")).Border(1, colorToken(c, "PanelBorder")).
+		Shadow(0, 1, 2, 0, colorToken(c, "Shadow").Alpha(.03)).
+		Shadow(0, 1, 6, -1, colorToken(c, "Shadow").Alpha(.02)).
+		Shadow(0, 2, 4, 0, colorToken(c, "Shadow").Alpha(.02)).
+		Clip().Label(tr("词条详情卡片"))
+	card.Children(func() {
 		if compact {
 			if iconButton(c, "back", tr("返回词汇列表")).Margin(0, 0, 0, -metric("Space/8")).Clicked() {
 				a.vocabDetail = false
@@ -161,7 +180,7 @@ func (a *application) vocabularyDetail(c *ui.Context, selected *core.Entry, comp
 								ui.Text(c, sense.Usage).FontSize(metric("Type/Body")).TextColor(secondary)
 							}
 							for _, example := range sense.Examples {
-								ui.Column(c).Gap(2).Margin(metric("Space/4"), 0, 0).Children(func() {
+								ui.Column(c).Gap(metric("Space/2")).Margin(metric("Space/4"), 0, 0).Children(func() {
 									ui.Text(c, example.Text).FontSize(metric("Type/Body"))
 									if example.Translation != "" {
 										ui.Text(c, example.Translation).FontSize(metric("Type/Body")).TextColor(muted)

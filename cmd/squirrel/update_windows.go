@@ -194,9 +194,8 @@ func (a *application) updateSettings(c *ui.Context) {
 	settingsRow(c, "info", tr("当前版本"), func() {
 		ui.Text(c, version).FontSize(metric("Type/Body")).TextColor(c.Theme().Text)
 	})
-	settingsToggleRow(c, "refresh", tr("自动检查更新"), func() {
-		ui.Spacer(c)
-		if settingsIconToggle(c, &automatic, "refresh", tr("自动检查更新（仅提示）"), uiSpacing.Controls.IconButtonSize).Changed() {
+	settingsToggleRow(c, "refresh", tr("是否自动检查更新"), func() {
+		if settingsIconToggle(c, &automatic, "refresh", tr("是否自动检查更新（仅提示）"), uiSpacing.Controls.IconButtonSize).Changed() {
 			a.updates.prefs.Disabled = !automatic
 			a.saveUpdatePreferences()
 		}

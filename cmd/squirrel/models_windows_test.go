@@ -29,7 +29,14 @@ func TestModelSelectionKeepsPerModelParametersAndProviderKeys(t *testing.T) {
 	if !a.chooseModel("deepseek/deepseek-flash") || a.parameters.Temperature != "0.25" {
 		t.Fatalf("switching back lost the model's parameters: %+v", a.parameters)
 	}
-	a.addProviderFromCatalog("openai")
+	openAI, ok := a.modelCatalog().FindProvider("openai")
+	if !ok {
+		t.Fatal("test catalog has no OpenAI provider")
+	}
+	a.startCatalogProviderForm(openAI)
+	if !a.applyProviderForm(false) {
+		t.Fatal(a.status)
+	}
 	provider, model, err := a.draft.ActiveModel()
 	if err != nil || provider.ID != "openai" || model.ModelID != "gpt-5.4" {
 		t.Fatalf("preset provider did not select its first model: %+v %+v %v", provider, model, err)
@@ -41,7 +48,9 @@ func TestModelSelectionKeepsPerModelParametersAndProviderKeys(t *testing.T) {
 	if providerSecretName("default") != "llm-api-key" || providerSecretName("openai") != "llm-api-key:openai" {
 		t.Fatal("provider credential names do not preserve the legacy key")
 	}
-	a.deleteCurrentProvider()
+	if !a.deleteProviderByID("openai") {
+		t.Fatal("could not delete OpenAI")
+	}
 	if provider, _, err = a.draft.ActiveModel(); err != nil || provider.ID != "deepseek" {
 		t.Fatalf("deleting the provider did not select a remaining model: %+v %v", provider, err)
 	}

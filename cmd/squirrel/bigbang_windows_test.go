@@ -5,6 +5,10 @@ package main
 import (
 	"bytes"
 	"image"
+	"image/color"
+	"image/png"
+	"os"
+	"path/filepath"
 	"strings"
 	"testing"
 	"time"
@@ -37,6 +41,8 @@ func TestSourceWordHoverChangesItsAppearance(t *testing.T) {
 	if !ok {
 		t.Fatal("source word not found")
 	}
+	beforeBounds := token
+	background := dominantColor(tt.Image(), token)
 	before := cloneRGBA(tt.Image())
 	tt.Move(token.X+token.W/2, token.Y+token.H/2)
 	tt.Frame()
@@ -46,9 +52,46 @@ func TestSourceWordHoverChangesItsAppearance(t *testing.T) {
 	if bytes.Equal(before.Pix, after.Pix) {
 		t.Fatal("hovering a source word did not change its visual state")
 	}
+	hovered, ok := tt.Find("Hover")
+	if !ok || hovered != beforeBounds {
+		t.Fatalf("hover changed source geometry: before=%+v after=%+v", beforeBounds, hovered)
+	}
+	if kept := countColor(after, hovered, background); kept < int(hovered.W*hovered.H)/4 {
+		t.Fatal("hover painted the source word background instead of highlighting only its text")
+	}
 }
 
-func TestBigBangCardConsumesEscapeBeforeScreenshotWindow(t *testing.T) {
+func dominantColor(img *image.RGBA, r ui.Rect) color.RGBA {
+	counts := map[color.RGBA]int{}
+	best, bestCount := color.RGBA{}, 0
+	for y := int(r.Y); y < int(r.Y+r.H); y++ {
+		for x := int(r.X); x < int(r.X+r.W); x++ {
+			if !image.Pt(x, y).In(img.Bounds()) {
+				continue
+			}
+			c := img.RGBAAt(x, y)
+			counts[c]++
+			if counts[c] > bestCount {
+				best, bestCount = c, counts[c]
+			}
+		}
+	}
+	return best
+}
+
+func countColor(img *image.RGBA, r ui.Rect, target color.RGBA) int {
+	count := 0
+	for y := int(r.Y); y < int(r.Y+r.H); y++ {
+		for x := int(r.X); x < int(r.X+r.W); x++ {
+			if image.Pt(x, y).In(img.Bounds()) && img.RGBAAt(x, y) == target {
+				count++
+			}
+		}
+	}
+	return count
+}
+
+func TestBigBangPaneConsumesEscapeBeforeScreenshotWindow(t *testing.T) {
 	s := &screenshotResult{
 		sourceText:     "The quick brown fox.",
 		sourceComplete: true,
@@ -63,15 +106,15 @@ func TestBigBangCardConsumesEscapeBeforeScreenshotWindow(t *testing.T) {
 	}
 	tt.Frame()
 	if !s.sourceHover.open {
-		t.Fatal("lookup card did not open")
+		t.Fatal("lookup pane did not open")
 	}
 	tt.Key(0, ui.KeyEscape)
 	tt.Frame()
 	if s.sourceHover.open {
-		t.Fatal("Escape did not close the lookup card")
+		t.Fatal("Escape did not close the lookup pane")
 	}
 	if s.closed {
-		t.Fatal("closing the lookup card also closed the screenshot window")
+		t.Fatal("closing the lookup pane also closed the screenshot window")
 	}
 }
 
@@ -81,7 +124,7 @@ func cloneRGBA(source *image.RGBA) *image.RGBA {
 	return cloned
 }
 
-func TestScreenshotSourceWordOpensContextualLookupCard(t *testing.T) {
+func TestScreenshotSourceWordOpensContextualLookupPane(t *testing.T) {
 	s := &screenshotResult{
 		sourceText:     "The quick brown fox.",
 		sourceComplete: true,
@@ -125,7 +168,202 @@ func TestScreenshotSourceWordOpensContextualLookupCard(t *testing.T) {
 	}
 	tt.Frame()
 	if _, ok := tt.Find("快的"); !ok {
-		t.Fatal("the flat lookup card did not render its definition")
+		t.Fatal("the lookup pane did not render its definition")
+	}
+}
+
+func TestLookupPaneDocksRightAndStacksBelow(t *testing.T) {
+	for _, tc := range []struct {
+		name   string
+		width  int
+		height int
+		wide   bool
+	}{
+		{name: "wide", width: 640, height: 480, wide: true},
+		{name: "narrow", width: 420, height: 560},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			s := &screenshotResult{
+				sourceText:     "The quick brown fox.",
+				sourceComplete: true,
+				text:           "敏捷的棕色狐狸。",
+				done:           true,
+				targetChoice:   "自动",
+				cancel:         func() {},
+			}
+			tt := ui.NewTester(s.view, tc.width, tc.height)
+			if err := tt.Click("quick"); err != nil {
+				t.Fatal(err)
+			}
+			tt.Frame()
+			setLookupDefinition(&s.sourceHover.lookup)
+			tt.Frame()
+			assertLookupPaneGeometry(t, tt, &s.sourceHover, tc.width, tc.height, tc.wide, "敏捷的棕色狐狸。")
+			writeLookupPreview(t, tt, "lookup-"+tc.name)
+			if err := tt.Click("关闭查词"); err != nil {
+				t.Fatal(err)
+			}
+			tt.Frame()
+			if s.sourceHover.open || s.sourceHover.lookup.active {
+				t.Fatal("lookup pane close control did not close the pane")
+			}
+			if s.closed {
+				t.Fatal("closing the lookup pane closed the screenshot window")
+			}
+		})
+	}
+}
+
+func TestNarrowLookupPaneStaysVisibleWithLongTranslation(t *testing.T) {
+	s := &screenshotResult{
+		sourceText:     "The quick brown fox.",
+		sourceComplete: true,
+		text:           strings.Repeat("这是一段用于占满剩余高度的长译文。", 40),
+		done:           true,
+		targetChoice:   "自动",
+		cancel:         func() {},
+	}
+	tt := ui.NewTester(s.view, 420, 560)
+	if err := tt.Click("quick"); err != nil {
+		t.Fatal(err)
+	}
+	tt.Frame()
+	setLookupDefinition(&s.sourceHover.lookup)
+	tt.Frame()
+	title, ok := tt.Find("查词")
+	if !ok || title.Y < 0 || title.Y+title.H > 560 {
+		t.Fatalf("lookup pane left the window with a long translation: title=%+v", title)
+	}
+	closeButton, ok := tt.Find("关闭查词")
+	if !ok || closeButton.Y < 0 || closeButton.Y+closeButton.H > 560 {
+		t.Fatalf("lookup close control left the window with a long translation: %+v", closeButton)
+	}
+	if _, ok := tt.Find("快的"); !ok {
+		t.Fatal("lookup definition was pushed out by a long translation")
+	}
+	writeLookupPreview(t, tt, "lookup-narrow-long")
+}
+
+func TestTranslationLookupPaneUsesSameResponsiveLayout(t *testing.T) {
+	for _, tc := range []struct {
+		name   string
+		width  int
+		height int
+		wide   bool
+	}{
+		{name: "wide", width: 640, height: 460, wide: true},
+		{name: "narrow", width: 420, height: 540},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			s := &translation{
+				mode:          "sentence",
+				modeChoice:    "自动",
+				targetChoice:  "自动",
+				target:        "简体中文",
+				selection:     core.Selection{Text: "Hello world.", Locale: "zh-CN"},
+				text:          "你好，世界。",
+				done:          true,
+				answerStarted: true,
+				cancel:        func() {},
+			}
+			tt := ui.NewTester(s.view, tc.width, tc.height)
+			if err := tt.Click("Hello"); err != nil {
+				t.Fatal(err)
+			}
+			tt.Frame()
+			setLookupDefinition(&s.sourceHover.lookup)
+			tt.Frame()
+			assertLookupPaneGeometry(t, tt, &s.sourceHover, tc.width, tc.height, tc.wide, "你好，世界。")
+			writeLookupPreview(t, tt, "lookup-translation-"+tc.name)
+			if err := tt.Click("关闭查词"); err != nil {
+				t.Fatal(err)
+			}
+			tt.Frame()
+			if s.sourceHover.open || s.sourceHover.lookup.active {
+				t.Fatal("lookup pane close control did not close the pane")
+			}
+		})
+	}
+}
+
+func setLookupDefinition(l *wordLookup) {
+	l.done = true
+	l.dictionary = &core.Dictionary{
+		Word:           "quick",
+		Lemma:          "quick",
+		SourceLanguage: "en",
+		Senses:         []core.Sense{{PartOfSpeech: "adj.", Meaning: "快的"}},
+	}
+}
+
+func assertLookupPaneGeometry(t *testing.T, tt *ui.Tester, source *sourceState, width, height int, wide bool, bodyText string) {
+	t.Helper()
+	if !source.open {
+		t.Fatal("lookup pane did not open")
+	}
+	sourceHeader, ok := tt.Find("原文")
+	if !ok {
+		t.Fatal("source area was not rendered")
+	}
+	title, ok := tt.Find("查词")
+	if !ok {
+		t.Fatal("lookup pane title was not rendered")
+	}
+	closeButton, ok := tt.Find("关闭查词")
+	if !ok {
+		t.Fatal("lookup pane close control was not rendered")
+	}
+	definition, ok := tt.Find("快的")
+	if !ok {
+		t.Fatal("lookup pane definition was not rendered")
+	}
+	body, ok := tt.Find(bodyText)
+	if !ok {
+		t.Fatal("primary translation was not rendered")
+	}
+	if title.X < 0 || title.Y < 0 || title.X+title.W > float32(width) || title.Y+title.H > float32(height) {
+		t.Fatalf("lookup pane title left the window: %+v", title)
+	}
+	if closeButton.X < 0 || closeButton.Y < 0 || closeButton.X+closeButton.W > float32(width) || closeButton.Y+closeButton.H > float32(height) {
+		t.Fatalf("lookup pane close control left the window: %+v", closeButton)
+	}
+	if wide {
+		if title.X <= float32(width)/2 {
+			t.Fatalf("wide lookup pane is not docked on the right: %+v", title)
+		}
+		if definition.X < title.X || body.X+body.W > title.X {
+			t.Fatalf("wide lookup pane overlaps primary content: title=%+v body=%+v definition=%+v", title, body, definition)
+		}
+	} else {
+		if title.X > float32(width)/2 {
+			t.Fatalf("narrow lookup pane did not span the column: %+v", title)
+		}
+		if title.Y <= sourceHeader.Y+sourceHeader.H {
+			t.Fatalf("narrow lookup pane stayed beside the source: title=%+v source=%+v", title, sourceHeader)
+		}
+		if title.Y <= body.Y+body.H {
+			t.Fatalf("narrow lookup pane did not move below the primary content: title=%+v body=%+v", title, body)
+		}
+		if gap := title.Y - (body.Y + body.H); gap > 96 {
+			t.Fatalf("narrow lookup pane left a large blank gap below the primary content: gap=%g title=%+v body=%+v", gap, title, body)
+		}
+	}
+}
+
+func writeLookupPreview(t *testing.T, tt *ui.Tester, name string) {
+	t.Helper()
+	dir := os.Getenv("SQUIRREL_UI_PREVIEW_DIR")
+	if dir == "" {
+		return
+	}
+	path := filepath.Join(dir, name+".png")
+	f, err := os.Create(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer f.Close()
+	if err := png.Encode(f, tt.Image()); err != nil {
+		t.Fatal(err)
 	}
 }
 
@@ -190,5 +428,146 @@ func TestLookupCardSavesIntoVocabulary(t *testing.T) {
 	}
 	if label, _ := l.collectionLabel(); label != tr("已收藏") {
 		t.Fatalf("lookup collection label = %q", label)
+	}
+}
+
+func TestLookupStreamsReasoningThenDefinitions(t *testing.T) {
+	l := &wordLookup{
+		active:    true,
+		selection: core.Selection{Text: "quick"},
+		cancel:    func() {},
+		body:      ui.ListState{FollowEnd: true},
+	}
+	tt := ui.NewTester(func(c *ui.Context) {
+		l.view(c, 320, func() {})
+	}, 320, 420)
+
+	l.applyEvent(llm.Event{Kind: "reasoning", Text: "先判断原句的语境，再确定词义。"})
+	tt.Frame()
+	tt.Advance(thoughtFade)
+	tt.Frame()
+	if _, ok := tt.Find("思考中"); !ok {
+		t.Fatal("streaming lookup reasoning status was not rendered")
+	}
+	if _, ok := tt.Find("最新思考"); !ok {
+		t.Fatal("streaming lookup reasoning rows were not rendered")
+	}
+	writeLookupPreview(t, tt, "lookup-thinking")
+
+	l.applyEvent(llm.Event{Kind: "reasoning", Text: "\n这里的含义需要结合整句判断。"})
+	tt.Frame()
+	if !strings.Contains(l.reasoning, "整句") {
+		t.Fatalf("lookup lost a reasoning delta: %q", l.reasoning)
+	}
+
+	l.applyEvent(llm.Event{Kind: "answer_start"})
+	tt.Frame()
+	if l.reasoning != "" || !l.answerStarted {
+		t.Fatal("answer start did not end lookup reasoning")
+	}
+	if _, ok := tt.Find("思考中"); ok {
+		t.Fatal("lookup reasoning stayed visible after the answer started")
+	}
+	if _, ok := tt.Find("正在查词"); !ok {
+		t.Fatal("lookup progress status disappeared before the first sense arrived")
+	}
+
+	l.applyEvent(llm.Event{Kind: "dictionary", Dictionary: &core.Dictionary{
+		Word:           "quick",
+		Lemma:          "quick",
+		SourceLanguage: "en",
+		Senses:         []core.Sense{{PartOfSpeech: "adj.", Meaning: "快的"}},
+	}})
+	tt.Frame()
+	if _, ok := tt.Find("快的"); !ok {
+		t.Fatal("first streamed lookup sense was not rendered")
+	}
+	if _, ok := tt.Find("正在查词"); !ok {
+		t.Fatal("lookup progress status disappeared while streaming")
+	}
+	word, ok := tt.Find("quick")
+	if !ok {
+		t.Fatal("streamed lookup word was not rendered")
+	}
+	copyButton, ok := tt.Find("复制")
+	if !ok {
+		t.Fatal("lookup copy control was not rendered")
+	}
+	if copyButton.W > 24.5 || copyButton.H > 24.5 {
+		t.Fatalf("lookup copy control is not compact: %+v", copyButton)
+	}
+	if copyButton.X <= word.X+word.W {
+		t.Fatalf("lookup copy control is not on the right of the entry: word=%+v copy=%+v", word, copyButton)
+	}
+	writeLookupPreview(t, tt, "lookup-streaming")
+	if err := tt.Click("复制"); err != nil {
+		t.Fatal(err)
+	}
+	if got := tt.Clipboard(); got != dictionaryCopyText(l.dictionary) {
+		t.Fatalf("lookup copy control copied %q, want %q", got, dictionaryCopyText(l.dictionary))
+	}
+	l.applyEvent(llm.Event{Kind: "dictionary", Dictionary: &core.Dictionary{
+		Word:           "quick",
+		Lemma:          "quick",
+		SourceLanguage: "en",
+		Senses: []core.Sense{
+			{PartOfSpeech: "adj.", Meaning: "快的"},
+			{PartOfSpeech: "adj.", Meaning: "迅速的"},
+		},
+	}})
+	tt.Frame()
+	if _, ok := tt.Find("迅速的"); !ok {
+		t.Fatal("a later streamed lookup sense was not rendered")
+	}
+	l.applyEvent(llm.Event{Kind: "reasoning", Text: "late"})
+	if l.reasoning != "" {
+		t.Fatal("late reasoning reopened after the dictionary answer started")
+	}
+	l.done = true
+	tt.Frame()
+	if _, ok := tt.Find("正在查词"); ok {
+		t.Fatal("lookup progress status remained after completion")
+	}
+}
+
+func TestLookupPaneFollowsNewDefinitions(t *testing.T) {
+	l := &wordLookup{
+		active:    true,
+		selection: core.Selection{Text: "quick"},
+		cancel:    func() {},
+		body:      ui.ListState{FollowEnd: true},
+	}
+	tt := ui.NewTester(func(c *ui.Context) {
+		l.view(c, 280, func() {})
+	}, 280, 220)
+	l.applyEvent(llm.Event{Kind: "dictionary", Dictionary: &core.Dictionary{
+		Word:           "quick",
+		SourceLanguage: "en",
+		Senses:         []core.Sense{{PartOfSpeech: "adj.", Meaning: "快的"}},
+	}})
+	tt.Frame()
+	var senses []core.Sense
+	for i := 0; i < 3; i++ {
+		sense := core.Sense{
+			PartOfSpeech: "adj.",
+			Meaning:      strings.Repeat("结合当前语境展开的较长释义，", 8),
+			Usage:        strings.Repeat("用法说明", 10),
+		}
+		for j := 0; j < 3; j++ {
+			sense.Examples = append(sense.Examples, core.Example{
+				Text:        strings.Repeat("A long streamed example sentence. ", 3),
+				Translation: strings.Repeat("一条较长的流式例句译文。", 3),
+			})
+		}
+		senses = append(senses, sense)
+	}
+	l.applyEvent(llm.Event{Kind: "dictionary", Dictionary: &core.Dictionary{
+		Word:           "quick",
+		SourceLanguage: "en",
+		Senses:         senses,
+	}})
+	tt.Frame()
+	if !l.body.AtEnd() {
+		t.Fatal("lookup pane did not follow newly streamed definitions")
 	}
 }

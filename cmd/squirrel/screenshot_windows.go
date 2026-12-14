@@ -183,7 +183,7 @@ func (ov *screenshotOverlay) view(c *ui.Context) {
 	// Dim and frame between the frozen screen and the hint cards. Painting
 	// this over the root would also darken the hint and size badge.
 	drawSelection := func(p *ui.Painter, r ui.Rect) {
-		dim := ui.RGBA(0, 0, 0, 0.42)
+		dim := colorToken(c, "Scrim").Alpha(0.42)
 		if !ov.selecting {
 			p.Fill(r, dim, 0)
 			return
@@ -212,7 +212,7 @@ func (ov *screenshotOverlay) view(c *ui.Context) {
 		}
 		sel := ui.Rect{X: x0, Y: y0, W: sw, H: sh}
 		// A dark hairline keeps the accent outline visible over light content.
-		p.Stroke(ui.Rect{X: x0 - 1, Y: y0 - 1, W: sw + 2, H: sh + 2}, ui.RGBA(0, 0, 0, .28), 0, 1)
+		p.Stroke(ui.Rect{X: x0 - 1, Y: y0 - 1, W: sw + 2, H: sh + 2}, colorToken(c, "Shadow").Alpha(.28), 0, 1)
 		p.Stroke(sel, accent, 0, 1.5)
 	}
 
@@ -223,7 +223,7 @@ func (ov *screenshotOverlay) view(c *ui.Context) {
 		ui.Box(c).Absolute().Left(0).Top(0).Width(viewW).Height(viewH).PassThrough().AccessHidden(true).Draw(drawSelection)
 		card := func(e ui.Element, label string) {
 			e.Padding(metric("Space/8"), metric("Space/12")).Radius(metric("Radius/Control")).AlignItems(ui.Center).
-				Background(t.Surface.Alpha(.96)).Shadow(0, 4, 16, 0, ui.RGBA(0, 0, 0, .16)).PassThrough().Label(label)
+				Background(t.Surface.Alpha(.96)).Shadow(0, 4, 16, 0, colorToken(c, "Shadow").Alpha(.16)).PassThrough().Label(label)
 		}
 		if !ov.selecting {
 			ui.Row(c).Absolute().Top(metric("Space/16")).Left(0).Width(viewW).Justify(ui.Center).PassThrough().Children(func() {

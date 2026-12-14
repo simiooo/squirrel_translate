@@ -212,14 +212,19 @@ type application struct {
 	catalog                                     modelsdev.Catalog
 	catalogBusy                                 bool
 	catalogError                                string
-	settingsPicker                              settingsPickerKind
 	settingsSearch                              string
+	modelPage                                   modelSettingsPage
+	settingsAddModelProviderID                  string
+	settingsConfirmKind                         settingsConfirmKind
+	settingsConfirmID                           string
+	settingsConfirmOpen                         bool
+	providerForm                                providerFormState
+	modelForm                                   modelFormState
 	keys                                        map[string]string
 	keyDrafts                                   map[string]*string
 	keyVisible                                  map[string]bool
 	timeoutDraft                                string
 	parameters                                  modelParameterDraft
-	moreModelParameters                         bool
 	openAtLogin                                 bool
 	advanced                                    bool
 	demo, quitting, paused, busy                bool

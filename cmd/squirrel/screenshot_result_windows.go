@@ -148,7 +148,7 @@ func (a *application) openImageTranslation(pngBytes, contextPNG []byte, bounds c
 				if dragging {
 					c := s.accentColor
 					if c.A == 0 {
-						c = ui.Hex("#8791A0")
+						c = activeColor("Border")
 					}
 					s.nativeBorder = native.SetBorderColor(h, c.R, c.G, c.B)
 				} else {
@@ -518,6 +518,10 @@ func (s *screenshotResult) view(c *ui.Context) {
 
 	s.accentColor = colorToken(c, "Secondary")
 	root := ui.Column(c).Fill().MinHeight(0).Radius(metric("Radius/Window")).Background(t.Surface).Clip()
+	if s.sourceHover.open && c.Shortcut(0, ui.KeyEscape) {
+		s.sourceHover.closeLookup()
+		return
+	}
 	if !s.pinned && !s.sourceHover.open && root.Shortcut(0, ui.KeyEscape) {
 		s.close()
 		return
@@ -577,87 +581,93 @@ func (s *screenshotResult) view(c *ui.Context) {
 			}
 		})
 
-		if strings.TrimSpace(s.sourceText) != "" {
-			free := viewH - (space.HeaderTop + screenshotActionSize + space.HeaderBottom) - 2*space.ContentY - space.BodyMinHeight
-			sourceMax := min(200, max(24, free*0.5))
-			ui.Column(c).Shrink(0).Padding(space.ContentY, space.InsetX, 0, space.InsetX).Children(func() {
-				ui.Scroll(c).MaxHeight(sourceMax).MinHeight(0).Shrink(0).Children(func() {
-					s.sourceHover.view(c, sourceView{
-						app:         s.app,
-						window:      s.window,
-						text:        s.sourceText,
-						reference:   s.text,
-						target:      s.sourceTarget(),
-						locale:      s.selection.Locale,
-						source:      s.selection.Source,
-						bounds:      s.selection.Bounds,
-						demo:        s.demo,
-						interactive: s.sourceComplete,
+		contentHeight := viewH - (space.HeaderTop + screenshotActionSize + space.HeaderBottom)
+		ui.Column(c).Grow(1).MinHeight(0).Children(func() {
+			s.sourceHover.content(c, viewW, contentHeight, func() {
+				if strings.TrimSpace(s.sourceText) != "" {
+					free := contentHeight - 2*space.ContentY - space.BodyMinHeight
+					sourceMax := min(200, max(24, free*0.5))
+					ui.Column(c).Shrink(0).Padding(space.ContentY, space.InsetX, 0, space.InsetX).Children(func() {
+						ui.Scroll(c).MaxHeight(sourceMax).MinHeight(0).Shrink(0).Children(func() {
+							s.sourceHover.view(c, sourceView{
+								app:         s.app,
+								window:      s.window,
+								text:        s.sourceText,
+								reference:   s.text,
+								target:      s.sourceTarget(),
+								locale:      s.selection.Locale,
+								source:      s.selection.Source,
+								bounds:      s.selection.Bounds,
+								demo:        s.demo,
+								interactive: s.sourceComplete,
+							})
+						})
 					})
-				})
-			})
-		}
+				}
 
-		ui.List(c, &s.body, 1, func(int) {
-			if !s.done && !s.answerStarted {
-				s.loading.view(c, s.reasoning, tr("识别并翻译中"), max(120, viewW-2*space.InsetX))
-			}
+				ui.List(c, &s.body, 1, func(int) {
+					if !s.done && !s.answerStarted {
+						s.loading.view(c, s.reasoning, tr("识别并翻译中"), max(120, viewW-2*space.InsetX))
+					}
 
-			if s.text != "" || s.dictionary != nil {
-				bodyCol := ui.Column(c).Selectable().MinWidth(0)
-				bodyCol.ContextMenu(func(m *ui.Menu) {
-					if m.Item(tr("重新翻译")).Chosen() {
-						s.run()
-					}
-					if m.Item(tr("复制全部译文")).Chosen() {
-						c.WriteClipboard(s.copyText())
-						s.copiedUntil = c.Now().Add(2 * time.Second)
-					}
-					m.Separator()
-					m.EditItems()
-				})
-				bodyCol.Children(func() {
-					if s.dictionary != nil {
-						viewDictionary(c, s.dictionary, func(word, language string) {
-							if s.app != nil {
-								s.app.speechButton(c, s, word, language, s.window, func(message string) { s.notice = message }, metric("Type/Word"))
+					if s.text != "" || s.dictionary != nil {
+						bodyCol := ui.Column(c).Selectable().MinWidth(0)
+						bodyCol.ContextMenu(func(m *ui.Menu) {
+							if m.Item(tr("重新翻译")).Chosen() {
+								s.run()
+							}
+							if m.Item(tr("复制全部译文")).Chosen() {
+								c.WriteClipboard(s.copyText())
+								s.copiedUntil = c.Now().Add(2 * time.Second)
+							}
+							m.Separator()
+							m.EditItems()
+						})
+						bodyCol.Children(func() {
+							if s.dictionary != nil {
+								viewDictionary(c, s.dictionary, func(word, language string) {
+									if s.app != nil {
+										s.app.speechButton(c, s, word, language, s.window, func(message string) { s.notice = message }, metric("Type/Word"))
+									}
+								})
+								return
+							}
+							if s.done {
+								markdown.View(c, s.text, &s.md)
+							} else {
+								markdown.Stream(c, s.text, &s.md)
 							}
 						})
-						return
 					}
-					if s.done {
-						markdown.View(c, s.text, &s.md)
-					} else {
-						markdown.Stream(c, s.text, &s.md)
+					if !s.done && s.text == "" && s.dictionary == nil && s.answerStarted {
+						thinkingStatus(c, tr("翻译中"))
 					}
-				})
-			}
-			if !s.done && s.text == "" && s.dictionary == nil && s.answerStarted {
-				thinkingStatus(c, tr("翻译中"))
-			}
 
-			if s.err != "" {
-				ui.Column(c).Gap(metric("Space/12")).Margin(metric("Space/8"), 0, 0).Children(func() {
-					failure(c, s.err)
-					actions := ui.Row(c).Gap(metric("Space/8")).AlignItems(ui.Center)
-					actions.Children(func() {
-						if primaryIconButton(c, "refresh", tr("重试")).Clicked() {
-							s.run()
-						}
-						if iconButton(c, "settings", tr("模型设置")).Clicked() && s.app != nil {
-							s.app.tab = 2
-							s.app.settingsTab = 0
-							s.app.window.Show()
-						}
-					})
-					errActionsRect = actions.Bounds()
-				})
-			}
+					if s.err != "" {
+						ui.Column(c).Gap(metric("Space/12")).Margin(metric("Space/8"), 0, 0).Children(func() {
+							failure(c, s.err)
+							actions := ui.Row(c).Gap(metric("Space/8")).AlignItems(ui.Center)
+							actions.Children(func() {
+								if primaryIconButton(c, "refresh", tr("重试")).Clicked() {
+									s.run()
+								}
+								if iconButton(c, "settings", tr("模型设置")).Clicked() && s.app != nil {
+									s.app.tab = 2
+									s.app.settingsTab = 0
+									s.app.resetModelSettings()
+									s.app.window.Show()
+								}
+							})
+							errActionsRect = actions.Bounds()
+						})
+					}
 
-			if s.notice != "" {
-				ui.Text(c, s.notice).FontSize(metric("Type/Body")).Margin(metric("Space/8"), 0, 0).TextColor(statusColor(c, s.notice))
-			}
-		}).Grow(1).MinHeight(space.BodyMinHeight).Padding(space.ContentY, space.InsetX)
+					if s.notice != "" {
+						ui.Text(c, s.notice).FontSize(metric("Type/Body")).Margin(metric("Space/8"), 0, 0).TextColor(statusColor(c, s.notice))
+					}
+				}).Grow(1).MinHeight(space.BodyMinHeight).Padding(space.ContentY, space.InsetX)
+			})
+		})
 
 		if controlsRect.W <= 0 || controlsRect.H <= 0 {
 			controlCount := float32(3)

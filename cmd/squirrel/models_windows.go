@@ -40,13 +40,27 @@ func currentModelParameters(cfg core.Config) core.ModelParameters {
 }
 
 func configuredProviderOptions(cfg *core.Config) ([]string, map[string]string) {
+	usable := func(providerID string) bool {
+		for _, model := range cfg.Models {
+			if model.ProviderID == providerID {
+				return true
+			}
+		}
+		return false
+	}
 	counts := make(map[string]int)
 	for _, provider := range cfg.Providers {
+		if !usable(provider.ID) {
+			continue
+		}
 		counts[provider.DisplayName()]++
 	}
 	options := make([]string, 0, len(cfg.Providers))
 	labels := make(map[string]string, len(cfg.Providers))
 	for _, provider := range cfg.Providers {
+		if !usable(provider.ID) {
+			continue
+		}
 		label := provider.DisplayName()
 		if counts[label] > 1 {
 			label += " (" + provider.ID + ")"
@@ -210,9 +224,6 @@ func (a *application) chooseModel(id string) bool {
 	if _, ok := a.draft.FindModel(id); !ok {
 		return false
 	}
-	if !a.commitModelParameters() {
-		return false
-	}
 	a.draft.CurrentModelID = id
 	a.syncModelParameters()
 	return true
@@ -227,166 +238,80 @@ func (a *application) chooseProvider(id string) bool {
 	return false
 }
 
-func (a *application) addProviderFromCatalog(id string) {
-	provider, model, ok := a.modelCatalog().DefaultModel(id)
-	if !ok {
-		return
-	}
-	if _, exists := a.draft.FindProvider(provider.ID); exists {
-		a.chooseProvider(provider.ID)
-		return
-	}
-	if !a.commitModelParameters() {
-		return
-	}
-	a.draft.Providers = append(a.draft.Providers, core.Provider{ID: provider.ID, Name: provider.Name, BaseURL: provider.BaseURL})
-	entry := core.Model{
-		ID:              uniqueModelID(&a.draft, provider.ID, model.ID),
-		ProviderID:      provider.ID,
-		ModelID:         model.ID,
-		Name:            model.Name,
-		Vision:          model.Vision,
-		ModelParameters: core.DefaultModelParameters(),
-	}
-	a.draft.Models = append(a.draft.Models, entry)
-	a.ensureProviderKey(provider.ID)
-	a.draft.CurrentModelID = entry.ID
-	a.syncModelParameters()
-	a.status = tr("已添加服务商，保存后生效")
-}
-
-func (a *application) addCustomProvider() {
-	if !a.commitModelParameters() {
-		return
-	}
-	id := uniqueProviderID(&a.draft, "custom")
-	a.draft.Providers = append(a.draft.Providers, core.Provider{ID: id, Name: tr("自定义服务商"), BaseURL: "https://"})
-	model := core.Model{
-		ID:              uniqueModelID(&a.draft, id, ""),
-		ProviderID:      id,
-		Name:            tr("新模型"),
-		ModelParameters: core.DefaultModelParameters(),
-	}
-	a.draft.Models = append(a.draft.Models, model)
-	a.ensureProviderKey(id)
-	a.draft.CurrentModelID = model.ID
-	a.syncModelParameters()
-	a.status = tr("已添加服务商，请填写地址和模型 ID 后保存")
-}
-
-func (a *application) addCatalogModel(model modelsdev.Model) {
-	current := currentModelPtr(&a.draft)
-	if current == nil || !a.commitModelParameters() {
-		return
-	}
-	for _, existing := range a.draft.Models {
-		if existing.ProviderID == current.ProviderID && existing.ModelID == model.ID {
-			a.chooseModel(existing.ID)
+// ensureModelSelection initializes the active model whenever a valid list is
+// available but the saved reference is empty or stale. The selector calls this
+// on every model-settings frame so a list that becomes populated after an add
+// or delete always has a sensible current item.
+func (a *application) ensureModelSelection() {
+	if model, ok := a.draft.FindModel(a.draft.CurrentModelID); ok {
+		if _, ok := a.draft.FindProvider(model.ProviderID); ok {
 			return
 		}
 	}
-	entry := core.Model{
-		ID:              uniqueModelID(&a.draft, current.ProviderID, model.ID),
-		ProviderID:      current.ProviderID,
-		ModelID:         model.ID,
-		Name:            model.Name,
-		Vision:          model.Vision,
-		ModelParameters: core.DefaultModelParameters(),
-	}
-	a.draft.Models = append(a.draft.Models, entry)
-	a.draft.CurrentModelID = entry.ID
-	a.syncModelParameters()
-	a.status = tr("已添加模型，保存后生效")
-}
-
-func (a *application) addCustomModel() {
-	current := currentModelPtr(&a.draft)
-	if current == nil || !a.commitModelParameters() {
+	a.draft.CurrentModelID = ""
+	for _, model := range a.draft.Models {
+		if _, ok := a.draft.FindProvider(model.ProviderID); !ok {
+			continue
+		}
+		a.draft.CurrentModelID = model.ID
+		a.syncModelParameters()
 		return
 	}
-	entry := core.Model{
-		ID:              uniqueModelID(&a.draft, current.ProviderID, ""),
-		ProviderID:      current.ProviderID,
-		Name:            tr("新模型"),
-		ModelParameters: core.DefaultModelParameters(),
-	}
-	a.draft.Models = append(a.draft.Models, entry)
-	a.draft.CurrentModelID = entry.ID
-	a.syncModelParameters()
-	a.status = tr("已添加模型，请填写模型 ID 后保存")
+	a.parameters = modelParameterDraft{}
 }
 
-func (a *application) deleteCurrentModel() {
-	if len(a.draft.Models) <= 1 {
-		return
-	}
+func (a *application) deleteModelByID(id string) bool {
 	index := -1
+	removedProviderID := ""
 	for i := range a.draft.Models {
-		if a.draft.Models[i].ID == a.draft.CurrentModelID {
+		if a.draft.Models[i].ID == id {
 			index = i
+			removedProviderID = a.draft.Models[i].ProviderID
+			a.draft.Models = append(a.draft.Models[:i], a.draft.Models[i+1:]...)
 			break
 		}
 	}
 	if index < 0 {
-		return
+		return false
 	}
-	providerID := a.draft.Models[index].ProviderID
-	a.draft.Models = append(a.draft.Models[:index], a.draft.Models[index+1:]...)
-	if len(a.draft.Providers) > 1 {
-		hasModel := false
+	if a.draft.CurrentModelID == id {
+		a.draft.CurrentModelID = ""
 		for _, model := range a.draft.Models {
-			if model.ProviderID == providerID {
-				hasModel = true
+			if model.ProviderID == removedProviderID {
+				a.draft.CurrentModelID = model.ID
 				break
 			}
 		}
-		if !hasModel {
-			for i := range a.draft.Providers {
-				if a.draft.Providers[i].ID == providerID {
-					a.draft.Providers = append(a.draft.Providers[:i], a.draft.Providers[i+1:]...)
-					break
-				}
-			}
-		}
+		a.syncModelParameters()
 	}
-	next := a.draft.Models[0].ID
-	for _, model := range a.draft.Models {
-		if model.ProviderID == providerID {
-			next = model.ID
+	a.ensureModelSelection()
+	a.status = tr("已删除模型，保存后生效")
+	return true
+}
+
+func (a *application) deleteProviderByID(id string) bool {
+	index := -1
+	for i := range a.draft.Providers {
+		if a.draft.Providers[i].ID == id {
+			index = i
+			a.draft.Providers = append(a.draft.Providers[:i], a.draft.Providers[i+1:]...)
 			break
 		}
 	}
-	a.draft.CurrentModelID = next
-	a.syncModelParameters()
-	a.status = tr("已删除模型，保存后生效")
-}
-
-func (a *application) deleteCurrentProvider() {
-	if len(a.draft.Providers) <= 1 {
-		return
+	if index < 0 {
+		return false
 	}
-	provider := currentProviderPtr(&a.draft)
-	if provider == nil {
-		return
-	}
-	providerID := provider.ID
-	providers := a.draft.Providers[:0]
-	for _, p := range a.draft.Providers {
-		if p.ID != providerID {
-			providers = append(providers, p)
-		}
-	}
-	a.draft.Providers = providers
 	models := a.draft.Models[:0]
-	for _, m := range a.draft.Models {
-		if m.ProviderID != providerID {
-			models = append(models, m)
+	for _, model := range a.draft.Models {
+		if model.ProviderID != id {
+			models = append(models, model)
 		}
 	}
 	a.draft.Models = models
-	if len(a.draft.Models) > 0 {
-		a.draft.CurrentModelID = a.draft.Models[0].ID
+	if current, ok := a.draft.FindModel(a.draft.CurrentModelID); !ok || current.ProviderID == id {
+		a.draft.CurrentModelID = ""
 	}
-	a.syncModelParameters()
+	a.ensureModelSelection()
 	a.status = tr("已删除服务商，保存后生效")
+	return true
 }

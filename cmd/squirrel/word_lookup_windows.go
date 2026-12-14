@@ -15,24 +15,28 @@ import (
 
 // wordLookup is the second-level request opened by clicking a word in the
 // original sentence. It deliberately reuses the existing dictionary stream
-// and vocabulary store; only its presentation (a responsive flat card) and
-// the context it carries are new.
+// and vocabulary store; only its responsive docked presentation and the
+// context it carries are new.
 type wordLookup struct {
-	app         *application
-	window      *mygo.Window
-	selection   core.Selection
-	target      string
-	source      string
-	demo        bool
-	active      bool
-	dictionary  *core.Dictionary
-	done        bool
-	err         string
-	notice      string
-	saveFailed  bool
-	copiedUntil time.Time
-	cancel      context.CancelFunc
-	generation  uint64
+	app           *application
+	window        *mygo.Window
+	selection     core.Selection
+	target        string
+	source        string
+	demo          bool
+	active        bool
+	dictionary    *core.Dictionary
+	reasoning     string
+	done          bool
+	answerStarted bool
+	err           string
+	notice        string
+	saveFailed    bool
+	copiedUntil   time.Time
+	cancel        context.CancelFunc
+	generation    uint64
+	loading       thoughtLine
+	body          ui.ListState
 }
 
 func (l *wordLookup) stop() {
@@ -55,11 +59,15 @@ func (l *wordLookup) stop() {
 	l.demo = false
 	l.active = false
 	l.dictionary = nil
+	l.reasoning = ""
 	l.done = false
+	l.answerStarted = false
 	l.err = ""
 	l.notice = ""
 	l.saveFailed = false
 	l.copiedUntil = time.Time{}
+	l.loading = thoughtLine{}
+	l.body = ui.ListState{}
 }
 
 func (l *wordLookup) start(app *application, window *mygo.Window, word, contextText, target, locale, source string, demo bool, bounds core.Rect) {
@@ -72,6 +80,7 @@ func (l *wordLookup) start(app *application, window *mygo.Window, word, contextT
 	l.selection = core.Selection{Text: word, Context: contextText, Locale: locale, Source: source, Bounds: bounds}
 	l.cancel = func() {}
 	l.active = true
+	l.body = ui.ListState{FollowEnd: true}
 	if window == nil || window.IsDestroyed() {
 		l.done = true
 		return
@@ -103,14 +112,19 @@ func (l *wordLookup) start(app *application, window *mygo.Window, word, contextT
 			interval: thoughtRefresh,
 			cancel:   cancel,
 			emit: func(e llm.Event) {
-				if e.Kind != "dictionary" || window == nil || window.IsDestroyed() {
+				if window == nil || window.IsDestroyed() {
+					return
+				}
+				switch e.Kind {
+				case "reasoning", "answer_start", "dictionary":
+				default:
 					return
 				}
 				window.Update(func() {
 					if generation != l.generation {
 						return
 					}
-					l.dictionary = e.Dictionary
+					l.applyEvent(e)
 				})
 			},
 		}
@@ -126,6 +140,7 @@ func (l *wordLookup) start(app *application, window *mygo.Window, word, contextT
 				return
 			}
 			l.done = true
+			l.finishThinking()
 			if err != nil {
 				if ctx.Err() != nil {
 					l.notice = tr("已停止，保留已生成内容")
@@ -135,6 +150,48 @@ func (l *wordLookup) start(app *application, window *mygo.Window, word, contextT
 			}
 		})
 	}()
+}
+
+// applyEvent keeps the lookup phase aligned with the primary translation:
+// reasoning streams first, then the first dictionary sense replaces it.
+func (l *wordLookup) applyEvent(e llm.Event) {
+	switch e.Kind {
+	case "answer_start":
+		l.finishThinking()
+	case "dictionary":
+		l.finishThinking()
+		l.dictionary = e.Dictionary
+	case "reasoning":
+		if l.done || l.answerStarted {
+			return
+		}
+		if len(l.reasoning)+len(e.Text) <= 1024*1024 {
+			l.reasoning += e.Text
+		} else if l.cancel != nil {
+			l.cancel()
+		}
+	}
+}
+
+func (l *wordLookup) finishThinking() {
+	l.answerStarted = true
+	l.reasoning = ""
+	l.loading = thoughtLine{}
+}
+
+func (l *wordLookup) copyButton(c *ui.Context) ui.Element {
+	icon := "copy"
+	if !l.copiedUntil.IsZero() && c.Now().Before(l.copiedUntil) {
+		icon = "check"
+		c.After(l.copiedUntil.Sub(c.Now()))
+	}
+	b := iconButton(c, icon, tr("复制"), 24).
+		Disabled(strings.TrimSpace(dictionaryCopyText(l.dictionary)) == "")
+	if b.Clicked() {
+		c.WriteClipboard(dictionaryCopyText(l.dictionary))
+		l.copiedUntil = c.Now().Add(2 * time.Second)
+	}
+	return b
 }
 
 func (l *wordLookup) retry() {
@@ -229,18 +286,21 @@ func (a *application) invalidateResultWindows() {
 	}
 }
 
-func (l *wordLookup) view(c *ui.Context, panel ui.Element) {
+func (l *wordLookup) view(c *ui.Context, width float32, close func()) {
 	t := minimalTheme(c)
-	width, height := c.Size()
-	cardWidth := min(380, max(220, width-2*metric("Space/16")))
-	cardHeight := max(120, min(360, height-2*metric("Space/16")))
-	// A flat card: no border or shadow. The neutral hover surface provides
-	// contrast against the window's Surface without leaving the current tokens.
-	panel.Width(cardWidth).MaxHeight(cardHeight).
-		Padding(metric("Space/16")).Radius(metric("Radius/Card")).
-		Background(t.SurfaceHover).NoShadow()
-	panel.Children(func() {
-		ui.Scroll(c).MaxHeight(cardHeight - 2*metric("Space/16")).MinHeight(0).Children(func() {
+	contentWidth := max(1, width-2*metric("Space/16"))
+	ui.Column(c).Grow(1).MinWidth(0).MinHeight(0).Gap(metric("Space/8")).Padding(metric("Space/16")).Children(func() {
+		ui.Row(c).MinHeight(uiSpacing.Controls.IconButtonSize).AlignItems(ui.Center).Children(func() {
+			ui.Text(c, tr("查词")).FontSize(metric("Type/Label")).TextColor(t.TextMuted).SingleLine()
+			ui.Spacer(c)
+			if iconButton(c, "close", tr("关闭查词")).Clicked() {
+				if close != nil {
+					close()
+				}
+				return
+			}
+		})
+		ui.List(c, &l.body, 1, func(int) {
 			ui.Column(c).Gap(metric("Space/8")).MinWidth(0).Children(func() {
 				if l.dictionary != nil {
 					var speak func(word, language string)
@@ -249,11 +309,18 @@ func (l *wordLookup) view(c *ui.Context, panel ui.Element) {
 							l.app.speechButton(c, l, word, language, l.window, func(message string) { l.notice = message }, metric("Type/Word"))
 						}
 					}
-					viewDictionary(c, l.dictionary, speak)
+					ui.Row(c).AlignItems(ui.Start).Gap(metric("Space/8")).Children(func() {
+						ui.Column(c).Grow(1).MinWidth(0).Children(func() {
+							viewDictionary(c, l.dictionary, speak)
+						})
+						l.copyButton(c)
+					})
 				} else {
 					ui.Text(c, l.selection.Text).FontSize(metric("Type/Word")).Bold().SingleLine().Selectable()
 				}
-				if !l.done && l.err == "" {
+				if l.reasoning != "" && l.err == "" {
+					l.loading.view(c, l.reasoning, tr("正在查词"), contentWidth)
+				} else if !l.done && l.err == "" {
 					thinkingStatus(c, tr("正在查词"))
 				}
 				if l.err != "" {
@@ -264,26 +331,15 @@ func (l *wordLookup) view(c *ui.Context, panel ui.Element) {
 						}
 					})
 				}
-				if l.dictionary != nil {
+				if l.dictionary != nil && l.app != nil && l.app.store != nil {
 					ui.Row(c).Gap(metric("Space/8")).AlignItems(ui.Center).Children(func() {
-						if l.app != nil && l.app.store != nil {
-							label, hint := l.collectionLabel()
-							icon := "star"
-							if label == tr("已收藏") {
-								icon = "star-filled"
-							}
-							if iconButton(c, icon, tr("加入词汇表")).Tooltip(label + " · " + hint).Disabled(!l.done).Clicked() {
-								l.save()
-							}
+						label, hint := l.collectionLabel()
+						icon := "star"
+						if label == tr("已收藏") {
+							icon = "star-filled"
 						}
-						copyIcon := "copy"
-						if !l.copiedUntil.IsZero() && c.Now().Before(l.copiedUntil) {
-							copyIcon = "check"
-							c.After(l.copiedUntil.Sub(c.Now()))
-						}
-						if iconButton(c, copyIcon, tr("复制")).Disabled(strings.TrimSpace(dictionaryCopyText(l.dictionary)) == "").Clicked() {
-							c.WriteClipboard(dictionaryCopyText(l.dictionary))
-							l.copiedUntil = c.Now().Add(2 * time.Second)
+						if iconButton(c, icon, tr("加入词汇表")).Tooltip(label + " · " + hint).Disabled(!l.done).Clicked() {
+							l.save()
 						}
 					})
 				}
@@ -291,6 +347,6 @@ func (l *wordLookup) view(c *ui.Context, panel ui.Element) {
 					ui.Text(c, l.notice).FontSize(metric("Type/Caption")).TextColor(statusColor(c, l.notice)).Selectable()
 				}
 			})
-		})
+		}).Grow(1).MinHeight(0)
 	})
 }

@@ -21,7 +21,12 @@ func (a *application) setupTray() {
 		{Label: tr("打开") + " " + productName(), Click: func(*mygo.MenuItem, *mygo.Window) { a.window.Show() }},
 		{Label: tr("翻译剪贴板"), Click: func(*mygo.MenuItem, *mygo.Window) { a.fromClipboard() }},
 		{Label: tr("词汇表"), Click: func(*mygo.MenuItem, *mygo.Window) { a.tab = 1; a.window.Show() }},
-		{Label: tr("模型设置"), Click: func(*mygo.MenuItem, *mygo.Window) { a.tab = 2; a.window.Show() }},
+		{Label: tr("模型设置"), Click: func(*mygo.MenuItem, *mygo.Window) {
+			a.tab = 2
+			a.settingsTab = 0
+			a.resetModelSettings()
+			a.window.Show()
+		}},
 		{Label: tr("检查更新"), Click: func(*mygo.MenuItem, *mygo.Window) { a.checkUpdates(true) }},
 		{Label: tr("暂停 / 恢复自动划词"), Click: func(*mygo.MenuItem, *mygo.Window) { a.paused = !a.paused; a.window.Invalidate(); a.closeToolbar() }},
 		mygo.Separator(), {Label: tr("退出"), Click: func(*mygo.MenuItem, *mygo.Window) { a.quitting = true; mygo.App.Quit() }},
@@ -153,7 +158,7 @@ func (a *application) toolbarView(c *ui.Context) {
 	s := uiSpacing.Toolbar
 	ui.Row(c).Fill().Padding(s.InsetY, s.InsetX).Gap(s.Gap).AlignItems(ui.Center).Background(t.Surface).
 		Radius(metric("Radius/Window")).Clip().Children(func() {
-		ui.Box(c).Size(16, 24).Margin(0, s.GripX).Shrink(0).DragWindow().Draw(func(p *ui.Painter, r ui.Rect) { drawIcon(p, r, "grip", t.TextMuted) })
+		ui.Box(c).Size(metric("Icon/Size"), metric("Space/24")).Margin(0, s.GripX).Shrink(0).DragWindow().Draw(func(p *ui.Painter, r ui.Rect) { drawIcon(p, r, "grip", t.TextMuted) })
 		if accentIconButton(c, "translate", tr("翻译")).Clicked() {
 			snapshot := a.toolSelection
 			a.closeToolbar()
@@ -284,6 +289,17 @@ func formRow(c *ui.Context, label string, content func()) {
 	})
 }
 func (a *application) saveSettings() {
+	// The provider and model forms keep isolated drafts. Saving while a form is
+	// open must either apply that form or fail; never report success while the
+	// visible edits are still outside the configuration.
+	if a.settingsTab == 0 {
+		if a.modelPage == modelPageProviderForm && !a.applyProviderForm(false) {
+			return
+		}
+		if a.modelPage == modelPageModelForm && !a.applyModelForm(false) {
+			return
+		}
+	}
 	timeout, e := strconv.Atoi(strings.TrimSpace(a.timeoutDraft))
 	if e != nil {
 		a.status = tr("超时需要填写 10–600 的整数")
@@ -495,5 +511,46 @@ func (a *application) testConnection() {
 				a.status = tr("连接成功：模型已返回测试译文")
 			}
 		})
+	}()
+}
+
+func (a *application) testModelByID(modelID string) {
+	if a.busy {
+		return
+	}
+	model, ok := a.cfg.FindModel(modelID)
+	if !ok {
+		a.status = tr("请先保存设置，再测试这个模型")
+		return
+	}
+	provider, ok := a.cfg.FindProvider(model.ProviderID)
+	if !ok {
+		a.status = tr("当前模型引用了不存在的服务商")
+		return
+	}
+	key := a.keys[provider.ID]
+	if key == "" {
+		a.status = tr("请先保存 API Key")
+		return
+	}
+	a.status = tr("正在通过真实 API 测试连接……")
+	a.busy = true
+	cfg := a.cfg.Clone()
+	cfg.CurrentModelID = modelID
+	go func() {
+		e := testModel(cfg, key)
+		finish := func() {
+			a.busy = false
+			if e != nil {
+				a.status = tr("连接测试失败：") + e.Error()
+			} else {
+				a.status = tr("连接成功：模型已返回测试译文")
+			}
+		}
+		if a.window == nil || a.window.IsDestroyed() {
+			finish()
+			return
+		}
+		a.window.Update(finish)
 	}()
 }

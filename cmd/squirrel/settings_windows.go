@@ -11,14 +11,6 @@ import (
 	"github.com/simiooo/squirrel_translate/internal/core"
 )
 
-type settingsPickerKind uint8
-
-const (
-	settingsPickerNone settingsPickerKind = iota
-	settingsPickerProvider
-	settingsPickerModel
-)
-
 func (a *application) settings(c *ui.Context) {
 	s := uiSpacing.Main
 	ui.Column(c).Grow(1).MinHeight(0).Background(c.Theme().Background).
@@ -31,15 +23,31 @@ func (a *application) settings(c *ui.Context) {
 					Gap(metric("Space/24")).Children(func() {
 					switch a.settingsTab {
 					case 0:
-						ui.Column(c).Gap(uiSpacing.Main.InlineGap).Children(func() { a.modelSettingsPane(c) })
+						a.modelSettings(c)
 					case 1:
-						ui.Column(c).Gap(uiSpacing.Main.InlineGap).Children(func() { a.translationSettingsPane(c) })
+						ui.Column(c).Gap(uiSpacing.Main.InlineGap).Children(func() {
+							settingsBreadcrumbBar(c, nil,
+								settingsCrumb{Label: tr("设置")}, settingsCrumb{Label: tr("翻译"), Current: true})
+							a.translationSettingsPane(c)
+						})
 					case 2:
-						ui.Column(c).Gap(uiSpacing.Main.InlineGap).Children(func() { a.shortcutSettingsPane(c) })
+						ui.Column(c).Gap(uiSpacing.Main.InlineGap).Children(func() {
+							settingsBreadcrumbBar(c, nil,
+								settingsCrumb{Label: tr("设置")}, settingsCrumb{Label: tr("快捷键"), Current: true})
+							a.shortcutSettingsPane(c)
+						})
 					case 3:
-						ui.Column(c).Gap(uiSpacing.Main.InlineGap).Children(func() { a.appearanceSettingsPane(c) })
+						ui.Column(c).Gap(uiSpacing.Main.InlineGap).Children(func() {
+							settingsBreadcrumbBar(c, nil,
+								settingsCrumb{Label: tr("设置")}, settingsCrumb{Label: tr("外观"), Current: true})
+							a.appearanceSettingsPane(c)
+						})
 					case 4:
-						ui.Column(c).Gap(uiSpacing.Main.InlineGap).Children(func() { a.updateSettings(c) })
+						ui.Column(c).Gap(uiSpacing.Main.InlineGap).Children(func() {
+							settingsBreadcrumbBar(c, nil,
+								settingsCrumb{Label: tr("设置")}, settingsCrumb{Label: tr("更新"), Current: true})
+							a.updateSettings(c)
+						})
 					}
 				})
 			})
@@ -61,7 +69,9 @@ func (a *application) settingsRail(c *ui.Context) {
 			button := settingsRailButton(c, tab.icon, tr(tab.label), tr("设置：")+tr(tab.label), i == a.settingsTab)
 			if button.Clicked() {
 				a.settingsTab = i
-				a.closeSettingsPicker()
+				if i == 0 {
+					a.resetModelSettings()
+				}
 				a.status = ""
 			}
 		}
@@ -88,12 +98,6 @@ func (a *application) settingsActions(c *ui.Context) {
 				a.saveSettings()
 			}
 		}
-		if a.settingsTab == 0 {
-			button := settingsIconButton(c, "signal", tr("测试连接"), tr("使用已保存配置发送测试请求"), uiSpacing.Controls.IconButtonSize)
-			if button.Disabled(a.busy).Clicked() {
-				a.testConnection()
-			}
-		}
 	})
 }
 
@@ -103,9 +107,9 @@ func settingsIconButton(c *ui.Context, icon, label, tooltip string, size float32
 	if b.IsDisabled() {
 		color = colorToken(c, "Disabled")
 	} else if b.Pressed() {
-		b.Background(c.Theme().SurfaceHover)
+		b.Background(c.Theme().SurfacePressed)
 	} else if b.Hovered() || b.FocusVisible() {
-		b.Background(c.Theme().Surface)
+		b.Background(c.Theme().SurfaceHover)
 	}
 	b.DrawOver(func(p *ui.Painter, r ui.Rect) { drawIcon(p, r, icon, color) })
 	return b
@@ -129,9 +133,9 @@ func settingsIconToggle(c *ui.Context, value *bool, icon, label string, size flo
 		color = c.Theme().AccentText
 		b.Background(c.Theme().Accent)
 	} else if b.Pressed() {
-		b.Background(c.Theme().SurfaceHover)
+		b.Background(c.Theme().SurfacePressed)
 	} else if b.Hovered() || b.FocusVisible() {
-		b.Background(c.Theme().Surface)
+		b.Background(c.Theme().SurfaceHover)
 	}
 	b.DrawOver(func(p *ui.Painter, r ui.Rect) { drawIcon(p, r, icon, color) })
 	return b
@@ -150,7 +154,7 @@ func settingsRow(c *ui.Context, icon, tooltip string, body func()) {
 }
 
 func settingsToggleRow(c *ui.Context, icon, label string, body func()) {
-	ui.Row(c).Gap(metric("Space/12")).AlignItems(ui.Center).Children(func() {
+	ui.Row(c).Gap(metric("Space/8")).AlignItems(ui.Center).Children(func() {
 		settingsIcon(c, icon, label)
 		ui.Text(c, tr(label)).FontSize(metric("Type/Body")).TextColor(c.Theme().TextMuted).SingleLine().Shrink(0)
 		body()
@@ -181,7 +185,7 @@ func settingsStackedRow(c *ui.Context, icon, label string, body func()) {
 // width, grows with the available row, and never stretches into a full-width
 // single-line field.
 func settingsGridRow(c *ui.Context, icon, tooltip string, body func()) {
-	ui.Column(c).Grow(1).MinWidth(200).MaxWidth(280).Gap(metric("Space/4")).Children(func() {
+	ui.Column(c).Grow(1).MinWidth(metric("Layout/SettingsSideMinWidth")).MaxWidth(metric("Layout/SettingsSideMaxWidth")).Gap(metric("Space/4")).Children(func() {
 		settingsFieldHeading(c, icon, tooltip)
 		settingsFieldBody(c, body)
 	})
@@ -194,7 +198,7 @@ func (a *application) settingsTextField(c *ui.Context, value *string, placeholde
 		tip = tooltip[0]
 	}
 	input := ui.TextInputBase(c, value).Placeholder(tr(placeholder)).Padding(s.InputY, s.InputX).
-		Background(c.Theme().Surface).Radius(metric("Radius/Control")).FocusRing(false).
+		Background(colorToken(c, "Panel")).Radius(metric("Radius/Control")).FocusRing(false).
 		Label(tr(label)).Tooltip(tr(tip))
 	if input.Hovered() || input.Focused() {
 		input.Background(c.Theme().SurfaceHover)
@@ -252,188 +256,49 @@ func settingsDivider(c *ui.Context) {
 	ui.Box(c).Height(1).Background(colorToken(c, "Rule"))
 }
 
-func (a *application) openSettingsPicker(kind settingsPickerKind) {
-	a.settingsPicker = kind
-	a.settingsSearch = ""
+type settingsCrumb struct {
+	Label   string
+	Current bool
+	Action  func()
 }
 
-func (a *application) closeSettingsPicker() {
-	a.settingsPicker = settingsPickerNone
-	a.settingsSearch = ""
-}
-
-func (a *application) modelSettingsPane(c *ui.Context) {
-	provider := currentProviderPtr(&a.draft)
-	model := currentModelPtr(&a.draft)
-	ui.Row(c).AlignItems(ui.Center).Gap(metric("Space/12")).Children(func() {
-		ui.Column(c).Grow(1).MinWidth(0).Gap(1).Children(func() {
-			name := tr("未选择模型")
-			subtitle := tr("添加服务商和模型")
-			if model != nil {
-				name = model.DisplayName()
+// settingsBreadcrumbBar makes the settings hierarchy explicit. Parent pages
+// also get a plain back icon, so either breadcrumb links or the back control
+// can return the user to the previous level.
+func settingsBreadcrumbBar(c *ui.Context, parent func(), crumbs ...settingsCrumb) {
+	ui.Row(c).Gap(metric("Space/4")).AlignItems(ui.Center).MinHeight(metric("Control/MinHitHeight")).Children(func() {
+		if parent != nil {
+			if settingsIconButton(c, "back", tr("返回上一级"), tr("返回上一级"), 24).Clicked() {
+				parent()
 			}
-			if provider != nil {
-				subtitle = provider.DisplayName()
+		}
+		for i, crumb := range crumbs {
+			if i > 0 {
+				ui.Text(c, "/").FontSize(metric("Type/Caption")).TextColor(colorToken(c, "Muted")).Shrink(0)
 			}
-			ui.Text(c, name).FontSize(metric("Type/Reading")).Bold().TextColor(c.Theme().Text).SingleLine()
-			ui.Text(c, subtitle).FontSize(metric("Type/Body")).TextColor(c.Theme().TextMuted).SingleLine()
-		})
-		refresh := settingsIconButton(c, "refresh", tr("刷新模型目录"), a.catalogTooltip(), uiSpacing.Controls.IconButtonSize)
-		if refresh.Disabled(a.catalogBusy).Clicked() {
-			a.refreshModelsDev(true)
-		}
-	})
-	if a.settingsPicker != settingsPickerNone {
-		a.settingsPickerPane(c)
-		return
-	}
-	if provider == nil || model == nil {
-		ui.Row(c).Gap(metric("Space/8")).Children(func() {
-			if settingsIconButton(c, "plus", tr("添加服务商"), tr("添加服务商"), uiSpacing.Controls.IconButtonSize).Clicked() {
-				a.openSettingsPicker(settingsPickerProvider)
+			if crumb.Current {
+				ui.Text(c, crumb.Label).FontSize(metric("Type/Caption")).Bold().
+					TextColor(colorToken(c, "Text")).SingleLine()
+				continue
 			}
-		})
-		return
-	}
-	settingsRow(c, "server", tr("服务商"), func() {
-		options, labels := configuredProviderOptions(&a.draft)
-		selected := provider.ID
-		if settingsAdaptiveSelect(c, &selected, options, labels, 180, 300).
-			Label(tr("切换服务商")).Tooltip(tr("切换服务商")).Changed() {
-			a.chooseProvider(selected)
-		}
-		if settingsIconButton(c, "plus", tr("添加服务商"), tr("添加服务商"), uiSpacing.Controls.IconButtonSize).Clicked() {
-			a.openSettingsPicker(settingsPickerProvider)
-		}
-		if settingsIconButton(c, "trash", tr("删除服务商"), tr("删除服务商"), uiSpacing.Controls.IconButtonSize).Disabled(len(a.draft.Providers) <= 1).Clicked() {
-			a.deleteCurrentProvider()
-		}
-	})
-	settingsRow(c, "chip", tr("模型"), func() {
-		options, labels := providerModelOptions(&a.draft, provider.ID)
-		selected := a.draft.CurrentModelID
-		if settingsAdaptiveSelect(c, &selected, options, labels, 180, 360).
-			Label(tr("切换模型")).Tooltip(tr("切换模型")).Changed() {
-			a.chooseModel(selected)
-		}
-		if settingsIconButton(c, "plus", tr("添加模型"), tr("添加模型"), uiSpacing.Controls.IconButtonSize).Clicked() {
-			a.openSettingsPicker(settingsPickerModel)
-		}
-		if settingsIconButton(c, "trash", tr("删除模型"), tr("删除模型"), uiSpacing.Controls.IconButtonSize).Disabled(len(a.draft.Models) <= 1).Clicked() {
-			a.deleteCurrentModel()
-		}
-	})
-	settingsRow(c, "tag", tr("服务商名称"), func() {
-		a.settingsAdaptiveTextField(c, &provider.Name, tr("服务商名称"), tr("服务商名称"), 160, 300)
-	})
-	settingsRow(c, "link", tr("API 地址"), func() {
-		a.settingsAdaptiveTextField(c, &provider.BaseURL, "https://api.example.com/v1", tr("API 地址"), 200, 420)
-	})
-	settingsRow(c, "key", "API Key", func() {
-		visible := a.providerKeyVisible(provider.ID)
-		a.settingsAdaptiveSecretField(c, a.ensureProviderKey(provider.ID), "API Key", visible, 180, 360)
-		icon, label := "eye", tr("显示 API Key")
-		if visible {
-			icon, label = "eye-off", tr("隐藏 API Key")
-		}
-		if settingsIconButton(c, icon, label, label, uiSpacing.Controls.IconButtonSize).Clicked() {
-			a.toggleProviderKeyVisible(provider.ID)
-		}
-	})
-	settingsRow(c, "hash", tr("模型 ID"), func() {
-		a.settingsAdaptiveTextField(c, &model.ModelID, tr("模型 ID"), tr("模型 ID"), 180, 420)
-	})
-	settingsRow(c, "tag", tr("模型名称"), func() {
-		a.settingsAdaptiveTextField(c, &model.Name, tr("显示名称"), tr("模型名称"), 160, 300)
-	})
-	settingsToggleRow(c, "image", tr("模型支持图片输入"), func() {
-		ui.Spacer(c)
-		settingsIconToggle(c, &model.Vision, "image", tr("模型支持图片输入"), uiSpacing.Controls.IconButtonSize)
-	})
-	settingsDivider(c)
-	ui.Row(c).Wrap().Gap(metric("Space/12")).Children(func() {
-		settingsGridRow(c, "bolt", tr("思考等级"), func() {
-			reasoningSelect(c, &model.ReasoningEffort).Label(tr("思考等级")).Tooltip(tr("思考等级")).Grow(1)
-		})
-		settingsGridRow(c, "thermometer", tr("温度"), func() {
-			a.settingsTextField(c, &a.parameters.Temperature, tr("默认"), tr("温度"),
-				tr("0–2；留空不发送 temperature")).Grow(1)
-		})
-		settingsGridRow(c, "layers", tr("输出上限"), func() {
-			a.settingsTextField(c, &a.parameters.MaxOutputTokens, tr("默认"), tr("最大输出 Token"),
-				tr("正整数；留空使用模型默认上限")).Grow(1)
-		})
-		settingsGridRow(c, "code", tr("输出上限格式"), func() {
-			formSelect(c, &model.TokenLimitField, []string{"max_tokens", "max_completion_tokens"}).
-				Label(tr("输出上限格式")).Tooltip(tr("按供应商支持选择上限字段")).Grow(1)
-		})
-	})
-	settingsToggleRow(c, "sliders", tr("更多参数"), func() {
-		ui.Spacer(c)
-		settingsIconToggle(c, &a.moreModelParameters, "sliders", tr("更多参数"), uiSpacing.Controls.IconButtonSize)
-		if a.moreModelParameters && settingsIconButton(c, "refresh", tr("重置参数"), tr("重置参数"), uiSpacing.Controls.IconButtonSize).Clicked() {
-			a.parameters = modelParameterDraft{}
-			model.ReasoningEffort = "default"
-			model.TokenLimitField = "max_tokens"
-			a.status = tr("参数已重置，保存后生效")
-		}
-	})
-	if a.moreModelParameters {
-		ui.Row(c).Wrap().Gap(metric("Space/12")).Children(func() {
-			settingsGridRow(c, "sliders", "Top P", func() {
-				a.settingsTextField(c, &a.parameters.TopP, tr("默认"), "Top P",
-					tr("0–1；通常只调整温度或 Top P 中的一项")).Grow(1)
-			})
-			settingsGridRow(c, "sliders", tr("频率惩罚"), func() {
-				a.settingsTextField(c, &a.parameters.FrequencyPenalty, tr("默认"), tr("频率惩罚"),
-					tr("-2–2；正值降低重复内容的频率")).Grow(1)
-			})
-			settingsGridRow(c, "sliders", tr("存在惩罚"), func() {
-				a.settingsTextField(c, &a.parameters.PresencePenalty, tr("默认"), tr("存在惩罚"),
-					tr("-2–2；正值鼓励使用尚未出现的内容")).Grow(1)
-			})
-			settingsGridRow(c, "shuffle", tr("随机种子"), func() {
-				a.settingsTextField(c, &a.parameters.Seed, tr("默认"), tr("随机种子"),
-					tr("整数；需要模型支持，不保证完全复现")).Grow(1)
-			})
-		})
-	}
-	settingsDivider(c)
-	settingsToggleRow(c, "plug", tr("连接选项"), func() {
-		ui.Spacer(c)
-		settingsIconToggle(c, &a.advanced, "settings", tr("连接选项"), uiSpacing.Controls.IconButtonSize)
-	})
-	if a.advanced {
-		ui.Row(c).Wrap().Gap(metric("Space/12")).Children(func() {
-			settingsGridRow(c, "clock", tr("请求超时"), func() {
-				a.settingsTextField(c, &a.timeoutDraft, "90", tr("请求超时"),
-					tr("超时需要填写 10–600 的整数")).Grow(1)
-			})
-			settingsGridRow(c, "code", tr("结构化输出"), func() {
-				formSelect(c, &a.draft.StructuredMode, []string{"prompt", "json_object", "json_schema"}).
-					Label(tr("结构化输出")).Tooltip(tr("结构化输出")).Grow(1)
-			})
-		})
-	}
-}
-
-func (a *application) settingsPickerPane(c *ui.Context) {
-	placeholder := tr("搜索服务商")
-	if a.settingsPicker == settingsPickerModel {
-		placeholder = tr("搜索模型")
-	}
-	ui.Column(c).Gap(metric("Space/8")).Children(func() {
-		ui.Row(c).Gap(metric("Space/8")).AlignItems(ui.Center).Children(func() {
-			settingsIcon(c, "search", placeholder)
-			a.settingsTextField(c, &a.settingsSearch, placeholder, placeholder).Grow(1)
-			if settingsIconButton(c, "close", tr("关闭"), tr("关闭"), uiSpacing.Controls.IconButtonSize).Clicked() {
-				a.closeSettingsPicker()
+			if crumb.Action == nil {
+				ui.Text(c, crumb.Label).FontSize(metric("Type/Caption")).TextColor(colorToken(c, "Muted")).SingleLine()
+				continue
 			}
-		})
-		if a.settingsPicker == settingsPickerProvider {
-			a.providerPickerRows(c)
-		} else {
-			a.modelPickerRows(c)
+			b := ui.ButtonBase(c).Label(crumb.Label).FontSize(metric("Type/Caption")).
+				Padding(metric("Space/4"), metric("Space/4")).Radius(metric("Radius/Control")).
+				TextColor(colorToken(c, "Muted"))
+			if b.Pressed() {
+				b.Background(colorToken(c, "Pressed"))
+			} else if b.Hovered() || b.FocusVisible() {
+				b.Background(colorToken(c, "Hover"))
+			}
+			b.Children(func() {
+				ui.Text(c, crumb.Label).FontSize(metric("Type/Caption")).SingleLine()
+			})
+			if b.Clicked() {
+				crumb.Action()
+			}
 		}
 	})
 }
@@ -443,14 +308,14 @@ func settingsPickerRow(c *ui.Context, icon, title, subtitle, label string, activ
 		Padding(metric("Space/4"), metric("Space/8")).Radius(metric("Radius/Control")).
 		Gap(metric("Space/8")).AlignItems(ui.Center)
 	if b.Pressed() {
-		b.Background(c.Theme().SurfaceHover)
+		b.Background(c.Theme().SurfacePressed)
 	} else if b.Hovered() || b.FocusVisible() {
-		b.Background(c.Theme().Surface)
+		b.Background(c.Theme().SurfaceHover)
 	}
 	b.Children(func() {
 		ui.Box(c).Size(metric("Icon/Size"), metric("Icon/Size")).Shrink(0).
 			Draw(func(p *ui.Painter, r ui.Rect) { drawIcon(p, r, icon, c.Theme().TextMuted) })
-		ui.Column(c).Grow(1).MinWidth(0).Gap(1).Children(func() {
+		ui.Column(c).Grow(1).MinWidth(0).Gap(metric("Space/1")).Children(func() {
 			ui.Text(c, title).FontSize(metric("Type/Body")).TextColor(c.Theme().Text).SingleLine()
 			if subtitle != "" {
 				ui.Text(c, subtitle).FontSize(metric("Type/Caption")).
@@ -461,93 +326,6 @@ func settingsPickerRow(c *ui.Context, icon, title, subtitle, label string, activ
 	if b.Clicked() {
 		activate()
 	}
-}
-
-func (a *application) providerPickerRows(c *ui.Context) {
-	catalog := a.modelCatalog()
-	query := a.settingsSearch
-	ui.Scroll(c).MaxHeight(settingsPickerListHeight(c)).MinHeight(0).Children(func() {
-		ui.Column(c).Gap(2).Children(func() {
-			matched := 0
-			for _, provider := range catalog.Providers {
-				if _, exists := a.draft.FindProvider(provider.ID); exists {
-					continue
-				}
-				if _, exists := a.draft.FindProviderByBaseURL(provider.BaseURL); exists {
-					continue
-				}
-				if !catalogQueryMatches(query, provider.Name, provider.ID, provider.BaseURL) {
-					continue
-				}
-				matched++
-				if matched > 40 {
-					break
-				}
-				provider := provider
-				settingsPickerRow(c, "server", provider.Name, provider.ID+" · "+provider.BaseURL,
-					tr("添加服务商：")+provider.Name, func() {
-						a.addProviderFromCatalog(provider.ID)
-						a.closeSettingsPicker()
-					})
-			}
-			if catalogQueryMatches(query, tr("自定义服务商"), "custom") {
-				settingsPickerRow(c, "plus", tr("自定义服务商"), "", tr("自定义服务商"), func() {
-					a.addCustomProvider()
-					a.closeSettingsPicker()
-				})
-			}
-			if matched == 0 {
-				ui.Text(c, tr("没有匹配的服务商")).FontSize(metric("Type/Body")).
-					TextColor(c.Theme().TextMuted)
-			}
-		})
-	})
-}
-
-func (a *application) modelPickerRows(c *ui.Context) {
-	provider, ok := a.catalogProviderForCurrent()
-	query := a.settingsSearch
-	ui.Scroll(c).MaxHeight(settingsPickerListHeight(c)).MinHeight(0).Children(func() {
-		ui.Column(c).Gap(2).Children(func() {
-			matched := 0
-			if ok {
-				for _, model := range provider.Models {
-					duplicate := false
-					for _, configured := range a.draft.Models {
-						if configured.ProviderID == provider.ID && configured.ModelID == model.ID {
-							duplicate = true
-							break
-						}
-					}
-					if duplicate || !catalogQueryMatches(query, model.Name, model.ID) {
-						continue
-					}
-					matched++
-					if matched > 60 {
-						break
-					}
-					model := model
-					settingsPickerRow(c, "chip", model.Name, model.ID, tr("添加模型：")+model.Name, func() {
-						a.addCatalogModel(model)
-						a.closeSettingsPicker()
-					})
-				}
-			}
-			if catalogQueryMatches(query, tr("自定义模型"), "custom") {
-				settingsPickerRow(c, "plus", tr("自定义模型"), "", tr("自定义模型"), func() {
-					a.addCustomModel()
-					a.closeSettingsPicker()
-				})
-			}
-			if !ok {
-				ui.Text(c, tr("当前服务商不在模型目录中")).FontSize(metric("Type/Body")).
-					TextColor(c.Theme().TextMuted)
-			} else if matched == 0 {
-				ui.Text(c, tr("没有匹配的模型")).FontSize(metric("Type/Body")).
-					TextColor(c.Theme().TextMuted)
-			}
-		})
-	})
 }
 
 func settingsPickerListHeight(c *ui.Context) float32 {
@@ -565,13 +343,11 @@ func (a *application) translationSettingsPane(c *ui.Context) {
 			Label(tr("第二语言")).Tooltip(tr("第二语言"))
 	})
 	settingsDivider(c)
-	settingsToggleRow(c, "cursor", tr("自动划词"), func() {
-		ui.Spacer(c)
-		settingsIconToggle(c, &a.draft.AutoCapture, "cursor", tr("自动划词"), uiSpacing.Controls.IconButtonSize)
+	settingsToggleRow(c, "cursor", tr("是否自动划词"), func() {
+		settingsIconToggle(c, &a.draft.AutoCapture, "cursor", tr("是否自动划词"), uiSpacing.Controls.IconButtonSize)
 	})
-	settingsToggleRow(c, "layers", tr("附带上下文"), func() {
-		ui.Spacer(c)
-		settingsIconToggle(c, &a.draft.IncludeContext, "layers", tr("附带上下文"), uiSpacing.Controls.IconButtonSize)
+	settingsToggleRow(c, "layers", tr("是否附带上下文"), func() {
+		settingsIconToggle(c, &a.draft.IncludeContext, "layers", tr("是否附带上下文"), uiSpacing.Controls.IconButtonSize)
 	})
 	settingsRow(c, "filter", tr("排除应用"), func() {
 		a.settingsAdaptiveTextField(c, &a.draft.ExcludedApps, "app.exe, other.exe", tr("排除应用"), 180, 420)
@@ -587,9 +363,8 @@ func (a *application) shortcutSettingsPane(c *ui.Context) {
 		a.settingsAdaptiveTextField(c, &a.draft.ScreenshotShortcut, "Ctrl+Alt+S", tr("截图翻译快捷键"), 160, 300,
 			tr("留空可禁用截图翻译快捷键"))
 	})
-	settingsToggleRow(c, "power", tr("开机启动"), func() {
-		ui.Spacer(c)
-		if settingsIconToggle(c, &a.openAtLogin, "power", tr("开机启动"), uiSpacing.Controls.IconButtonSize).Changed() {
+	settingsToggleRow(c, "power", tr("是否开机启动"), func() {
+		if settingsIconToggle(c, &a.openAtLogin, "power", tr("是否开机启动"), uiSpacing.Controls.IconButtonSize).Changed() {
 			if err := mygo.App.SetOpenAtLogin(a.openAtLogin); err != nil {
 				a.openAtLogin = !a.openAtLogin
 				a.status = tr("开机启动设置失败：") + err.Error()
@@ -608,8 +383,7 @@ func (a *application) appearanceSettingsPane(c *ui.Context) {
 			Label(tr("应用主题")).Tooltip(tr("应用主题"))
 	})
 	settingsDivider(c)
-	settingsToggleRow(c, "window", tr("记住浮窗位置与尺寸"), func() {
-		ui.Spacer(c)
-		settingsIconToggle(c, &a.draft.RememberPopupPosition, "window", tr("记住浮窗位置与尺寸"), uiSpacing.Controls.IconButtonSize)
+	settingsToggleRow(c, "window", tr("是否记住浮窗位置与尺寸"), func() {
+		settingsIconToggle(c, &a.draft.RememberPopupPosition, "window", tr("是否记住浮窗位置与尺寸"), uiSpacing.Controls.IconButtonSize)
 	})
 }

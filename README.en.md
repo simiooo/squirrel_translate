@@ -26,8 +26,8 @@ Open **Squirrel Translate** from the Start menu. To update, quit from the tray a
 
 ## First use
 
-1. Open **Settings → Model**, add a provider with its **API base URL and API key**, then add or choose the **current model**. The provider and model catalog updates automatically from models.dev; custom providers are supported too. Chat Completions-compatible endpoints are required.
-2. Click **Save → Test connection**. No key? Turn on **Demo** in the top-right corner to try it.
+1. Open **Settings → Model**, click **Manage providers & models**, add a provider (its API endpoint and API key are under **More options**), then add a model and choose the **current model**. The provider and model catalog updates automatically from models.dev; custom providers are supported too. Chat Completions-compatible endpoints are required.
+2. Click **Save settings**. Hover a model row and click its test button to send a real test request. No key? Turn on **Demo** in the top-right corner to try it.
 3. Select text in another app and click Translate, or press **Ctrl+Alt+T**.
 
 **Pin** a translation window to keep it open; click **☆** to save a word or phrase.

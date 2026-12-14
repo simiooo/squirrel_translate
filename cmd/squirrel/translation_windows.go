@@ -92,7 +92,7 @@ func (a *application) newTranslation(sel core.Selection, mode, target string, st
 				if dragging {
 					c := s.accentColor
 					if c.A == 0 {
-						c = ui.Hex("#8791A0")
+						c = activeColor("Border")
 					}
 					native.SetBorderColor(h, c.R, c.G, c.B)
 				} else {
@@ -313,7 +313,15 @@ func (s *translation) view(c *ui.Context) {
 	s.viewW, s.viewH = vw, vh
 	s.geomMu.Unlock()
 	s.md.Theme = &markdown.Theme{FontSize: metric("Type/Reading"), LineHeight: space.BodyLineHeight, BlockSpacing: space.ParagraphGap / 16, ItemSpacing: space.ListItemGap / 16}
-	ui.Column(c).Fill().MinHeight(0).Radius(metric("Radius/Window")).Background(t.Surface).Clip().Children(func() {
+	root := ui.Column(c).Fill().MinHeight(0).Radius(metric("Radius/Window")).Background(t.Surface).Clip()
+	if s.embedded {
+		root.Background(ui.Transparent) // Let the workspace card provide the tinted canvas.
+	}
+	if s.sourceHover.open && c.Shortcut(0, ui.KeyEscape) {
+		s.sourceHover.closeLookup()
+		return
+	}
+	root.Children(func() {
 		if !s.embedded {
 			ui.Row(c).Padding(space.HeaderTop, space.InsetX, space.HeaderBottom).Gap(space.HeaderGap).AlignItems(ui.Center).Children(func() {
 				ui.Text(c, tr("翻译")).FontSize(metric("Type/Reading")).Bold().DragWindow()
@@ -338,41 +346,47 @@ func (s *translation) view(c *ui.Context) {
 		}
 		inset := space.InsetX
 		contentY := space.ContentY
-		if s.embedded {
-			inset = space.InsetX
-			contentY = metric("Space/12") + metric("Control/Height") + metric("Space/4")
-		}
-		listTop := contentY
-		if s.mode == "sentence" && core.HasText(s.selection.Text) {
-			sourceMax := min(200, max(24, vh*0.28))
-			s.sourceArea(c, inset, contentY, sourceMax)
-			listTop = space.ContentY
-		}
-		ui.List(c, &s.body, 1, func(i int) {
-			if !s.done && !s.answerStarted {
-				contentWidth := max(1, vw-2*inset)
-				if s.embedded && s.availableWidth > 0 {
-					contentWidth = max(1, s.availableWidth-2*inset)
-				}
-				s.loading.view(c, s.reasoning, tr("翻译中"), contentWidth)
-			}
-			s.result(c)
-			if s.err != "" {
-				failure(c, s.err)
-			}
-		}).Grow(1).MinHeight(space.BodyMinHeight).Padding(listTop, inset)
-		if s.notice != "" {
-			ui.Text(c, s.notice).FontSize(metric("Type/Body")).Padding(space.FooterY, inset).MaxHeight(50).TextColor(statusColor(c, s.notice))
-		}
+		headerHeight := float32(0)
 		footerBottom := space.FooterY
 		if s.embedded {
-			footerBottom = 0
+			inset = space.InsetX
+			contentY = workspaceContentTop()
+			footerBottom = workspaceFooterBottom()
+		} else {
+			headerHeight = space.HeaderTop + uiSpacing.Controls.IconButtonSize + space.HeaderBottom
 		}
+		footerHeight := space.FooterY + uiSpacing.Controls.IconButtonSize + footerBottom
+		contentHeight := vh - headerHeight - footerHeight
+		s.sourceHover.content(c, vw, contentHeight, func() {
+			listTop := contentY
+			if s.mode == "sentence" && core.HasText(s.selection.Text) {
+				sourceMax := min(200, max(24, vh*0.28))
+				s.sourceArea(c, inset, contentY, sourceMax)
+				listTop = space.ContentY
+			}
+			ui.List(c, &s.body, 1, func(i int) {
+				if !s.done && !s.answerStarted {
+					contentWidth := max(1, vw-2*inset)
+					if s.embedded && s.availableWidth > 0 {
+						contentWidth = max(1, s.availableWidth-2*inset)
+					}
+					s.loading.view(c, s.reasoning, tr("翻译中"), contentWidth)
+				}
+				s.result(c)
+				if s.err != "" {
+					failure(c, s.err)
+				}
+			}).Grow(1).MinHeight(space.BodyMinHeight).Padding(listTop, inset)
+			if s.notice != "" {
+				ui.Text(c, s.notice).FontSize(metric("Type/Body")).Padding(space.FooterY, inset).MaxHeight(metric("Layout/NoticeMaxHeight")).TextColor(statusColor(c, s.notice))
+			}
+		})
 		ui.Row(c).Padding(space.FooterY, inset, footerBottom).Gap(space.ActionGap).AlignItems(ui.Center).Children(func() {
 			if s.err != "" {
 				if iconButton(c, "settings", tr("模型设置")).Clicked() && s.app != nil {
 					s.app.tab = 2
 					s.app.settingsTab = 0
+					s.app.resetModelSettings()
 					s.app.window.Show()
 				}
 				ui.Spacer(c)

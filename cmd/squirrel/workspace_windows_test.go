@@ -40,7 +40,7 @@ func TestWorkspaceNavigationAndSettingsRemainReachable(t *testing.T) {
 			t.Fatal(err)
 		}
 		tt.Frame()
-		for _, group := range []struct{ tab, field string }{{"模型", "模型名称"}, {"翻译", "首选语言"}, {"快捷键", "全局快捷键"}, {"外观", "应用主题"}} {
+		for _, group := range []struct{ tab, field string }{{"模型", "切换服务商"}, {"翻译", "首选语言"}, {"快捷键", "全局快捷键"}, {"外观", "应用主题"}} {
 			if err := tt.Click("设置：" + group.tab); err != nil {
 				t.Fatal(err)
 			}
@@ -60,6 +60,10 @@ func TestModelSettingsSwitchProviderAndModel(t *testing.T) {
 		t.Fatal(err)
 	}
 	tt.Frame()
+	if err := tt.Click("管理服务商与模型"); err != nil {
+		t.Fatal(err)
+	}
+	tt.Frame()
 	if err := tt.Click("添加服务商"); err != nil {
 		t.Fatal(err)
 	}
@@ -68,11 +72,16 @@ func TestModelSettingsSwitchProviderAndModel(t *testing.T) {
 		t.Fatal(err)
 	}
 	tt.Frame()
+	if err := tt.Click("完成"); err != nil {
+		t.Fatal(err)
+	}
+	tt.Frame()
 	provider, model, err := a.draft.ActiveModel()
 	if err != nil || provider.ID != "openai" || model.ModelID != "gpt-5.4" {
 		t.Fatalf("adding a preset provider did not select its first model: provider=%+v model=%+v err=%v", provider, model, err)
 	}
-	if err := tt.Click("添加模型"); err != nil {
+	hoverSettingsLabel(t, tt, "OpenAI")
+	if err := tt.Click("添加模型：OpenAI"); err != nil {
 		t.Fatal(err)
 	}
 	tt.Frame()
@@ -80,10 +89,18 @@ func TestModelSettingsSwitchProviderAndModel(t *testing.T) {
 		t.Fatal(err)
 	}
 	tt.Frame()
+	if err := tt.Click("完成"); err != nil {
+		t.Fatal(err)
+	}
+	tt.Frame()
 	_, model, err = a.draft.ActiveModel()
 	if err != nil || model.ModelID != "gpt-5.4-mini" {
 		t.Fatalf("switching the current model failed: %+v %v", model, err)
 	}
+	if err := tt.Click("模型"); err != nil {
+		t.Fatal(err)
+	}
+	tt.Frame()
 	if err := tt.Click("切换服务商"); err != nil {
 		t.Fatal(err)
 	}
@@ -100,6 +117,8 @@ func TestModelSettingsSwitchProviderAndModel(t *testing.T) {
 
 func TestSettingsParameterFieldsUseResponsiveTwoColumnGrid(t *testing.T) {
 	a := &application{cfg: core.DefaultConfig(), draft: core.DefaultConfig(), tab: 2, mode: "自动", target: "自动", timeoutDraft: "90"}
+	a.editModel(a.draft.CurrentModelID)
+	a.modelForm.more = true
 	for _, size := range [][2]int{{1040, 704}, {640, 480}} {
 		tt := ui.NewTester(a.view, size[0], size[1])
 		reasoning, ok := settingsControlRect(tt, "思考等级")
@@ -151,8 +170,13 @@ func TestSettingsFieldsShareOneLeftEdge(t *testing.T) {
 	a.settingsTab = 1
 	leftEdge(ui.NewTester(a.view, 1040, 704), "首选语言", "第二语言", "排除应用")
 	a.settingsTab = 0
+	a.editProvider(a.draft.Providers[0].ID)
+	a.providerForm.more = true
+	leftEdge(ui.NewTester(a.view, 1040, 704), "服务商 ID", "API 地址", "API Key")
+	a.editModel(a.draft.CurrentModelID)
+	a.modelForm.more = true
 	model := ui.NewTester(a.view, 1040, 704)
-	leftEdge(model, "服务商名称", "API 地址", "思考等级", "最大输出 Token")
+	leftEdge(model, "模型 ID", "模型名称", "思考等级", "最大输出 Token")
 	leftEdge(model, "温度", "输出上限格式")
 }
 
@@ -217,7 +241,7 @@ func TestSettingsRowsShowVisibleLabels(t *testing.T) {
 	}
 	a := &application{cfg: core.DefaultConfig(), draft: core.DefaultConfig(), tab: 2, settingsTab: 1, mode: "自动", target: "自动"}
 	translations := visible(ui.NewTester(a.view, 1040, 704))
-	for _, label := range []string{tr("首选语言"), tr("第二语言"), tr("自动划词"), tr("附带上下文")} {
+	for _, label := range []string{tr("首选语言"), tr("第二语言"), tr("是否自动划词"), tr("是否附带上下文")} {
 		if !translations[label] {
 			t.Fatalf("required settings label %q is not visible", label)
 		}
@@ -226,12 +250,66 @@ func TestSettingsRowsShowVisibleLabels(t *testing.T) {
 		t.Fatal("settings label 排除应用 should rely on its placeholder, not a label")
 	}
 	a.settingsTab = 0
+	a.editModel(a.draft.CurrentModelID)
+	a.modelForm.more = true
 	model := visible(ui.NewTester(a.view, 1040, 704))
 	for _, label := range []string{tr("思考等级"), tr("温度"), tr("输出上限"), tr("输出上限格式")} {
 		if !model[label] {
 			t.Fatalf("parameter label %q is not visible", label)
 		}
 	}
+}
+
+func TestSettingsSwitchesUseYesNoLabelsAndStayBesideThem(t *testing.T) {
+	toggleGap := func(tt *ui.Tester, textLabel, controlLabel string) float32 {
+		t.Helper()
+		text, ok := tt.AccessByRole(ui.RoleText, textLabel)
+		if !ok {
+			t.Fatalf("toggle label %q is missing", textLabel)
+		}
+		control, ok := tt.AccessByRole(ui.RoleCheckBox, controlLabel)
+		if !ok {
+			control, ok = tt.AccessByRole(ui.RoleSwitch, controlLabel)
+		}
+		if !ok {
+			t.Fatalf("toggle control %q is missing", controlLabel)
+		}
+		return control.Bounds.X - (text.Bounds.X + text.Bounds.W)
+	}
+	check := func(tt *ui.Tester, textLabel, controlLabel string) {
+		t.Helper()
+		if gap := toggleGap(tt, textLabel, controlLabel); gap < 0 || gap > 16 {
+			t.Fatalf("toggle %q is %.1f DIP from its label; want beside the label", textLabel, gap)
+		}
+	}
+	a := &application{cfg: core.DefaultConfig(), draft: core.DefaultConfig(), tab: 2, settingsTab: 1, mode: "自动", target: "自动", timeoutDraft: "90"}
+	tt := ui.NewTester(a.view, 1040, 704)
+	for _, tc := range []struct {
+		tab    int
+		labels [][2]string
+	}{
+		{1, [][2]string{{tr("是否自动划词"), tr("是否自动划词")}, {tr("是否附带上下文"), tr("是否附带上下文")}}},
+		{2, [][2]string{{tr("是否开机启动"), tr("是否开机启动")}}},
+		{3, [][2]string{{tr("是否记住浮窗位置与尺寸"), tr("是否记住浮窗位置与尺寸")}}},
+		{4, [][2]string{{tr("是否自动检查更新"), tr("是否自动检查更新（仅提示）")}}},
+	} {
+		a.settingsTab = tc.tab
+		tt.Frame()
+		for _, labels := range tc.labels {
+			check(tt, labels[0], labels[1])
+		}
+	}
+	a.settingsTab = 0
+	a.showModelOverview()
+	tt.Frame()
+	check(tt, tr("是否显示连接选项"), tr("是否显示连接选项"))
+	a.editModel(a.draft.CurrentModelID)
+	tt.Frame()
+	check(tt, tr("是否支持图片输入"), tr("是否支持图片输入"))
+	check(tt, tr("是否显示更多选项"), tr("是否显示更多选项"))
+	a.editProvider(a.draft.Providers[0].ID)
+	tt.Frame()
+	check(tt, tr("是否显示更多选项"), tr("是否显示更多选项"))
 }
 
 func TestProviderKeyVisibilityIsPerProvider(t *testing.T) {
@@ -321,7 +399,7 @@ func TestWorkspaceHomeUsesCompactControls(t *testing.T) {
 	if start.X-imageButton.X-imageButton.W != metric("Space/8") {
 		t.Fatalf("bottom icon actions need an 8px gap: image=%+v start=%+v", imageButton, start)
 	}
-	if start.Y <= input.Y+input.H/2 || clear.W != 24 || clear.H != 24 {
+	if start.Y <= input.Y+input.H/2 || clear.W != uiSpacing.Controls.IconButtonSize || clear.H != uiSpacing.Controls.IconButtonSize {
 		t.Fatalf("input actions are misplaced: start=%+v clear=%+v input=%+v", start, clear, input)
 	}
 	if err := tt.Click("目标语言"); err != nil {
@@ -350,13 +428,108 @@ func TestWorkspaceSourceAndResultFirstLinesAlign(t *testing.T) {
 	tt := ui.NewTester(a.view, 1040, 704)
 	input, _ := tt.Find("翻译输入卡片")
 	source, ok := tt.Find(tr("原文"))
-	wantY := input.Y + metric("Space/12") + metric("Control/Height") + metric("Space/4")
+	wantY := input.Y + workspaceContentTop()
 	if !ok || source.Y != wantY {
 		t.Fatalf("result source line is not aligned with source input: source=%+v wantY=%g", source, wantY)
 	}
 	result, found := tt.Find(a.workspace.text)
 	if !found || result.Y <= source.Y {
 		t.Fatalf("translation did not follow the source area: result=%+v source=%+v", result, source)
+	}
+}
+
+func TestWorkspaceTranslationAreasDifferentiateWithThemeColor(t *testing.T) {
+	a := &application{cfg: core.DefaultConfig(), draft: core.DefaultConfig(), mode: "自动", target: "自动"}
+	a.input = "The real voyage of discovery consists not in seeking new landscapes, but in having new eyes."
+	a.workspace = &translation{app: a, embedded: true, mode: "sentence", modeChoice: "自动", targetChoice: "自动", target: "简体中文", done: true,
+		selection: core.Selection{Text: a.input}, text: "真正的发现之旅，不在于寻找新的风景，而在于拥有新的眼光。"}
+	tt := ui.NewTester(a.view, 1040, 704)
+	input, ok := tt.Find("翻译输入卡片")
+	if !ok {
+		t.Fatal("translation input area missing")
+	}
+	result, ok := tt.Find("译文卡片")
+	if !ok {
+		t.Fatal("translation result area missing")
+	}
+	img := tt.Image()
+	check := func(label string, x, y int, hex string) {
+		t.Helper()
+		got := img.At(x, y)
+		want := ui.Hex(hex)
+		gr, gg, gb, _ := got.RGBA()
+		if gr != uint32(want.R)*257 || gg != uint32(want.G)*257 || gb != uint32(want.B)*257 {
+			t.Fatalf("%s fill = %v, want %s", label, got, hex)
+		}
+	}
+	check("input area", int(input.X+input.W/2), int(input.Y+8), design.Tokens.Colors["Light/Surface"])
+	check("result area", int(result.X+result.W/2), int(result.Y+8), design.Tokens.Colors["Light/Panel"])
+}
+
+func TestWorkspaceTextAndActionsShareInsets(t *testing.T) {
+	a := &application{cfg: core.DefaultConfig(), draft: core.DefaultConfig(), mode: "自动", target: "自动"}
+	a.input = "Hello"
+	a.workspace = &translation{app: a, embedded: true, mode: "sentence", modeChoice: "自动", targetChoice: "自动", target: "简体中文", done: true, text: "你好"}
+	tt := ui.NewTester(a.view, 1040, 704)
+	inputCard, ok := tt.Find("翻译输入卡片")
+	if !ok {
+		t.Fatal("translation input card missing")
+	}
+	resultCard, ok := tt.Find("译文卡片")
+	if !ok {
+		t.Fatal("translation result card missing")
+	}
+	rect := func(label string) ui.Rect {
+		t.Helper()
+		r, ok := tt.Find(label)
+		if !ok {
+			t.Fatalf("%s missing", label)
+		}
+		return r
+	}
+	clear, target, refresh := rect("清空"), rect("目标语言"), rect("重新翻译")
+	imageButton, startButton := rect("选择图片"), rect("开始翻译")
+	modeButton, copyButton := rect("翻译类别"), rect("复制")
+
+	if clear.W != uiSpacing.Controls.IconButtonSize || clear.W != target.W || clear.H != target.H {
+		t.Fatalf("header actions differ: clear=%+v target=%+v", clear, target)
+	}
+	if clear.Y-inputCard.Y != target.Y-resultCard.Y || clear.Y-inputCard.Y != workspaceHeaderTop() {
+		t.Fatalf("header rows are not aligned: clear=%+v target=%+v", clear, target)
+	}
+	if inputCard.X+inputCard.W-(clear.X+clear.W) != workspaceSideInset() ||
+		resultCard.X+resultCard.W-(refresh.X+refresh.W) != workspaceSideInset() {
+		t.Fatalf("header right insets differ: clear=%+v refresh=%+v", clear, refresh)
+	}
+	if imageButton.Y != modeButton.Y || startButton.Y != modeButton.Y || imageButton.Y != copyButton.Y {
+		t.Fatalf("footer actions are not level: image=%+v start=%+v mode=%+v copy=%+v", imageButton, startButton, modeButton, copyButton)
+	}
+	if inputCard.Y+inputCard.H-(imageButton.Y+imageButton.H) != workspaceFooterBottom() ||
+		resultCard.Y+resultCard.H-(copyButton.Y+copyButton.H) != workspaceFooterBottom() {
+		t.Fatalf("footer bottom insets differ: image=%+v copy=%+v", imageButton, copyButton)
+	}
+
+	img := tt.Image()
+	firstInkRow := func(card ui.Rect) int {
+		for y := int(card.Y+workspaceContentTop()) - 2; y < int(card.Y+card.H-workspaceFooterHeight()); y++ {
+			for x := int(card.X + workspaceSideInset()); x < int(card.X+card.W-workspaceSideInset()); x++ {
+				cr, cg, cb, _ := img.At(x, y).RGBA()
+				if cr < 0x8000 && cg < 0x8000 && cb < 0x8000 {
+					return y
+				}
+			}
+		}
+		return -1
+	}
+	leftTop, rightTop := firstInkRow(inputCard), firstInkRow(resultCard)
+	if leftTop < 0 || rightTop < 0 {
+		t.Fatalf("text was not found: left=%d right=%d", leftTop, rightTop)
+	}
+	if diff := leftTop - rightTop; diff < -4 || diff > 4 {
+		t.Fatalf("text starts at different heights: left=%d right=%d", leftTop, rightTop)
+	}
+	if float32(clear.Y+clear.H) > float32(leftTop) {
+		t.Fatalf("clear control overlaps the input text: clear bottom=%g text top=%d", clear.Y+clear.H, leftTop)
 	}
 }
 

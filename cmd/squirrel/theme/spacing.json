@@ -61,6 +61,7 @@
   },
   "vocabulary": {
     "entry_y": 8,
+    "entry_gap": 6,
     "detail_gap": 3
   },
   "toolbar": {
