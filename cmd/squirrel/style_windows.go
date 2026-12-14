@@ -3,8 +3,6 @@
 package main
 
 import (
-	"math"
-
 	"github.com/egoist/mygo/ui"
 )
 
@@ -364,274 +362,30 @@ func pinToggle(c *ui.Context, value *bool, size ...float32) ui.Element {
 }
 
 func drawIcon(p *ui.Painter, r ui.Rect, name string, color ui.Color) {
-	glyph := iconGlyphSize(r)
-	if name == "close" {
-		drawCloseIcon(p, r, glyph, color)
+	icon := iconSVG(name, color)
+	if icon == nil {
 		return
 	}
-	cx, cy := r.X+r.W/2, r.Y+r.H/2
-	sx, sy := iconOpticalScale(name)
-	p.Transform(ui.Scaling(glyph/18*sx, glyph/18*sy), cx, cy, func() {
-		x, y := cx-9, cy-9
-		var path ui.Path
-		switch name {
-		case "panel-left":
-			path.MoveTo(x+2, y+4).CubeTo(x+2, y+2.5, x+3, y+2, x+4.5, y+2).LineTo(x+14, y+2).
-				CubeTo(x+15.5, y+2, x+16, y+3, x+16, y+4.5).LineTo(x+16, y+14).
-				CubeTo(x+16, y+15.5, x+15, y+16, x+13.5, y+16).LineTo(x+4.5, y+16).
-				CubeTo(x+3, y+16, x+2, y+15, x+2, y+13.5).Close()
-			path.MoveTo(x+7, y+3).LineTo(x+7, y+15)
-		case "hand":
-			path.MoveTo(x+5, y+9).LineTo(x+5, y+5).CubeTo(x+5, y+3.5, x+7, y+3.5, x+7, y+5).LineTo(x+7, y+8).
-				MoveTo(x+7, y+8).LineTo(x+7, y+3).CubeTo(x+7, y+1.5, x+9, y+1.5, x+9, y+3).LineTo(x+9, y+8).
-				MoveTo(x+9, y+8).LineTo(x+9, y+4).CubeTo(x+9, y+2.5, x+11, y+2.5, x+11, y+4).LineTo(x+11, y+9).
-				MoveTo(x+11, y+9).LineTo(x+11, y+6).CubeTo(x+11, y+4.5, x+13, y+4.5, x+13, y+6).LineTo(x+13, y+11).
-				CubeTo(x+13, y+14, x+11.5, y+16, x+9, y+16).CubeTo(x+7, y+16, x+6, y+15, x+5, y+13).LineTo(x+2, y+9).
-				CubeTo(x+1, y+7.5, x+3, y+6.5, x+4, y+8).Close()
-		case "speaker":
-			x -= .875 // Center the path's actual bounds, including the curved waves.
-			path.MoveTo(x+2, y+7).LineTo(x+5, y+7).LineTo(x+9, y+3).LineTo(x+9, y+15).LineTo(x+5, y+11).LineTo(x+2, y+11).Close()
-			path.MoveTo(x+12, y+6).CubeTo(x+15, y+7, x+15, y+11, x+12, y+12)
-			path.MoveTo(x+14, y+3).CubeTo(x+19, y+6, x+19, y+12, x+14, y+15)
-		case "stop":
-			path.MoveTo(x+4, y+4).LineTo(x+14, y+4).LineTo(x+14, y+14).LineTo(x+4, y+14).Close()
-		case "translate":
-			path.MoveTo(x+1, y+4).LineTo(x+11, y+4).MoveTo(x+6, y+1).LineTo(x+6, y+4).
-				MoveTo(x+3, y+6).CubeTo(x+4, y+10, x+7, y+12, x+10, y+13).
-				MoveTo(x+10, y+4).CubeTo(x+9, y+9, x+6, y+13, x+1, y+15).
-				MoveTo(x+10, y+16).LineTo(x+14, y+7).LineTo(x+18, y+16).MoveTo(x+12, y+13).LineTo(x+16, y+13)
-		case "book":
-			path.MoveTo(x+2, y+3).LineTo(x+7, y+3).LineTo(x+9, y+4).LineTo(x+11, y+3).LineTo(x+16, y+3).
-				LineTo(x+16, y+15).LineTo(x+11, y+15).LineTo(x+9, y+16).LineTo(x+7, y+15).LineTo(x+2, y+15).Close().
-				MoveTo(x+9, y+4).LineTo(x+9, y+16)
-		case "settings":
-			path.MoveTo(x+7, y+1).LineTo(x+11, y+1).LineTo(x+12, y+4).LineTo(x+15, y+5).LineTo(x+17, y+9).
-				LineTo(x+15, y+13).LineTo(x+12, y+14).LineTo(x+11, y+17).LineTo(x+7, y+17).LineTo(x+6, y+14).
-				LineTo(x+3, y+13).LineTo(x+1, y+9).LineTo(x+3, y+5).LineTo(x+6, y+4).Close()
-			path.MoveTo(x+12, y+9).CubeTo(x+12, y+13, x+6, y+13, x+6, y+9).CubeTo(x+6, y+5, x+12, y+5, x+12, y+9)
-		case "minus":
-			path.MoveTo(x+4, y+9).LineTo(x+14, y+9)
-		case "maximize":
-			path.MoveTo(x+4, y+4).LineTo(x+14, y+4).LineTo(x+14, y+14).LineTo(x+4, y+14).Close()
-		case "restore":
-			path.MoveTo(x+6, y+5).LineTo(x+6, y+2).LineTo(x+16, y+2).LineTo(x+16, y+12).LineTo(x+13, y+12).
-				MoveTo(x+3, y+5).LineTo(x+13, y+5).LineTo(x+13, y+15).LineTo(x+3, y+15).Close()
-		case "arrow":
-			path.MoveTo(x+2, y+9).LineTo(x+16, y+9).MoveTo(x+11, y+4).LineTo(x+16, y+9).LineTo(x+11, y+14)
-		case "back":
-			path.MoveTo(x+15, y+9).LineTo(x+2, y+9).MoveTo(x+7, y+4).LineTo(x+2, y+9).LineTo(x+7, y+14)
-		case "grip":
-			for _, dx := range []float32{6, 11} {
-				for _, dy := range []float32{4, 9, 14} {
-					p.Fill(ui.Rect{X: x + dx, Y: y + dy, W: 2, H: 2}, color, 1)
-				}
-			}
-		case "check":
-			path.MoveTo(x+3, y+9).LineTo(x+7, y+13).LineTo(x+15, y+4)
-		case "star", "star-filled":
-			path.MoveTo(x+9, y+1.5).LineTo(x+11.3, y+6.2).
-				LineTo(x+16.5, y+6.9).LineTo(x+12.75, y+10.55).
-				LineTo(x+13.65, y+15.7).LineTo(x+9, y+13.25).
-				LineTo(x+4.35, y+15.7).LineTo(x+5.25, y+10.55).
-				LineTo(x+1.5, y+6.9).LineTo(x+6.7, y+6.2).Close()
-			if name == "star-filled" {
-				p.FillPath(&path, color)
-			}
-		case "refresh":
-			path.MoveTo(x+15, y+7).CubeTo(x+14, y+3, x+9, y+1, x+5, y+4).CubeTo(x+1, y+7, x+2, y+13, x+6, y+15).CubeTo(x+9, y+17, x+13, y+15, x+15, y+12)
-			path.MoveTo(x+15, y+2).LineTo(x+15, y+7).LineTo(x+10, y+7)
-		case "pin", "pinned":
-			path.MoveTo(x+9, y+2).LineTo(x+16, y+9).MoveTo(x+10, y+3).LineTo(x+5, y+7).LineTo(x+3, y+7).LineTo(x+3, y+9).LineTo(x+9, y+15).LineTo(x+11, y+15).LineTo(x+11, y+13).LineTo(x+15, y+8).MoveTo(x+6, y+12).LineTo(x+2, y+16)
-			if name == "pinned" {
-				path.MoveTo(x+1, y+1).LineTo(x+17, y+17)
-			}
-		case "copy":
-			path.MoveTo(x+6, y+5).LineTo(x+6, y+2).LineTo(x+15, y+2).LineTo(x+15, y+12).LineTo(x+12, y+12).MoveTo(x+3, y+5).LineTo(x+12, y+5).LineTo(x+12, y+16).LineTo(x+3, y+16).Close()
-		case "image":
-			path.MoveTo(x+2, y+3).LineTo(x+16, y+3).LineTo(x+16, y+15).LineTo(x+2, y+15).Close()
-			path.MoveTo(x+3, y+13).LineTo(x+7, y+9).LineTo(x+10, y+12).LineTo(x+13, y+8).LineTo(x+16, y+12)
-			p.Fill(ui.Rect{X: x + 12, Y: y + 5, W: 2, H: 2}, color, 1)
-		case "clipboard":
-			path.MoveTo(x+6, y+4).LineTo(x+4, y+4).LineTo(x+4, y+2).LineTo(x+14, y+2).LineTo(x+14, y+4).LineTo(x+12, y+4).
-				LineTo(x+12, y+6).LineTo(x+6, y+6).Close()
-			path.MoveTo(x+5, y+6).LineTo(x+5, y+16).LineTo(x+13, y+16).LineTo(x+13, y+6)
-		case "globe":
-			path.MoveTo(x+9, y+1).CubeTo(x+4, y+1, x+1, y+4, x+1, y+9).CubeTo(x+1, y+14, x+4, y+17, x+9, y+17).
-				CubeTo(x+14, y+17, x+17, y+14, x+17, y+9).CubeTo(x+17, y+4, x+14, y+1, x+9, y+1).Close()
-			path.MoveTo(x+1, y+9).LineTo(x+17, y+9)
-			path.MoveTo(x+9, y+1).CubeTo(x+5, y+5, x+5, y+13, x+9, y+17).CubeTo(x+13, y+13, x+13, y+5, x+9, y+1)
-		case "screenshot":
-			path.MoveTo(x+2, y+6).LineTo(x+2, y+2).LineTo(x+6, y+2).
-				MoveTo(x+12, y+2).LineTo(x+16, y+2).LineTo(x+16, y+6).
-				MoveTo(x+16, y+12).LineTo(x+16, y+16).LineTo(x+12, y+16).
-				MoveTo(x+6, y+16).LineTo(x+2, y+16).LineTo(x+2, y+12).
-				MoveTo(x+6, y+9).LineTo(x+12, y+9).MoveTo(x+9, y+6).LineTo(x+9, y+12)
-		case "plus":
-			path.MoveTo(x+9, y+3).LineTo(x+9, y+15).MoveTo(x+3, y+9).LineTo(x+15, y+9)
-		case "trash":
-			path.MoveTo(x+3, y+5).LineTo(x+15, y+5).MoveTo(x+7, y+3).LineTo(x+11, y+3).
-				MoveTo(x+5, y+5).LineTo(x+5, y+15).LineTo(x+13, y+15).LineTo(x+13, y+5).
-				MoveTo(x+8, y+8).LineTo(x+8, y+12).MoveTo(x+10, y+8).LineTo(x+10, y+12)
-		case "key":
-			path.MoveTo(x+8, y+6).CubeTo(x+3, y+6, x+2, y+9, x+2, y+10).
-				CubeTo(x+2, y+14, x+8, y+15, x+10, y+12).
-				CubeTo(x+11, y+9, x+10, y+6, x+8, y+6).Close()
-			path.MoveTo(x+10, y+10).LineTo(x+16, y+10).MoveTo(x+14, y+10).LineTo(x+14, y+12).
-				MoveTo(x+16, y+10).LineTo(x+16, y+13)
-		case "link":
-			path.MoveTo(x+7, y+6).LineTo(x+5, y+6).CubeTo(x+2, y+6, x+2, y+12, x+5, y+12).LineTo(x+7, y+12)
-			path.MoveTo(x+11, y+6).LineTo(x+13, y+6).CubeTo(x+16, y+6, x+16, y+12, x+13, y+12).LineTo(x+11, y+12)
-			path.MoveTo(x+6, y+9).LineTo(x+12, y+9)
-		case "tag":
-			path.MoveTo(x+3, y+3).LineTo(x+9, y+3).LineTo(x+16, y+10).LineTo(x+10, y+16).LineTo(x+3, y+9).Close()
-			p.Fill(ui.Rect{X: x + 6, Y: y + 6, W: 2, H: 2}, color, 1)
-		case "hash":
-			path.MoveTo(x+7, y+3).LineTo(x+6, y+15).MoveTo(x+12, y+3).LineTo(x+11, y+15)
-			path.MoveTo(x+3, y+7).LineTo(x+15, y+7).MoveTo(x+2, y+11).LineTo(x+14, y+11)
-		case "server":
-			path.MoveTo(x+3, y+4).LineTo(x+15, y+4).LineTo(x+15, y+8).LineTo(x+3, y+8).Close()
-			path.MoveTo(x+3, y+11).LineTo(x+15, y+11).LineTo(x+15, y+15).LineTo(x+3, y+15).Close()
-			p.Fill(ui.Rect{X: x + 5, Y: y + 5.5, W: 2, H: 2}, color, 1)
-			p.Fill(ui.Rect{X: x + 5, Y: y + 12.5, W: 2, H: 2}, color, 1)
-		case "chip":
-			path.MoveTo(x+6, y+6).LineTo(x+12, y+6).LineTo(x+12, y+12).LineTo(x+6, y+12).Close()
-			path.MoveTo(x+9, y+3).LineTo(x+9, y+6).MoveTo(x+9, y+12).LineTo(x+9, y+15).
-				MoveTo(x+3, y+9).LineTo(x+6, y+9).MoveTo(x+12, y+9).LineTo(x+15, y+9)
-		case "sliders":
-			path.MoveTo(x+2, y+5).LineTo(x+16, y+5).MoveTo(x+2, y+9).LineTo(x+16, y+9).MoveTo(x+2, y+13).LineTo(x+16, y+13)
-			p.Fill(ui.Rect{X: x + 5, Y: y + 3.5, W: 3, H: 3}, color, 1.5)
-			p.Fill(ui.Rect{X: x + 10, Y: y + 7.5, W: 3, H: 3}, color, 1.5)
-			p.Fill(ui.Rect{X: x + 6, Y: y + 11.5, W: 3, H: 3}, color, 1.5)
-		case "keyboard":
-			path.MoveTo(x+2, y+5).LineTo(x+16, y+5).LineTo(x+16, y+14).LineTo(x+2, y+14).Close()
-			path.MoveTo(x+5, y+8).LineTo(x+6, y+8).MoveTo(x+8, y+8).LineTo(x+9, y+8).
-				MoveTo(x+11, y+8).LineTo(x+12, y+8).MoveTo(x+13, y+8).LineTo(x+14, y+8).
-				MoveTo(x+5, y+11).LineTo(x+13, y+11)
-		case "palette":
-			path.MoveTo(x+9, y+2).CubeTo(x+4, y+2, x+1, y+5, x+1, y+9).
-				CubeTo(x+1, y+14, x+5, y+16, x+9, y+16).
-				CubeTo(x+11, y+16, x+12, y+14, x+11, y+12).
-				CubeTo(x+10, y+10, x+12, y+8, x+14, y+8).
-				CubeTo(x+16, y+8, x+17, y+6, x+16, y+5).
-				CubeTo(x+14, y+3, x+12, y+2, x+9, y+2).Close()
-			p.Fill(ui.Rect{X: x + 5, Y: y + 6, W: 2, H: 2}, color, 1)
-			p.Fill(ui.Rect{X: x + 9, Y: y + 4, W: 2, H: 2}, color, 1)
-			p.Fill(ui.Rect{X: x + 13, Y: y + 6, W: 2, H: 2}, color, 1)
-		case "download":
-			path.MoveTo(x+9, y+2).LineTo(x+9, y+12).MoveTo(x+5, y+8).LineTo(x+9, y+12).LineTo(x+13, y+8)
-			path.MoveTo(x+3, y+15).LineTo(x+15, y+15)
-		case "signal":
-			path.MoveTo(x+3, y+5).CubeTo(x+6, y+2, x+12, y+2, x+15, y+5)
-			path.MoveTo(x+5, y+8).CubeTo(x+7, y+6, x+11, y+6, x+13, y+8)
-			path.MoveTo(x+7, y+11).CubeTo(x+8, y+10, x+10, y+10, x+11, y+11)
-			p.Fill(ui.Rect{X: x + 8, Y: y + 13, W: 2, H: 2}, color, 1)
-		case "thermometer":
-			path.MoveTo(x+8, y+3).CubeTo(x+6, y+3, x+6, y+5, x+6, y+6).
-				LineTo(x+6, y+11).CubeTo(x+6, y+15, x+12, y+15, x+12, y+11).
-				LineTo(x+12, y+6).CubeTo(x+12, y+4, x+10, y+3, x+8, y+3).Close()
-			path.MoveTo(x+9, y+7).LineTo(x+9, y+12)
-		case "bolt":
-			path.MoveTo(x+10, y+1).LineTo(x+4, y+10).LineTo(x+8, y+10).LineTo(x+7, y+17).
-				LineTo(x+14, y+7).LineTo(x+10, y+7).Close()
-		case "layers":
-			path.MoveTo(x+2, y+6).LineTo(x+9, y+3).LineTo(x+16, y+6).LineTo(x+9, y+9).Close()
-			path.MoveTo(x+2, y+10).LineTo(x+9, y+13).LineTo(x+16, y+10)
-			path.MoveTo(x+2, y+14).LineTo(x+9, y+17).LineTo(x+16, y+14)
-		case "shuffle":
-			path.MoveTo(x+2, y+5).LineTo(x+7, y+5).LineTo(x+11, y+13).LineTo(x+16, y+13)
-			path.MoveTo(x+2, y+13).LineTo(x+7, y+13).LineTo(x+11, y+5).LineTo(x+16, y+5)
-			path.MoveTo(x+14, y+3).LineTo(x+16, y+5).LineTo(x+14, y+7)
-			path.MoveTo(x+14, y+11).LineTo(x+16, y+13).LineTo(x+14, y+15)
-		case "plug":
-			path.MoveTo(x+8, y+2).LineTo(x+8, y+7).MoveTo(x+12, y+2).LineTo(x+12, y+7)
-			path.MoveTo(x+5, y+7).LineTo(x+15, y+7).LineTo(x+15, y+10).
-				CubeTo(x+15, y+13, x+13, y+14, x+11, y+14).LineTo(x+9, y+14).
-				CubeTo(x+7, y+14, x+5, y+13, x+5, y+10).Close()
-			path.MoveTo(x+10, y+14).LineTo(x+10, y+17)
-		case "clock":
-			path.MoveTo(x+9, y+2).CubeTo(x+4, y+2, x+2, y+5, x+2, y+9).
-				CubeTo(x+2, y+14, x+5, y+16, x+9, y+16).
-				CubeTo(x+14, y+16, x+16, y+13, x+16, y+9).
-				CubeTo(x+16, y+4, x+13, y+2, x+9, y+2).Close()
-			path.MoveTo(x+9, y+5).LineTo(x+9, y+9).LineTo(x+12, y+11)
-		case "code":
-			path.MoveTo(x+6, y+4).LineTo(x+2, y+9).LineTo(x+6, y+14)
-			path.MoveTo(x+12, y+4).LineTo(x+16, y+9).LineTo(x+12, y+14)
-		case "info":
-			path.MoveTo(x+9, y+2).CubeTo(x+4, y+2, x+2, y+5, x+2, y+9).
-				CubeTo(x+2, y+14, x+5, y+16, x+9, y+16).
-				CubeTo(x+14, y+16, x+16, y+13, x+16, y+9).
-				CubeTo(x+16, y+4, x+13, y+2, x+9, y+2).Close()
-			path.MoveTo(x+9, y+8).LineTo(x+9, y+12)
-			p.Fill(ui.Rect{X: x + 8, Y: y + 5, W: 2, H: 1.5}, color, 1)
-		case "search":
-			path.MoveTo(x+8, y+2).CubeTo(x+4, y+2, x+2, y+4, x+2, y+8).
-				CubeTo(x+2, y+12, x+4, y+14, x+8, y+14).
-				CubeTo(x+12, y+14, x+14, y+12, x+14, y+8).
-				CubeTo(x+14, y+4, x+12, y+2, x+8, y+2).Close()
-			path.MoveTo(x+12, y+12).LineTo(x+16, y+16)
-		case "cursor":
-			path.MoveTo(x+5, y+2).LineTo(x+5, y+15).LineTo(x+8, y+12).LineTo(x+11, y+17).
-				LineTo(x+13, y+16).LineTo(x+10, y+11).LineTo(x+14, y+11).Close()
-		case "filter":
-			path.MoveTo(x+2, y+3).LineTo(x+16, y+3).LineTo(x+10, y+10).LineTo(x+10, y+15).
-				LineTo(x+8, y+16).LineTo(x+8, y+10).Close()
-		case "power":
-			path.MoveTo(x+9, y+2).LineTo(x+9, y+9)
-			path.MoveTo(x+5, y+5).CubeTo(x+2, y+7, x+2, y+12, x+5, y+14).
-				CubeTo(x+8, y+17, x+12, y+16, x+14, y+13).
-				CubeTo(x+16, y+10, x+15, y+6, x+13, y+5)
-		case "window":
-			path.MoveTo(x+2, y+4).LineTo(x+16, y+4).LineTo(x+16, y+15).LineTo(x+2, y+15).Close()
-			path.MoveTo(x+2, y+7).LineTo(x+16, y+7)
-		case "eye", "eye-off":
-			path.MoveTo(x+1, y+9).CubeTo(x+4, y+4, x+14, y+4, x+17, y+9).
-				CubeTo(x+14, y+14, x+4, y+14, x+1, y+9).Close()
-			path.MoveTo(x+9, y+6).CubeTo(x+6.5, y+6, x+6, y+7, x+6, y+9).
-				CubeTo(x+6, y+11.5, x+7.5, y+13, x+9, y+13).
-				CubeTo(x+11, y+13, x+12.5, y+11.5, x+12.5, y+9).
-				CubeTo(x+12.5, y+7, x+11, y+6, x+9, y+6).Close()
-			if name == "eye-off" {
-				path.MoveTo(x+2, y+2).LineTo(x+16, y+16)
-			}
-		}
-		p.StrokePath(&path, 1.65, color)
-	})
-}
-
-func iconOpticalScale(name string) (float32, float32) {
-	switch name {
-	case "refresh":
-		return 16.0 / 14.0, 1
-	case "copy":
-		return 16.0 / 12.0, 16.0 / 14.0
-	case "translate":
-		return 16.0 / 17.0, 1
-	default:
-		return 1, 1
+	glyph := iconGlyphSize(r)
+	if name == "close" {
+		glyph = min(glyph+2, min(r.W, r.H))
 	}
+	p.Image(icon, ui.Rect{
+		X: r.X + (r.W-glyph)/2,
+		Y: r.Y + (r.H-glyph)/2,
+		W: glyph,
+		H: glyph,
+	}, ui.Contain)
 }
 
 func iconGlyphSize(r ui.Rect) float32 {
 	size := min(r.W, r.H)
-	if size >= uiSpacing.Controls.IconButtonSize {
+	switch {
+	case size >= uiSpacing.Controls.IconButtonSize:
 		return metric("Icon/Size")
-	}
-	if size >= 28 {
+	case size >= 24:
 		return metric("Icon/Size") - 2
+	default:
+		return metric("Icon/Size") - 4
 	}
-	return metric("Icon/Size") - 4
-}
-
-func drawCloseIcon(p *ui.Painter, r ui.Rect, glyph float32, color ui.Color) {
-	scale := max(float32(1), p.Scale())
-	strokePx := max(float32(1), float32(math.Round(float64(metric("Icon/CloseStroke")*glyph/18*scale))))
-	spanPx := metric("Icon/CloseSize") * glyph / 18 * scale
-	leftPx := float32(math.Round(float64((r.X+r.W/2)*scale - spanPx/2 - strokePx/2)))
-	topPx := float32(math.Round(float64((r.Y+r.H/2)*scale - spanPx/2 - strokePx/2)))
-	x0, y0 := (leftPx+strokePx/2)/scale, (topPx+strokePx/2)/scale
-	x1, y1 := (leftPx+spanPx+strokePx/2)/scale, (topPx+spanPx+strokePx/2)/scale
-	var path ui.Path
-	path.MoveTo(x0, y0).LineTo(x1, y1).MoveTo(x1, y0).LineTo(x0, y1)
-	p.StrokePath(&path, strokePx/scale, color)
 }

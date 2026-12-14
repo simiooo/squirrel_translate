@@ -20,7 +20,7 @@ func TestIconButtonGeometryUsesRoundedHitTarget(t *testing.T) {
 	for _, test := range []struct {
 		size  float32
 		glyph float32
-	}{{20, 12}, {24, 12}, {28, 16}} {
+	}{{20, 12}, {24, 14}, {28, 16}} {
 		want := min(test.size/2, metric("Radius/Control"))
 		if got := iconButtonRadius(test.size); got != want {
 			t.Fatalf("radius for %g = %g, want %g", test.size, got, want)
@@ -70,6 +70,18 @@ func TestActionIconsShareOpticalSize(t *testing.T) {
 	for i := 1; i < len(widths); i++ {
 		if widths[i]-widths[0] > 2 || widths[0]-widths[i] > 2 || heights[i]-heights[0] > 2 || heights[0]-heights[i] > 2 {
 			t.Fatalf("action icons differ optically: widths=%v heights=%v", widths, heights)
+		}
+	}
+}
+
+func TestRoundedSVGIconsParse(t *testing.T) {
+	for name := range iconDefinitions {
+		icon := iconSVG(name, ui.Hex("#123456"))
+		if icon == nil {
+			t.Fatalf("icon %q did not render", name)
+		}
+		if unsupported := icon.Unsupported(); len(unsupported) > 0 {
+			t.Fatalf("icon %q uses unsupported SVG: %v", name, unsupported)
 		}
 	}
 }
@@ -272,6 +284,9 @@ func TestUIPreviews(t *testing.T) {
 	a.workspace = nil
 	a.tab = 2
 	save("ui-settings", ui.NewTester(a.view, 1040, 704))
+	settings125 := ui.NewTester(a.view, 1040, 704)
+	settings125.SetScale(1.25)
+	save("ui-settings-125", settings125)
 	a.settingsTab = 1
 	save("ui-preferences", ui.NewTester(a.view, 1040, 704))
 	a.settingsTab = 3

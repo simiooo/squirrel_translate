@@ -26,5 +26,10 @@ try {
         [void]$text.AppendLine()
         [void]$text.AppendLine([IO.File]::ReadAllText($segmentNotice))
     }
+    $lucideNotice = Join-Path $root 'scripts\notices-lucide.txt'
+    if (Test-Path -LiteralPath $lucideNotice) {
+        [void]$text.AppendLine()
+        [void]$text.AppendLine([IO.File]::ReadAllText($lucideNotice))
+    }
     [IO.File]::WriteAllText((Join-Path $root 'THIRD_PARTY_NOTICES.txt'), $text.ToString(), (New-Object Text.UTF8Encoding($false)))
 } finally { Pop-Location }

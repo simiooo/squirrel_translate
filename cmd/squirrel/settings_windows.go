@@ -149,13 +149,41 @@ func settingsRow(c *ui.Context, icon, tooltip string, body func()) {
 	})
 }
 
+func settingsToggleRow(c *ui.Context, icon, label string, body func()) {
+	ui.Row(c).Gap(metric("Space/12")).AlignItems(ui.Center).Children(func() {
+		settingsIcon(c, icon, label)
+		ui.Text(c, tr(label)).FontSize(metric("Type/Body")).TextColor(c.Theme().TextMuted).SingleLine().Shrink(0)
+		body()
+	})
+}
+
+func settingsFieldHeading(c *ui.Context, icon, label string) {
+	ui.Row(c).Gap(metric("Space/12")).AlignItems(ui.Center).Children(func() {
+		settingsIcon(c, icon, label)
+		ui.Text(c, tr(label)).FontSize(metric("Type/Body")).TextColor(c.Theme().TextMuted).SingleLine().Shrink(0)
+	})
+}
+
+func settingsFieldBody(c *ui.Context, body func()) {
+	ui.Row(c).Padding(0, 0, 0, metric("Icon/Size")+metric("Space/12")).Children(body)
+}
+
+// settingsStackedRow puts its label above the control so fields share the
+// same left edge whether or not their label is shown.
+func settingsStackedRow(c *ui.Context, icon, label string, body func()) {
+	ui.Column(c).Gap(metric("Space/4")).Children(func() {
+		settingsFieldHeading(c, icon, label)
+		settingsFieldBody(c, body)
+	})
+}
+
 // settingsGridRow is a wrapping form cell: it keeps a comfortable minimum
 // width, grows with the available row, and never stretches into a full-width
 // single-line field.
 func settingsGridRow(c *ui.Context, icon, tooltip string, body func()) {
-	ui.Row(c).Grow(1).MinWidth(200).MaxWidth(280).Gap(metric("Space/12")).AlignItems(ui.Center).Children(func() {
-		settingsIcon(c, icon, tooltip)
-		body()
+	ui.Column(c).Grow(1).MinWidth(200).MaxWidth(280).Gap(metric("Space/4")).Children(func() {
+		settingsFieldHeading(c, icon, tooltip)
+		settingsFieldBody(c, body)
 	})
 }
 
@@ -181,6 +209,20 @@ func settingsAdaptiveWidth(c *ui.Context, text string, minWidth, maxWidth float3
 	measured, _ := c.MeasureText(0, ui.Span{Text: text, Font: c.Theme().Font, Size: metric("Type/Body")})
 	width := measured + 2*uiSpacing.Controls.InputX + 16
 	return min(max(width, minWidth), maxWidth)
+}
+
+func settingsAdaptiveSelect(c *ui.Context, value *string, options []string, labels map[string]string, minWidth, maxWidth float32, caption ...string) ui.Element {
+	display := tr(*value)
+	if labels != nil {
+		if label, ok := labels[*value]; ok {
+			display = label
+		}
+	}
+	if len(caption) > 0 && caption[0] != "" {
+		display = caption[0]
+	}
+	return formSelectLabeled(c, value, options, labels, caption...).
+		Width(settingsAdaptiveWidth(c, display, minWidth, maxWidth))
 }
 
 // Long-form settings fields start compact, grow with their content, and stop
@@ -256,7 +298,8 @@ func (a *application) modelSettingsPane(c *ui.Context) {
 	settingsRow(c, "server", tr("服务商"), func() {
 		options, labels := configuredProviderOptions(&a.draft)
 		selected := provider.ID
-		if formSelectLabeled(c, &selected, options, labels).Label(tr("切换服务商")).Tooltip(tr("切换服务商")).Grow(1).Changed() {
+		if settingsAdaptiveSelect(c, &selected, options, labels, 180, 300).
+			Label(tr("切换服务商")).Tooltip(tr("切换服务商")).Changed() {
 			a.chooseProvider(selected)
 		}
 		if settingsIconButton(c, "plus", tr("添加服务商"), tr("添加服务商"), uiSpacing.Controls.IconButtonSize).Clicked() {
@@ -269,7 +312,8 @@ func (a *application) modelSettingsPane(c *ui.Context) {
 	settingsRow(c, "chip", tr("模型"), func() {
 		options, labels := providerModelOptions(&a.draft, provider.ID)
 		selected := a.draft.CurrentModelID
-		if formSelectLabeled(c, &selected, options, labels).Label(tr("切换模型")).Tooltip(tr("切换模型")).Grow(1).Changed() {
+		if settingsAdaptiveSelect(c, &selected, options, labels, 180, 360).
+			Label(tr("切换模型")).Tooltip(tr("切换模型")).Changed() {
 			a.chooseModel(selected)
 		}
 		if settingsIconButton(c, "plus", tr("添加模型"), tr("添加模型"), uiSpacing.Controls.IconButtonSize).Clicked() {
@@ -301,6 +345,9 @@ func (a *application) modelSettingsPane(c *ui.Context) {
 	})
 	settingsRow(c, "tag", tr("模型名称"), func() {
 		a.settingsAdaptiveTextField(c, &model.Name, tr("显示名称"), tr("模型名称"), 160, 300)
+	})
+	settingsToggleRow(c, "image", tr("模型支持图片输入"), func() {
+		ui.Spacer(c)
 		settingsIconToggle(c, &model.Vision, "image", tr("模型支持图片输入"), uiSpacing.Controls.IconButtonSize)
 	})
 	settingsDivider(c)
@@ -321,7 +368,8 @@ func (a *application) modelSettingsPane(c *ui.Context) {
 				Label(tr("输出上限格式")).Tooltip(tr("按供应商支持选择上限字段")).Grow(1)
 		})
 	})
-	ui.Row(c).Justify(ui.End).Gap(metric("Space/4")).Children(func() {
+	settingsToggleRow(c, "sliders", tr("更多参数"), func() {
+		ui.Spacer(c)
 		settingsIconToggle(c, &a.moreModelParameters, "sliders", tr("更多参数"), uiSpacing.Controls.IconButtonSize)
 		if a.moreModelParameters && settingsIconButton(c, "refresh", tr("重置参数"), tr("重置参数"), uiSpacing.Controls.IconButtonSize).Clicked() {
 			a.parameters = modelParameterDraft{}
@@ -351,7 +399,7 @@ func (a *application) modelSettingsPane(c *ui.Context) {
 		})
 	}
 	settingsDivider(c)
-	settingsRow(c, "plug", tr("连接选项"), func() {
+	settingsToggleRow(c, "plug", tr("连接选项"), func() {
 		ui.Spacer(c)
 		settingsIconToggle(c, &a.advanced, "settings", tr("连接选项"), uiSpacing.Controls.IconButtonSize)
 	})
@@ -418,7 +466,7 @@ func settingsPickerRow(c *ui.Context, icon, title, subtitle, label string, activ
 func (a *application) providerPickerRows(c *ui.Context) {
 	catalog := a.modelCatalog()
 	query := a.settingsSearch
-	ui.Scroll(c).MaxHeight(260).MinHeight(0).Children(func() {
+	ui.Scroll(c).MaxHeight(settingsPickerListHeight(c)).MinHeight(0).Children(func() {
 		ui.Column(c).Gap(2).Children(func() {
 			matched := 0
 			for _, provider := range catalog.Providers {
@@ -459,7 +507,7 @@ func (a *application) providerPickerRows(c *ui.Context) {
 func (a *application) modelPickerRows(c *ui.Context) {
 	provider, ok := a.catalogProviderForCurrent()
 	query := a.settingsSearch
-	ui.Scroll(c).MaxHeight(260).MinHeight(0).Children(func() {
+	ui.Scroll(c).MaxHeight(settingsPickerListHeight(c)).MinHeight(0).Children(func() {
 		ui.Column(c).Gap(2).Children(func() {
 			matched := 0
 			if ok {
@@ -502,21 +550,26 @@ func (a *application) modelPickerRows(c *ui.Context) {
 	})
 }
 
+func settingsPickerListHeight(c *ui.Context) float32 {
+	_, height := c.Size()
+	return max(200, min(560, height-240))
+}
+
 func (a *application) translationSettingsPane(c *ui.Context) {
-	settingsRow(c, "translate", tr("首选语言"), func() {
-		formSelect(c, &a.draft.PrimaryLanguage, core.Languages[1:]).
-			Label(tr("首选语言")).Tooltip(tr("首选语言")).Grow(1)
+	settingsStackedRow(c, "translate", tr("首选语言"), func() {
+		settingsAdaptiveSelect(c, &a.draft.PrimaryLanguage, core.Languages[1:], nil, 160, 260).
+			Label(tr("首选语言")).Tooltip(tr("首选语言"))
 	})
-	settingsRow(c, "globe", tr("第二语言"), func() {
-		formSelect(c, &a.draft.SecondaryLanguage, core.Languages[1:]).
-			Label(tr("第二语言")).Tooltip(tr("第二语言")).Grow(1)
+	settingsStackedRow(c, "globe", tr("第二语言"), func() {
+		settingsAdaptiveSelect(c, &a.draft.SecondaryLanguage, core.Languages[1:], nil, 160, 260).
+			Label(tr("第二语言")).Tooltip(tr("第二语言"))
 	})
 	settingsDivider(c)
-	settingsRow(c, "cursor", tr("自动划词"), func() {
+	settingsToggleRow(c, "cursor", tr("自动划词"), func() {
 		ui.Spacer(c)
 		settingsIconToggle(c, &a.draft.AutoCapture, "cursor", tr("自动划词"), uiSpacing.Controls.IconButtonSize)
 	})
-	settingsRow(c, "layers", tr("附带上下文"), func() {
+	settingsToggleRow(c, "layers", tr("附带上下文"), func() {
 		ui.Spacer(c)
 		settingsIconToggle(c, &a.draft.IncludeContext, "layers", tr("附带上下文"), uiSpacing.Controls.IconButtonSize)
 	})
@@ -534,7 +587,8 @@ func (a *application) shortcutSettingsPane(c *ui.Context) {
 		a.settingsAdaptiveTextField(c, &a.draft.ScreenshotShortcut, "Ctrl+Alt+S", tr("截图翻译快捷键"), 160, 300,
 			tr("留空可禁用截图翻译快捷键"))
 	})
-	ui.Row(c).Justify(ui.End).Children(func() {
+	settingsToggleRow(c, "power", tr("开机启动"), func() {
+		ui.Spacer(c)
 		if settingsIconToggle(c, &a.openAtLogin, "power", tr("开机启动"), uiSpacing.Controls.IconButtonSize).Changed() {
 			if err := mygo.App.SetOpenAtLogin(a.openAtLogin); err != nil {
 				a.openAtLogin = !a.openAtLogin
@@ -546,15 +600,15 @@ func (a *application) shortcutSettingsPane(c *ui.Context) {
 
 func (a *application) appearanceSettingsPane(c *ui.Context) {
 	settingsRow(c, "globe", tr("界面语言"), func() {
-		formSelect(c, &a.draft.UILanguage, []string{"system", "zh-CN", "en"}).
-			Label(tr("界面语言")).Tooltip(tr("界面语言")).Grow(1)
+		settingsAdaptiveSelect(c, &a.draft.UILanguage, []string{"system", "zh-CN", "en"}, nil, 160, 240).
+			Label(tr("界面语言")).Tooltip(tr("界面语言"))
 	})
 	settingsRow(c, "palette", tr("应用主题"), func() {
-		formSelect(c, &a.draft.Appearance, []string{"跟随系统", "浅色", "深色"}).
-			Label(tr("应用主题")).Tooltip(tr("应用主题")).Grow(1)
+		settingsAdaptiveSelect(c, &a.draft.Appearance, []string{"跟随系统", "浅色", "深色"}, nil, 160, 240).
+			Label(tr("应用主题")).Tooltip(tr("应用主题"))
 	})
 	settingsDivider(c)
-	settingsRow(c, "window", tr("记住浮窗位置与尺寸"), func() {
+	settingsToggleRow(c, "window", tr("记住浮窗位置与尺寸"), func() {
 		ui.Spacer(c)
 		settingsIconToggle(c, &a.draft.RememberPopupPosition, "window", tr("记住浮窗位置与尺寸"), uiSpacing.Controls.IconButtonSize)
 	})

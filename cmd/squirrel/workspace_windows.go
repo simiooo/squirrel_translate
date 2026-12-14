@@ -218,8 +218,7 @@ func (a *application) translationInput(c *ui.Context) {
 	}
 	dragOver := root.FileDragOver()
 	root.Children(func() {
-		formSelect(c, &a.mode, core.Modes).Label(tr("翻译模式")).Absolute().Left(metric("Space/12") - uiSpacing.Controls.SelectX).Top(metric("Space/12")).MinWidth(0)
-		top := metric("Space/12") + metric("Control/Height") + metric("Space/4")
+		top := metric("Space/12")
 		if a.inputImagePreview != nil {
 			top += 72
 		}
@@ -237,7 +236,7 @@ func (a *application) translationInput(c *ui.Context) {
 			a.clearInputImage()
 		}
 		if a.inputImagePreview != nil {
-			ui.Row(c).Absolute().Left(metric("Space/12")).Top(metric("Space/12") + metric("Control/Height") + metric("Space/4")).Padding(4).Gap(4).AlignItems(ui.Center).Radius(t.Radius).Background(t.Background.Alpha(.94)).Children(func() {
+			ui.Row(c).Absolute().Left(metric("Space/12")).Top(metric("Space/12")).Padding(4).Gap(4).AlignItems(ui.Center).Radius(t.Radius).Background(t.Background.Alpha(.94)).Children(func() {
 				ui.Image(c, a.inputImagePreview).Size(56, 56).Fit(ui.Contain)
 				if iconButton(c, "close", tr("移除图片")).Clicked() {
 					a.clearInputImage()

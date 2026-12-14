@@ -193,6 +193,8 @@ func (a *application) updateSettings(c *ui.Context) {
 	automatic := !a.updates.prefs.Disabled
 	settingsRow(c, "info", tr("当前版本"), func() {
 		ui.Text(c, version).FontSize(metric("Type/Body")).TextColor(c.Theme().Text)
+	})
+	settingsToggleRow(c, "refresh", tr("自动检查更新"), func() {
 		ui.Spacer(c)
 		if settingsIconToggle(c, &automatic, "refresh", tr("自动检查更新（仅提示）"), uiSpacing.Controls.IconButtonSize).Changed() {
 			a.updates.prefs.Disabled = !automatic

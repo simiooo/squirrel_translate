@@ -265,6 +265,7 @@
   "当前版本：%s": "Current version: %s",
   "从 GitHub Releases 获取正式版；配置、词汇表和密钥将保留。": "Get stable versions from GitHub Releases. Settings, vocabulary and credentials are preserved.",
   "自动检查更新（仅提示）": "Automatically check for updates (notify only)",
+  "自动检查更新": "Automatically check for updates",
   "下载更新并重启": "Download update and restart",
   "点击更新后，下载校验成功会自动退出并重新启动。": "After you choose to update, the app will quit and restart once the download is verified.",
   "补充音标": "Add pronunciation",

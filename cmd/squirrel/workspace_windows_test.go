@@ -102,11 +102,11 @@ func TestSettingsParameterFieldsUseResponsiveTwoColumnGrid(t *testing.T) {
 	a := &application{cfg: core.DefaultConfig(), draft: core.DefaultConfig(), tab: 2, mode: "自动", target: "自动", timeoutDraft: "90"}
 	for _, size := range [][2]int{{1040, 704}, {640, 480}} {
 		tt := ui.NewTester(a.view, size[0], size[1])
-		reasoning, ok := tt.Find("思考等级")
+		reasoning, ok := settingsControlRect(tt, "思考等级")
 		if !ok {
 			t.Fatalf("reasoning field missing at %v", size)
 		}
-		temperature, ok := tt.Find("温度")
+		temperature, ok := settingsControlRect(tt, "温度")
 		if !ok {
 			t.Fatalf("temperature field missing at %v", size)
 		}
@@ -122,6 +122,47 @@ func TestSettingsParameterFieldsUseResponsiveTwoColumnGrid(t *testing.T) {
 	}
 }
 
+func settingsControlRect(tt *ui.Tester, name string) (ui.Rect, bool) {
+	for _, role := range []ui.Role{ui.RoleTextField, ui.RolePopUpButton, ui.RoleComboBox} {
+		if info, ok := tt.AccessByRole(role, name); ok && info.Bounds.W > 0 {
+			return info.Bounds, true
+		}
+	}
+	return ui.Rect{}, false
+}
+
+func TestSettingsFieldsShareOneLeftEdge(t *testing.T) {
+	a := &application{cfg: core.DefaultConfig(), draft: core.DefaultConfig(), tab: 2, mode: "自动", target: "自动"}
+	leftEdge := func(tt *ui.Tester, names ...string) {
+		t.Helper()
+		first := float32(-1)
+		for _, name := range names {
+			rect, ok := settingsControlRect(tt, name)
+			if !ok {
+				t.Fatalf("settings control %q is missing", name)
+			}
+			if first < 0 {
+				first = rect.X
+			} else if absRectDelta(rect.X, first) > .5 {
+				t.Fatalf("settings controls do not share a left edge: %q x=%g want %g", name, rect.X, first)
+			}
+		}
+	}
+	a.settingsTab = 1
+	leftEdge(ui.NewTester(a.view, 1040, 704), "首选语言", "第二语言", "排除应用")
+	a.settingsTab = 0
+	model := ui.NewTester(a.view, 1040, 704)
+	leftEdge(model, "服务商名称", "API 地址", "思考等级", "最大输出 Token")
+	leftEdge(model, "温度", "输出上限格式")
+}
+
+func absRectDelta(a, b float32) float32 {
+	if a > b {
+		return a - b
+	}
+	return b - a
+}
+
 func TestSettingsAdaptiveFieldWidthStaysBounded(t *testing.T) {
 	var empty, short, long float32
 	ui.NewTester(func(c *ui.Context) {
@@ -133,6 +174,63 @@ func TestSettingsAdaptiveFieldWidthStaysBounded(t *testing.T) {
 	}, 300, 100)
 	if empty != 160 || short < empty || short > 300 || long != 300 {
 		t.Fatalf("adaptive widths = empty %g short %g long %g", empty, short, long)
+	}
+}
+
+func TestSettingsSelectorsStayCompactAndPickerListUsesWindowHeight(t *testing.T) {
+	a := &application{cfg: core.DefaultConfig(), draft: core.DefaultConfig(), tab: 2, mode: "自动", target: "自动"}
+	tt := ui.NewTester(a.view, 1040, 704)
+	for _, test := range []struct {
+		label string
+		max   float32
+	}{{"切换服务商", 300}, {"切换模型", 360}} {
+		rect, ok := tt.Find(test.label)
+		if !ok || rect.W > test.max {
+			t.Fatalf("%s is not compact: %+v", test.label, rect)
+		}
+	}
+	var short, tall float32
+	ui.NewTester(func(c *ui.Context) {
+		minimalTheme(c)
+		short = settingsPickerListHeight(c)
+		ui.Spacer(c)
+	}, 320, 480)
+	ui.NewTester(func(c *ui.Context) {
+		minimalTheme(c)
+		tall = settingsPickerListHeight(c)
+		ui.Spacer(c)
+	}, 320, 870)
+	if short < 200 || tall <= short || tall > 560 {
+		t.Fatalf("picker list height is not responsive: short=%g tall=%g", short, tall)
+	}
+}
+
+func TestSettingsRowsShowVisibleLabels(t *testing.T) {
+	visible := func(tt *ui.Tester) map[string]bool {
+		labels := make(map[string]bool)
+		for _, info := range tt.AccessAll() {
+			if info.Role == ui.RoleText && info.Name != "" {
+				labels[info.Name] = true
+			}
+		}
+		return labels
+	}
+	a := &application{cfg: core.DefaultConfig(), draft: core.DefaultConfig(), tab: 2, settingsTab: 1, mode: "自动", target: "自动"}
+	translations := visible(ui.NewTester(a.view, 1040, 704))
+	for _, label := range []string{tr("首选语言"), tr("第二语言"), tr("自动划词"), tr("附带上下文")} {
+		if !translations[label] {
+			t.Fatalf("required settings label %q is not visible", label)
+		}
+	}
+	if translations[tr("排除应用")] {
+		t.Fatal("settings label 排除应用 should rely on its placeholder, not a label")
+	}
+	a.settingsTab = 0
+	model := visible(ui.NewTester(a.view, 1040, 704))
+	for _, label := range []string{tr("思考等级"), tr("温度"), tr("输出上限"), tr("输出上限格式")} {
+		if !model[label] {
+			t.Fatalf("parameter label %q is not visible", label)
+		}
 	}
 }
 
@@ -185,26 +283,6 @@ func TestWorkspaceNavigationCollapsesWithAnimation(t *testing.T) {
 	}
 }
 
-func TestModeSelectorKeepsTextAlignmentAndFocusPadding(t *testing.T) {
-	a := &application{cfg: core.DefaultConfig(), draft: core.DefaultConfig(), mode: "自动", target: "自动"}
-	tt := ui.NewTester(a.view, 1040, 704)
-	mode, _ := tt.Find("翻译模式")
-	text, _ := tt.Find("自动")
-	input, _ := tt.Find("待翻译文本")
-	if text.X != input.X+metric("Space/12") {
-		t.Fatalf("selector text moved away from input alignment: text=%+v input=%+v", text, input)
-	}
-	tt.Move(mode.X+mode.W/2, mode.Y+mode.H/2)
-	tt.Frame()
-	got := tt.Image().At(int(mode.X+2), int(mode.Y+mode.H/2))
-	want := ui.Hex(design.Tokens.Colors["Light/Hover"])
-	gr, gg, gb, _ := got.RGBA()
-	wr, wg, wb := uint32(want.R)*257, uint32(want.G)*257, uint32(want.B)*257
-	if gr != wr || gg != wg || gb != wb {
-		t.Fatalf("selector focus padding fill missing: got=%v want=%v mode=%+v", got, want, mode)
-	}
-}
-
 func TestWorkspaceHomeUsesCompactControls(t *testing.T) {
 	a := &application{cfg: core.DefaultConfig(), draft: core.DefaultConfig(), mode: "自动", target: "自动"}
 	tt := ui.NewTester(a.view, 1040, 704)
@@ -233,13 +311,11 @@ func TestWorkspaceHomeUsesCompactControls(t *testing.T) {
 			t.Fatalf("removed control %q is still present", label)
 		}
 	}
-	mode, _ := tt.Find("翻译模式")
-	modeText, _ := tt.Find("自动")
 	input, _ := tt.Find("待翻译文本")
 	start, _ := tt.Find("开始翻译")
 	clear, _ := tt.Find("清空")
-	if modeText.X != input.X+metric("Space/12") || mode.Y != input.Y+metric("Space/12") {
-		t.Fatalf("language selector text is not top-left aligned with input: mode=%+v text=%+v input=%+v", mode, modeText, input)
+	if _, ok := tt.Find("翻译模式"); ok {
+		t.Fatal("home mode selector should be removed")
 	}
 	imageButton, _ := tt.Find("选择图片")
 	if start.X-imageButton.X-imageButton.W != metric("Space/8") {
