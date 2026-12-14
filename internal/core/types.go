@@ -3,7 +3,6 @@ package core
 import (
 	"fmt"
 	"github.com/simiooo/squirrel_translate/internal/i18n"
-	"net/url"
 	"strings"
 	"time"
 	"unicode"
@@ -15,32 +14,30 @@ import (
 var Validate = validator.New(validator.WithRequiredStructEnabled())
 
 type Config struct {
-	UILanguage        string   `json:"ui_language,omitempty" validate:"omitempty,oneof=system zh-CN en"`
-	Endpoint          string   `json:"endpoint" validate:"required,url"`
-	Model             string   `json:"model" validate:"required,max=160"`
-	PrimaryLanguage    string   `json:"primary_language" validate:"required"`
-	SecondaryLanguage  string   `json:"secondary_language" validate:"required"`
-	Shortcut           string   `json:"shortcut" validate:"required"`
-	ScreenshotShortcut string   `json:"screenshot_shortcut,omitempty"`
-	TimeoutSeconds     int      `json:"timeout_seconds" validate:"min=10,max=600"`
-	IncludeContext    bool     `json:"include_context"`
-	AutoCapture       bool     `json:"auto_capture"`
-	StructuredMode    string   `json:"structured_mode" validate:"oneof=prompt json_object json_schema"`
-	ReasoningEffort   string   `json:"reasoning_effort" validate:"oneof=default none minimal low medium high xhigh max"`
-	Temperature       *float64 `json:"temperature,omitempty" validate:"omitempty,gte=0,lte=2"`
-	TopP              *float64 `json:"top_p,omitempty" validate:"omitempty,gte=0,lte=1"`
-	MaxOutputTokens   *int     `json:"max_output_tokens,omitempty" validate:"omitempty,min=1"`
-	TokenLimitField   string   `json:"token_limit_field" validate:"oneof=max_tokens max_completion_tokens"`
-	PresencePenalty   *float64 `json:"presence_penalty,omitempty" validate:"omitempty,gte=-2,lte=2"`
-	FrequencyPenalty  *float64 `json:"frequency_penalty,omitempty" validate:"omitempty,gte=-2,lte=2"`
-	Seed              *int     `json:"seed,omitempty"`
-	ExcludedApps          string   `json:"excluded_apps"`
-	Appearance            string   `json:"appearance,omitempty" validate:"omitempty,oneof=跟随系统 浅色 深色"`
-	RememberPopupPosition bool     `json:"remember_popup_position"`
+	UILanguage            string     `json:"ui_language,omitempty" validate:"omitempty,oneof=system zh-CN en"`
+	Providers             []Provider `json:"providers,omitempty"`
+	Models                []Model    `json:"models,omitempty"`
+	CurrentModelID        string     `json:"current_model,omitempty" validate:"required,max=200"`
+	PrimaryLanguage       string     `json:"primary_language" validate:"required"`
+	SecondaryLanguage     string     `json:"secondary_language" validate:"required"`
+	Shortcut              string     `json:"shortcut" validate:"required"`
+	ScreenshotShortcut    string     `json:"screenshot_shortcut,omitempty"`
+	TimeoutSeconds        int        `json:"timeout_seconds" validate:"min=10,max=600"`
+	IncludeContext        bool       `json:"include_context"`
+	AutoCapture           bool       `json:"auto_capture"`
+	StructuredMode        string     `json:"structured_mode" validate:"oneof=prompt json_object json_schema"`
+	ExcludedApps          string     `json:"excluded_apps"`
+	Appearance            string     `json:"appearance,omitempty" validate:"omitempty,oneof=跟随系统 浅色 深色"`
+	RememberPopupPosition bool       `json:"remember_popup_position"`
 }
 
 func DefaultConfig() Config {
-	return Config{Endpoint: "https://api.deepseek.com", Model: "deepseek-chat", PrimaryLanguage: "简体中文", SecondaryLanguage: "English", Shortcut: "Ctrl+Alt+T", ScreenshotShortcut: "Ctrl+Alt+S", TimeoutSeconds: 90, IncludeContext: true, AutoCapture: true, StructuredMode: "prompt", ReasoningEffort: "default", TokenLimitField: "max_tokens", Appearance: "跟随系统", RememberPopupPosition: true}
+	provider := Provider{ID: "deepseek", Name: "DeepSeek", BaseURL: "https://api.deepseek.com"}
+	models := []Model{
+		{ID: "deepseek/deepseek-flash", ProviderID: provider.ID, ModelID: "deepseek-flash", Name: "DeepSeek Flash", Vision: true, ModelParameters: DefaultModelParameters()},
+		{ID: "deepseek/deepseek-v4-pro", ProviderID: provider.ID, ModelID: "deepseek-v4-pro", Name: "DeepSeek V4 Pro", ModelParameters: DefaultModelParameters()},
+	}
+	return Config{Providers: []Provider{provider}, Models: models, CurrentModelID: models[0].ID, PrimaryLanguage: "简体中文", SecondaryLanguage: "English", Shortcut: "Ctrl+Alt+T", ScreenshotShortcut: "Ctrl+Alt+S", TimeoutSeconds: 90, IncludeContext: true, AutoCapture: true, StructuredMode: "prompt", Appearance: "跟随系统", RememberPopupPosition: true}
 }
 
 var ReasoningEfforts = []string{"default", "none", "minimal", "low", "medium", "high", "xhigh", "max"}
@@ -49,19 +46,15 @@ func (c Config) Check() error {
 	if err := Validate.Struct(c); err != nil {
 		if fields, ok := err.(validator.ValidationErrors); ok && len(fields) > 0 {
 			if message := map[string]string{
-				"Temperature": "温度需要在 0–2 之间", "TopP": "Top P 需要在 0–1 之间",
-				"MaxOutputTokens": "输出上限需要是大于 0 的整数", "TokenLimitField": "输出上限参数格式无效",
-				"PresencePenalty": "存在惩罚需要在 -2–2 之间", "FrequencyPenalty": "频率惩罚需要在 -2–2 之间",
-				"ReasoningEffort": "思考等级无效",
+				"StructuredMode": "结构化输出格式无效",
 			}[fields[0].Field()]; message != "" {
 				return fmt.Errorf("%s", i18n.T(message))
 			}
 		}
 		return fmt.Errorf(i18n.T("请检查必填配置及超时范围（10–600 秒）：%w"), err)
 	}
-	u, err := url.Parse(c.Endpoint)
-	if err != nil || u.Host == "" || (u.Scheme != "https" && u.Scheme != "http") || u.User != nil || u.RawQuery != "" || u.Fragment != "" {
-		return fmt.Errorf("%s", i18n.T("接口地址必须是 http(s) 基础地址，不含用户名、查询参数或锚点"))
+	if err := c.checkModels(); err != nil {
+		return err
 	}
 	if c.PrimaryLanguage == c.SecondaryLanguage {
 		return fmt.Errorf("%s", i18n.T("首选语言与第二语言需要不同"))
@@ -93,13 +86,17 @@ func LanguageForLocale(locale string) string {
 
 type Rect struct{ X, Y, Width, Height int }
 type Selection struct {
-	Text     string  `json:"text"`
-	ImagePNG []byte  `json:"-"`
-	Context  string  `json:"context,omitempty"`
-	Locale   string  `json:"locale,omitempty"`
-	Source   string  `json:"source,omitempty"`
-	Owner    uintptr `json:"owner,omitempty"`
-	Bounds   Rect    `json:"bounds"`
+	Text string `json:"text"`
+	// ImagePNG is the user's selected image region. ContextImagePNG is an
+	// optional wider view of the same screen used only to help the model
+	// disambiguate the selected region.
+	ImagePNG        []byte  `json:"-"`
+	ContextImagePNG []byte  `json:"-"`
+	Context         string  `json:"context,omitempty"`
+	Locale          string  `json:"locale,omitempty"`
+	Source          string  `json:"source,omitempty"`
+	Owner           uintptr `json:"owner,omitempty"`
+	Bounds          Rect    `json:"bounds"`
 }
 
 func HasImage(s Selection) bool { return len(s.ImagePNG) > 0 }

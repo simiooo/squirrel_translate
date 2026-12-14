@@ -52,13 +52,13 @@ func TestTargetLanguageRules(t *testing.T) {
 func TestEndpointValidation(t *testing.T) {
 	for _, endpoint := range []string{"ftp://host", "https://key:secret@host", "https://host?key=abc", "https://host#frag", "not-url"} {
 		c := DefaultConfig()
-		c.Endpoint = endpoint
+		c.Providers[0].BaseURL = endpoint
 		if c.Check() == nil {
 			t.Errorf("accepted invalid endpoint %q", endpoint)
 		}
 	}
 	c := DefaultConfig()
-	c.Endpoint = "http://127.0.0.1:1234/v1"
+	c.Providers[0].BaseURL = "http://127.0.0.1:1234/v1"
 	if e := c.Check(); e != nil {
 		t.Fatal(e)
 	}

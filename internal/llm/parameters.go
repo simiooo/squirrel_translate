@@ -10,7 +10,7 @@ import (
 	"github.com/simiooo/squirrel_translate/internal/core"
 )
 
-func applyParameters(r *openai.ChatCompletionRequest, c core.Config) {
+func applyParameters(r *openai.ChatCompletionRequest, c core.ModelParameters) {
 	if c.ReasoningEffort != "default" {
 		r.ReasoningEffort = c.ReasoningEffort
 	}
@@ -46,7 +46,7 @@ type parameterTransport struct {
 	values map[string]float64
 }
 
-func newParameterTransport(next http.RoundTripper, c core.Config) *parameterTransport {
+func newParameterTransport(next http.RoundTripper, c core.ModelParameters) *parameterTransport {
 	values := make(map[string]float64)
 	for key, value := range map[string]*float64{
 		"temperature": c.Temperature, "top_p": c.TopP,

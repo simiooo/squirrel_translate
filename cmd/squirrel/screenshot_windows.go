@@ -14,6 +14,7 @@ import (
 )
 
 const screenshotMaxEdge = 2560
+const screenshotContextMaxEdge = 2048
 
 type screenshotOverlay struct {
 	app          *application
@@ -119,12 +120,21 @@ func (ov *screenshotOverlay) commit(viewW, viewH float32) {
 	}
 	region := native.MapOverlayRegion(ov.startX, ov.startY, ov.curX, ov.curY, viewW, viewH, ov.screenBounds)
 	pngBytes, clamped, err := native.CropScreenshotPNG(ov.raw, ov.screenBounds, region, screenshotMaxEdge)
+	var contextPNG []byte
+	if err == nil {
+		contextRegion := native.ExpandedCaptureRegion(clamped, ov.screenBounds)
+		if contextRegion != clamped {
+			if context, _, contextErr := native.CropScreenshotPNG(ov.raw, ov.screenBounds, contextRegion, screenshotContextMaxEdge); contextErr == nil {
+				contextPNG = context
+			}
+		}
+	}
 	app := ov.app
 	ov.close()
 	if err != nil || len(pngBytes) == 0 || app == nil {
 		return
 	}
-	app.openScreenshotTranslation(pngBytes, clamped)
+	app.openScreenshotTranslation(pngBytes, contextPNG, clamped)
 }
 
 func (ov *screenshotOverlay) view(c *ui.Context) {
@@ -201,18 +211,9 @@ func (ov *screenshotOverlay) view(c *ui.Context) {
 			return
 		}
 		sel := ui.Rect{X: x0, Y: y0, W: sw, H: sh}
-		// A dark hairline keeps the white frame visible over light content.
+		// A dark hairline keeps the accent outline visible over light content.
 		p.Stroke(ui.Rect{X: x0 - 1, Y: y0 - 1, W: sw + 2, H: sh + 2}, ui.RGBA(0, 0, 0, .28), 0, 1)
-		p.Stroke(sel, ui.RGBA(255, 255, 255, .92), 0, 1)
-		// Corner brackets mark the region without covering its content.
-		arm := min(float32(14), sw/2, sh/2)
-		var corners ui.Path
-		corners.MoveTo(x0, y0+arm).LineTo(x0, y0).LineTo(x0+arm, y0).
-			MoveTo(x1-arm, y0).LineTo(x1, y0).LineTo(x1, y0+arm).
-			MoveTo(x1, y1-arm).LineTo(x1, y1).LineTo(x1-arm, y1).
-			MoveTo(x0+arm, y1).LineTo(x0, y1).LineTo(x0, y1-arm)
-		corners.Cap(ui.SquareCap)
-		p.StrokePath(&corners, 3, accent)
+		p.Stroke(sel, accent, 0, 1.5)
 	}
 
 	root.Children(func() {
@@ -221,7 +222,7 @@ func (ov *screenshotOverlay) view(c *ui.Context) {
 		}
 		ui.Box(c).Absolute().Left(0).Top(0).Width(viewW).Height(viewH).PassThrough().AccessHidden(true).Draw(drawSelection)
 		card := func(e ui.Element, label string) {
-			e.Padding(metric("Space/8"), metric("Space/12")).Radius(metric("Radius/Card")).AlignItems(ui.Center).
+			e.Padding(metric("Space/8"), metric("Space/12")).Radius(metric("Radius/Control")).AlignItems(ui.Center).
 				Background(t.Surface.Alpha(.96)).Shadow(0, 4, 16, 0, ui.RGBA(0, 0, 0, .16)).PassThrough().Label(label)
 		}
 		if !ov.selecting {

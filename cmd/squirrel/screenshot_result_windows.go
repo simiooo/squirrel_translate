@@ -28,34 +28,37 @@ const screenshotActionSize = 28
 //   - Closing deterministically cancels the LLM stream, detaches native hooks,
 //     destroys the window, and drops the image snapshot to prevent leaks.
 type screenshotResult struct {
-	app           *application
-	id            uint64
-	window        *mygo.Window
-	selection     core.Selection
-	targetChoice  string
-	text          string
-	dictionary    *core.Dictionary
-	reasoning     string
-	err           string
-	notice        string
-	pinned        bool
-	closed        bool
-	done          bool
-	saveFailed    bool
-	demo          bool
-	answerStarted bool
-	dragging      bool
-	nativeBorder  bool
-	accentColor   ui.Color
-	activated     bool
-	openedAt      time.Time
-	copiedUntil   time.Time
-	generation    uint64
-	cancel        context.CancelFunc
-	body          ui.ListState
-	md            markdown.Options
-	loading       thoughtLine
-	unsub         []func()
+	app            *application
+	id             uint64
+	window         *mygo.Window
+	selection      core.Selection
+	targetChoice   string
+	sourceText     string
+	sourceComplete bool
+	text           string
+	dictionary     *core.Dictionary
+	reasoning      string
+	err            string
+	notice         string
+	pinned         bool
+	closed         bool
+	done           bool
+	saveFailed     bool
+	demo           bool
+	answerStarted  bool
+	dragging       bool
+	nativeBorder   bool
+	accentColor    ui.Color
+	activated      bool
+	openedAt       time.Time
+	copiedUntil    time.Time
+	generation     uint64
+	cancel         context.CancelFunc
+	body           ui.ListState
+	md             markdown.Options
+	loading        thoughtLine
+	sourceHover    sourceState
+	unsub          []func()
 
 	// Exclusion geometry updated on the UI thread for drag-vs-control hit tests.
 	geomMu             sync.RWMutex
@@ -65,11 +68,11 @@ type screenshotResult struct {
 	errorActionsBounds ui.Rect
 }
 
-func (a *application) openScreenshotTranslation(pngBytes []byte, bounds core.Rect) *screenshotResult {
-	return a.openImageTranslation(pngBytes, bounds, "自动", tr("截图翻译"))
+func (a *application) openScreenshotTranslation(pngBytes, contextPNG []byte, bounds core.Rect) *screenshotResult {
+	return a.openImageTranslation(pngBytes, contextPNG, bounds, "自动", tr("截图翻译"))
 }
 
-func (a *application) openImageTranslation(pngBytes []byte, bounds core.Rect, target, source string) *screenshotResult {
+func (a *application) openImageTranslation(pngBytes, contextPNG []byte, bounds core.Rect, target, source string) *screenshotResult {
 	if len(pngBytes) == 0 {
 		return nil
 	}
@@ -86,10 +89,11 @@ func (a *application) openImageTranslation(pngBytes []byte, bounds core.Rect, ta
 	}
 	a.next++
 	sel := core.Selection{
-		ImagePNG: pngBytes,
-		Locale:   native.Locale(),
-		Source:   source,
-		Bounds:   bounds,
+		ImagePNG:        pngBytes,
+		ContextImagePNG: contextPNG,
+		Locale:          native.Locale(),
+		Source:          source,
+		Bounds:          bounds,
 	}
 	s := &screenshotResult{
 		app:          a,
@@ -183,6 +187,9 @@ func (a *application) openImageTranslation(pngBytes []byte, bounds core.Rect, ta
 }
 
 func (s *screenshotResult) allowWindowDrag(dipX, dipY float32) bool {
+	if s.sourceHover.open {
+		return false
+	}
 	s.geomMu.RLock()
 	defer s.geomMu.RUnlock()
 	if rectContains(s.controlsBounds, dipX, dipY) || rectContains(s.closeBounds, dipX, dipY) {
@@ -238,6 +245,7 @@ func (s *screenshotResult) release() {
 	if s.app != nil {
 		s.app.stopSpeech(s)
 	}
+	s.sourceHover.release()
 	cancel := s.cancel
 	s.cancel = func() {}
 	if cancel != nil {
@@ -257,6 +265,8 @@ func (s *screenshotResult) release() {
 		delete(s.app.imageSessions, s.id)
 	}
 	s.selection = core.Selection{}
+	s.sourceText = ""
+	s.sourceComplete = false
 	s.text = ""
 	s.dictionary = nil
 	s.reasoning = ""
@@ -289,15 +299,18 @@ func (s *screenshotResult) run() {
 	s.text = ""
 	s.dictionary = nil
 	s.reasoning = ""
+	s.sourceText = ""
+	s.sourceComplete = false
 	s.answerStarted = false
 	s.loading = thoughtLine{}
 	s.body = ui.ListState{FollowEnd: true}
+	s.sourceHover.closeLookup()
 
 	cfg := core.DefaultConfig()
 	key := ""
 	if s.app != nil {
-		cfg = s.app.cfg
-		key = string(s.app.key)
+		cfg = s.app.cfg.Clone()
+		key = s.app.currentKey(cfg)
 	}
 	req := llm.Request{
 		Selection: s.selection,
@@ -333,6 +346,9 @@ func (s *screenshotResult) run() {
 			}
 			s.done = true
 			s.finishThinking()
+			if s.sourceText != "" {
+				s.sourceComplete = true
+			}
 			if err != nil {
 				if ctx.Err() != nil {
 					s.notice = tr("已停止，保留已生成内容")
@@ -351,6 +367,10 @@ func (s *screenshotResult) applyEvent(e llm.Event) {
 	case "text":
 		s.finishThinking()
 		s.text += e.Text
+	case "source":
+		s.sourceText += e.Text
+	case "source_end":
+		s.sourceComplete = true
 	case "dictionary":
 		s.finishThinking()
 		s.dictionary = e.Dictionary
@@ -408,6 +428,14 @@ func (s *screenshotResult) collectionTarget() string {
 		word = s.dictionary.Word
 	}
 	return core.Target(word, s.targetChoice, cfg)
+}
+
+func (s *screenshotResult) sourceTarget() string {
+	cfg := core.DefaultConfig()
+	if s.app != nil {
+		cfg = s.app.cfg
+	}
+	return core.Target(s.sourceText, s.targetChoice, cfg)
 }
 
 func (s *screenshotResult) saveWord() {
@@ -480,7 +508,7 @@ func (s *screenshotResult) saveWord() {
 func (s *screenshotResult) view(c *ui.Context) {
 	t := minimalTheme(c)
 	space := uiSpacing.Translation
-	viewW, _ := c.Size()
+	viewW, viewH := c.Size()
 	s.md.Theme = &markdown.Theme{
 		FontSize:     metric("Type/Reading"),
 		LineHeight:   space.BodyLineHeight,
@@ -490,7 +518,7 @@ func (s *screenshotResult) view(c *ui.Context) {
 
 	s.accentColor = colorToken(c, "Secondary")
 	root := ui.Column(c).Fill().MinHeight(0).Radius(metric("Radius/Window")).Background(t.Surface).Clip()
-	if !s.pinned && root.Shortcut(0, ui.KeyEscape) {
+	if !s.pinned && !s.sourceHover.open && root.Shortcut(0, ui.KeyEscape) {
 		s.close()
 		return
 	}
@@ -549,11 +577,30 @@ func (s *screenshotResult) view(c *ui.Context) {
 			}
 		})
 
+		if strings.TrimSpace(s.sourceText) != "" {
+			free := viewH - (space.HeaderTop + screenshotActionSize + space.HeaderBottom) - 2*space.ContentY - space.BodyMinHeight
+			sourceMax := min(200, max(24, free*0.5))
+			ui.Column(c).Shrink(0).Padding(space.ContentY, space.InsetX, 0, space.InsetX).Children(func() {
+				ui.Scroll(c).MaxHeight(sourceMax).MinHeight(0).Shrink(0).Children(func() {
+					s.sourceHover.view(c, sourceView{
+						app:         s.app,
+						window:      s.window,
+						text:        s.sourceText,
+						reference:   s.text,
+						target:      s.sourceTarget(),
+						locale:      s.selection.Locale,
+						source:      s.selection.Source,
+						bounds:      s.selection.Bounds,
+						demo:        s.demo,
+						interactive: s.sourceComplete,
+					})
+				})
+			})
+		}
+
 		ui.List(c, &s.body, 1, func(int) {
 			if !s.done && !s.answerStarted {
 				s.loading.view(c, s.reasoning, tr("识别并翻译中"), max(120, viewW-2*space.InsetX))
-			} else if !s.done && s.text == "" && s.dictionary == nil {
-				thinkingStatus(c, tr("翻译中"))
 			}
 
 			if s.text != "" || s.dictionary != nil {
@@ -585,16 +632,19 @@ func (s *screenshotResult) view(c *ui.Context) {
 					}
 				})
 			}
+			if !s.done && s.text == "" && s.dictionary == nil && s.answerStarted {
+				thinkingStatus(c, tr("翻译中"))
+			}
 
 			if s.err != "" {
 				ui.Column(c).Gap(metric("Space/12")).Margin(metric("Space/8"), 0, 0).Children(func() {
 					failure(c, s.err)
 					actions := ui.Row(c).Gap(metric("Space/8")).AlignItems(ui.Center)
 					actions.Children(func() {
-						if primaryButton(c, "重试", "refresh").Clicked() {
+						if primaryIconButton(c, "refresh", tr("重试")).Clicked() {
 							s.run()
 						}
-						if textButton(c, "模型设置", "settings").Clicked() && s.app != nil {
+						if iconButton(c, "settings", tr("模型设置")).Clicked() && s.app != nil {
 							s.app.tab = 2
 							s.app.settingsTab = 0
 							s.app.window.Show()

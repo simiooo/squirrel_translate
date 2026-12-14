@@ -151,9 +151,10 @@ func (a *application) showToolbar(sel core.Selection) {
 func (a *application) toolbarView(c *ui.Context) {
 	t := minimalTheme(c)
 	s := uiSpacing.Toolbar
-	ui.Row(c).Fill().Padding(s.InsetY, s.InsetX).Gap(s.Gap).AlignItems(ui.Center).Background(t.Surface).Children(func() {
+	ui.Row(c).Fill().Padding(s.InsetY, s.InsetX).Gap(s.Gap).AlignItems(ui.Center).Background(t.Surface).
+		Radius(metric("Radius/Window")).Clip().Children(func() {
 		ui.Box(c).Size(16, 24).Margin(0, s.GripX).Shrink(0).DragWindow().Draw(func(p *ui.Painter, r ui.Rect) { drawIcon(p, r, "grip", t.TextMuted) })
-		if primaryButton(c, tr("翻译")).Clicked() {
+		if accentIconButton(c, "translate", tr("翻译")).Clicked() {
 			snapshot := a.toolSelection
 			a.closeToolbar()
 			a.openTranslation(snapshot, "自动", "自动")
@@ -289,12 +290,10 @@ func (a *application) saveSettings() {
 		return
 	}
 	a.draft.TimeoutSeconds = timeout
-	draft, e := a.parameters.apply(a.draft)
-	if e != nil {
-		a.status = e.Error()
+	if !a.commitModelParameters() {
 		return
 	}
-	a.draft = draft
+	a.draft.Normalize()
 	a.draft.Shortcut = strings.TrimSpace(a.draft.Shortcut)
 	a.draft.ScreenshotShortcut = strings.TrimSpace(a.draft.ScreenshotShortcut)
 	if e := a.draft.Check(); e != nil {
@@ -324,21 +323,38 @@ func (a *application) saveSettings() {
 		}
 		registered = append(registered, a.draft.ScreenshotShortcut)
 	}
-	keyChanged := a.keyDraft != string(a.key)
-	var keyErr error
-	if keyChanged {
-		keyErr = saveKey([]byte(a.keyDraft))
+	type keyChange struct{ id, old, new string }
+	var keyChanges []keyChange
+	for _, provider := range a.draft.Providers {
+		draft := a.keyDrafts[provider.ID]
+		if draft == nil {
+			continue
+		}
+		if old := a.keys[provider.ID]; *draft != old {
+			keyChanges = append(keyChanges, keyChange{provider.ID, old, *draft})
+		}
 	}
-	if e := keyErr; e != nil {
-		rollbackShortcuts()
-		a.status = tr("密钥保存失败：") + e.Error()
-		return
+	var savedKeys []keyChange
+	rollbackKeys := func() error {
+		var firstErr error
+		for i := len(savedKeys) - 1; i >= 0; i-- {
+			if err := saveProviderKey(savedKeys[i].id, savedKeys[i].old); err != nil && firstErr == nil {
+				firstErr = err
+			}
+		}
+		return firstErr
+	}
+	for _, change := range keyChanges {
+		if err := saveProviderKey(change.id, change.new); err != nil {
+			_ = rollbackKeys()
+			rollbackShortcuts()
+			a.status = tr("密钥保存失败：") + err.Error()
+			return
+		}
+		savedKeys = append(savedKeys, change)
 	}
 	if e := a.store.SaveConfig(a.draft); e != nil {
-		var rollbackErr error
-		if keyChanged {
-			rollbackErr = saveKey(a.key)
-		}
+		rollbackErr := rollbackKeys()
 		rollbackShortcuts()
 		a.status = e.Error()
 		if rollbackErr != nil {
@@ -352,7 +368,10 @@ func (a *application) saveSettings() {
 	if oldShot != a.draft.ScreenshotShortcut && oldShot != "" {
 		mygo.GlobalShortcut.Unregister(oldShot)
 	}
-	a.cfg = a.draft
+	a.cfg = a.draft.Clone()
+	if a.keys == nil {
+		a.keys = map[string]string{}
+	}
 	appearance = a.cfg.Appearance
 	i18n.Set(a.cfg.UILanguage, native.Locale())
 	mygo.App.SetLocale(i18n.Locale())
@@ -371,7 +390,11 @@ func (a *application) saveSettings() {
 			s.window.Invalidate()
 		}
 	}
-	a.key = []byte(a.keyDraft)
+	for _, provider := range a.cfg.Providers {
+		if draft := a.keyDrafts[provider.ID]; draft != nil {
+			a.keys[provider.ID] = *draft
+		}
+	}
 	if a.tray != nil {
 		a.tray.SetToolTip(productName() + " · " + a.cfg.Shortcut)
 	}
@@ -437,20 +460,31 @@ func (a *application) persistMainBounds() {
 	}
 }
 
-func saveKey(key []byte) error {
-	if len(key) == 0 {
-		return appSecrets.Delete("llm-api-key")
+func providerSecretName(providerID string) string {
+	// Preserve the pre-provider credential name so settings migrated from the
+	// single-endpoint format keep their existing API key.
+	if providerID == "default" {
+		return "llm-api-key"
 	}
-	return appSecrets.Set("llm-api-key", key)
+	return "llm-api-key:" + providerID
+}
+
+func saveProviderKey(providerID, key string) error {
+	name := providerSecretName(providerID)
+	if key == "" {
+		return appSecrets.Delete(name)
+	}
+	return appSecrets.Set(name, []byte(key))
 }
 func (a *application) testConnection() {
-	if len(a.key) == 0 {
+	key := a.currentKey(a.cfg)
+	if key == "" {
 		a.status = tr("请先保存 API Key")
 		return
 	}
 	a.status = tr("正在通过真实 API 测试连接……")
 	a.busy = true
-	cfg, key := a.cfg, string(a.key)
+	cfg := a.cfg.Clone()
 	go func() {
 		e := testModel(cfg, key)
 		a.window.Update(func() {

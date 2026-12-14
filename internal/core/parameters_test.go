@@ -9,29 +9,30 @@ func parameterValue[T any](v T) *T { return &v }
 
 func TestOptionalModelParametersValidateZeroAndBoundaries(t *testing.T) {
 	c := DefaultConfig()
-	c.Temperature, c.TopP = parameterValue(0.0), parameterValue(0.0)
-	c.PresencePenalty, c.FrequencyPenalty = parameterValue(-2.0), parameterValue(2.0)
-	c.MaxOutputTokens, c.Seed = parameterValue(1), parameterValue(0)
+	m := &c.Models[0]
+	m.Temperature, m.TopP = parameterValue(0.0), parameterValue(0.0)
+	m.PresencePenalty, m.FrequencyPenalty = parameterValue(-2.0), parameterValue(2.0)
+	m.MaxOutputTokens, m.Seed = parameterValue(1), parameterValue(0)
 	for _, effort := range ReasoningEfforts {
-		c.ReasoningEffort = effort
+		m.ReasoningEffort = effort
 		if err := c.Check(); err != nil {
 			t.Fatalf("valid parameters with effort %s: %v", effort, err)
 		}
 	}
-	for _, mutate := range []func(*Config){
-		func(c *Config) { c.Temperature = parameterValue(-0.1) },
-		func(c *Config) { c.Temperature = parameterValue(2.1) },
-		func(c *Config) { c.Temperature = parameterValue(math.NaN()) },
-		func(c *Config) { c.TopP = parameterValue(math.Inf(1)) },
-		func(c *Config) { c.TopP = parameterValue(1.1) },
-		func(c *Config) { c.PresencePenalty = parameterValue(-2.1) },
-		func(c *Config) { c.FrequencyPenalty = parameterValue(2.1) },
-		func(c *Config) { c.MaxOutputTokens = parameterValue(0) },
-		func(c *Config) { c.TokenLimitField = "unknown" },
-		func(c *Config) { c.ReasoningEffort = "unknown" },
+	for _, mutate := range []func(*Model){
+		func(c *Model) { c.Temperature = parameterValue(-0.1) },
+		func(c *Model) { c.Temperature = parameterValue(2.1) },
+		func(c *Model) { c.Temperature = parameterValue(math.NaN()) },
+		func(c *Model) { c.TopP = parameterValue(math.Inf(1)) },
+		func(c *Model) { c.TopP = parameterValue(1.1) },
+		func(c *Model) { c.PresencePenalty = parameterValue(-2.1) },
+		func(c *Model) { c.FrequencyPenalty = parameterValue(2.1) },
+		func(c *Model) { c.MaxOutputTokens = parameterValue(0) },
+		func(c *Model) { c.TokenLimitField = "unknown" },
+		func(c *Model) { c.ReasoningEffort = "unknown" },
 	} {
 		bad := DefaultConfig()
-		mutate(&bad)
+		mutate(&bad.Models[0])
 		if err := bad.Check(); err == nil {
 			t.Fatalf("accepted invalid model parameters: %+v", bad)
 		}

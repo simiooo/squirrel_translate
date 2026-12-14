@@ -21,5 +21,10 @@ try {
         [void]$text.AppendLine("`n===== $($parts[0]) =====")
         foreach ($license in $licenses) { [void]$text.AppendLine([IO.File]::ReadAllText($license.FullName)) }
     }
+    $segmentNotice = Join-Path $root 'scripts\notices-segment.txt'
+    if (Test-Path -LiteralPath $segmentNotice) {
+        [void]$text.AppendLine()
+        [void]$text.AppendLine([IO.File]::ReadAllText($segmentNotice))
+    }
     [IO.File]::WriteAllText((Join-Path $root 'THIRD_PARTY_NOTICES.txt'), $text.ToString(), (New-Object Text.UTF8Encoding($false)))
 } finally { Pop-Location }

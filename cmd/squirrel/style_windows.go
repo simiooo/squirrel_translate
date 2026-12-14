@@ -148,10 +148,27 @@ func plainSelect(c *ui.Context, value *string, options []string, caption ...stri
 }
 
 func selectControl(c *ui.Context, value *string, options []string, arrow bool, caption ...string) ui.Element {
+	return selectControlWithLabels(c, value, options, nil, arrow, caption...)
+}
+
+func formSelectLabeled(c *ui.Context, value *string, options []string, labels map[string]string, caption ...string) ui.Element {
+	s := uiSpacing.Controls
+	return selectControlWithLabels(c, value, options, labels, true, caption...).Margin(0, s.InputX-s.SelectX)
+}
+
+func selectControlWithLabels(c *ui.Context, value *string, options []string, labels map[string]string, arrow bool, caption ...string) ui.Element {
 	t := c.Theme()
 	s := uiSpacing.Controls
+	labelFor := func(option string) string {
+		if labels != nil {
+			if label, ok := labels[option]; ok {
+				return label
+			}
+		}
+		return tr(option)
+	}
 	// Bind the control to a localized display value; persist the original domain value.
-	display := tr(*value)
+	display := labelFor(*value)
 	sel := ui.SelectBase(c, &display)
 	b := sel.Trigger
 	b.Padding(s.SelectY, s.SelectX).Radius(t.Radius).AlignItems(ui.Center)
@@ -166,9 +183,11 @@ func selectControl(c *ui.Context, value *string, options []string, arrow bool, c
 	label := *value
 	if len(caption) > 0 && caption[0] != "" {
 		label = caption[0]
+	} else {
+		label = labelFor(*value)
 	}
 	b.Children(func() {
-		ui.Text(c, tr(label)).SingleLine()
+		ui.Text(c, label).SingleLine()
 		if arrow {
 			ui.Box(c).Size(10, 10).Shrink(0).Draw(func(p *ui.Painter, r ui.Rect) {
 				var path ui.Path
@@ -184,20 +203,21 @@ func selectControl(c *ui.Context, value *string, options []string, arrow bool, c
 		room := max(anchor.Y, height-anchor.Y-anchor.H) - s.MenuOffset - 3*s.MenuInset
 		ui.Scroll(c).MaxHeight(min(280, max(32, room))).MinHeight(0).Children(func() {
 			for _, opt := range options {
-				item := sel.Item(tr(opt)).Label(tr(opt)).Padding(s.MenuItemY, s.MenuItemX).Radius(t.Radius).TextColor(t.Text)
+				text := labelFor(opt)
+				item := sel.Item(text).Label(text).Padding(s.MenuItemY, s.MenuItemX).Radius(t.Radius).TextColor(t.Text)
 				if item.Highlighted() {
 					item.Background(t.SurfaceHover)
 				}
 				if opt == *value {
 					item.Bold().Background(colorToken(c, "Selection")).TextColor(colorToken(c, "SelectionText"))
 				}
-				item.Children(func() { ui.Text(c, tr(opt)).SingleLine() })
+				item.Children(func() { ui.Text(c, text).SingleLine() })
 			}
 		})
 	})
 	if b.Changed() {
 		for _, opt := range options {
-			if tr(opt) == display {
+			if labelFor(opt) == display {
 				*value = opt
 				break
 			}
@@ -252,27 +272,28 @@ func formSelect(c *ui.Context, value *string, options []string, caption ...strin
 }
 
 func iconButton(c *ui.Context, icon, label string, size ...float32) ui.Element {
-	t := c.Theme()
 	buttonSize := uiSpacing.Controls.IconButtonSize
 	if len(size) > 0 {
 		buttonSize = size[0]
 	}
 	b := ui.ButtonBase(c).Label(tr(label)).Tooltip(tr(label)).Size(buttonSize, buttonSize)
-	color := actionAppearance(c, b, neutralAction)
+	color := colorToken(c, "Secondary")
 	b.Radius(iconButtonRadius(buttonSize))
-	if icon == "close" {
+	switch {
+	case b.IsDisabled():
+		color = colorToken(c, "Disabled")
+	case icon == "close":
 		color = colorToken(c, "Close")
-		if b.Hovered() || b.Pressed() {
-			color = colorToken(c, "Text")
-		}
-	}
-	if icon == "star-filled" || icon == "check" {
+	case icon == "star-filled" || icon == "check":
 		color = colorToken(c, "Success")
 	}
+	if !b.IsDisabled() && icon != "star-filled" && icon != "check" && (b.Hovered() || b.Pressed() || b.FocusVisible()) {
+		color = colorToken(c, "Text")
+	}
 	if b.Pressed() {
-		b.Background(t.SurfacePressed)
-	} else if b.Hovered() {
-		b.Background(t.SurfaceHover)
+		b.Background(colorToken(c, "Pressed"))
+	} else if b.Hovered() || b.FocusVisible() {
+		b.Background(colorToken(c, "Hover"))
 	}
 	b.DrawOver(func(p *ui.Painter, r ui.Rect) { drawIcon(p, r, icon, color) })
 	return b
@@ -295,12 +316,32 @@ func primaryIconButton(c *ui.Context, icon, label string) ui.Element {
 	return b
 }
 
+// accentIconButton highlights only the glyph itself. It is used where a filled
+// button would be too heavy for a compact floating surface.
+func accentIconButton(c *ui.Context, icon, label string, size ...float32) ui.Element {
+	buttonSize := uiSpacing.Controls.IconButtonSize
+	if len(size) > 0 {
+		buttonSize = size[0]
+	}
+	b := ui.ButtonBase(c).Label(tr(label)).Tooltip(tr(label)).Size(buttonSize, buttonSize).Radius(iconButtonRadius(buttonSize))
+	color := c.Theme().Accent
+	if b.IsDisabled() {
+		color = colorToken(c, "Disabled")
+	}
+	if b.Pressed() {
+		b.Background(colorToken(c, "Pressed"))
+	} else if b.Hovered() || b.FocusVisible() {
+		b.Background(colorToken(c, "Hover"))
+	}
+	b.DrawOver(func(p *ui.Painter, r ui.Rect) { drawIcon(p, r, icon, color) })
+	return b
+}
+
 func iconButtonRadius(size float32) float32 {
-	return min(size/2, metric("Radius/Icon"))
+	return min(size/2, metric("Radius/Control"))
 }
 
 func pinToggle(c *ui.Context, value *bool, size ...float32) ui.Element {
-	t := c.Theme()
 	buttonSize := uiSpacing.Controls.IconButtonSize
 	if len(size) > 0 {
 		buttonSize = size[0]
@@ -310,16 +351,13 @@ func pinToggle(c *ui.Context, value *bool, size ...float32) ui.Element {
 	icon, label := "pin", tr("置顶")
 	if *value {
 		icon, label = "pinned", tr("取消置顶")
-		color = colorToken(c, "SelectionText")
-		b.Background(colorToken(c, "Selection"))
+		color = c.Theme().Accent
 	}
 	b.Tooltip(tr(label))
-	if b.Hovered() {
-		if *value {
-			b.Background(colorToken(c, "SelectionHover"))
-		} else {
-			b.Background(t.SurfaceHover)
-		}
+	if b.Pressed() {
+		b.Background(colorToken(c, "Pressed"))
+	} else if b.Hovered() || b.FocusVisible() {
+		b.Background(colorToken(c, "Hover"))
 	}
 	b.DrawOver(func(p *ui.Painter, r ui.Rect) { drawIcon(p, r, icon, color) })
 	return b
@@ -428,6 +466,134 @@ func drawIcon(p *ui.Painter, r ui.Rect, name string, color ui.Color) {
 				MoveTo(x+16, y+12).LineTo(x+16, y+16).LineTo(x+12, y+16).
 				MoveTo(x+6, y+16).LineTo(x+2, y+16).LineTo(x+2, y+12).
 				MoveTo(x+6, y+9).LineTo(x+12, y+9).MoveTo(x+9, y+6).LineTo(x+9, y+12)
+		case "plus":
+			path.MoveTo(x+9, y+3).LineTo(x+9, y+15).MoveTo(x+3, y+9).LineTo(x+15, y+9)
+		case "trash":
+			path.MoveTo(x+3, y+5).LineTo(x+15, y+5).MoveTo(x+7, y+3).LineTo(x+11, y+3).
+				MoveTo(x+5, y+5).LineTo(x+5, y+15).LineTo(x+13, y+15).LineTo(x+13, y+5).
+				MoveTo(x+8, y+8).LineTo(x+8, y+12).MoveTo(x+10, y+8).LineTo(x+10, y+12)
+		case "key":
+			path.MoveTo(x+8, y+6).CubeTo(x+3, y+6, x+2, y+9, x+2, y+10).
+				CubeTo(x+2, y+14, x+8, y+15, x+10, y+12).
+				CubeTo(x+11, y+9, x+10, y+6, x+8, y+6).Close()
+			path.MoveTo(x+10, y+10).LineTo(x+16, y+10).MoveTo(x+14, y+10).LineTo(x+14, y+12).
+				MoveTo(x+16, y+10).LineTo(x+16, y+13)
+		case "link":
+			path.MoveTo(x+7, y+6).LineTo(x+5, y+6).CubeTo(x+2, y+6, x+2, y+12, x+5, y+12).LineTo(x+7, y+12)
+			path.MoveTo(x+11, y+6).LineTo(x+13, y+6).CubeTo(x+16, y+6, x+16, y+12, x+13, y+12).LineTo(x+11, y+12)
+			path.MoveTo(x+6, y+9).LineTo(x+12, y+9)
+		case "tag":
+			path.MoveTo(x+3, y+3).LineTo(x+9, y+3).LineTo(x+16, y+10).LineTo(x+10, y+16).LineTo(x+3, y+9).Close()
+			p.Fill(ui.Rect{X: x + 6, Y: y + 6, W: 2, H: 2}, color, 1)
+		case "hash":
+			path.MoveTo(x+7, y+3).LineTo(x+6, y+15).MoveTo(x+12, y+3).LineTo(x+11, y+15)
+			path.MoveTo(x+3, y+7).LineTo(x+15, y+7).MoveTo(x+2, y+11).LineTo(x+14, y+11)
+		case "server":
+			path.MoveTo(x+3, y+4).LineTo(x+15, y+4).LineTo(x+15, y+8).LineTo(x+3, y+8).Close()
+			path.MoveTo(x+3, y+11).LineTo(x+15, y+11).LineTo(x+15, y+15).LineTo(x+3, y+15).Close()
+			p.Fill(ui.Rect{X: x + 5, Y: y + 5.5, W: 2, H: 2}, color, 1)
+			p.Fill(ui.Rect{X: x + 5, Y: y + 12.5, W: 2, H: 2}, color, 1)
+		case "chip":
+			path.MoveTo(x+6, y+6).LineTo(x+12, y+6).LineTo(x+12, y+12).LineTo(x+6, y+12).Close()
+			path.MoveTo(x+9, y+3).LineTo(x+9, y+6).MoveTo(x+9, y+12).LineTo(x+9, y+15).
+				MoveTo(x+3, y+9).LineTo(x+6, y+9).MoveTo(x+12, y+9).LineTo(x+15, y+9)
+		case "sliders":
+			path.MoveTo(x+2, y+5).LineTo(x+16, y+5).MoveTo(x+2, y+9).LineTo(x+16, y+9).MoveTo(x+2, y+13).LineTo(x+16, y+13)
+			p.Fill(ui.Rect{X: x + 5, Y: y + 3.5, W: 3, H: 3}, color, 1.5)
+			p.Fill(ui.Rect{X: x + 10, Y: y + 7.5, W: 3, H: 3}, color, 1.5)
+			p.Fill(ui.Rect{X: x + 6, Y: y + 11.5, W: 3, H: 3}, color, 1.5)
+		case "keyboard":
+			path.MoveTo(x+2, y+5).LineTo(x+16, y+5).LineTo(x+16, y+14).LineTo(x+2, y+14).Close()
+			path.MoveTo(x+5, y+8).LineTo(x+6, y+8).MoveTo(x+8, y+8).LineTo(x+9, y+8).
+				MoveTo(x+11, y+8).LineTo(x+12, y+8).MoveTo(x+13, y+8).LineTo(x+14, y+8).
+				MoveTo(x+5, y+11).LineTo(x+13, y+11)
+		case "palette":
+			path.MoveTo(x+9, y+2).CubeTo(x+4, y+2, x+1, y+5, x+1, y+9).
+				CubeTo(x+1, y+14, x+5, y+16, x+9, y+16).
+				CubeTo(x+11, y+16, x+12, y+14, x+11, y+12).
+				CubeTo(x+10, y+10, x+12, y+8, x+14, y+8).
+				CubeTo(x+16, y+8, x+17, y+6, x+16, y+5).
+				CubeTo(x+14, y+3, x+12, y+2, x+9, y+2).Close()
+			p.Fill(ui.Rect{X: x + 5, Y: y + 6, W: 2, H: 2}, color, 1)
+			p.Fill(ui.Rect{X: x + 9, Y: y + 4, W: 2, H: 2}, color, 1)
+			p.Fill(ui.Rect{X: x + 13, Y: y + 6, W: 2, H: 2}, color, 1)
+		case "download":
+			path.MoveTo(x+9, y+2).LineTo(x+9, y+12).MoveTo(x+5, y+8).LineTo(x+9, y+12).LineTo(x+13, y+8)
+			path.MoveTo(x+3, y+15).LineTo(x+15, y+15)
+		case "signal":
+			path.MoveTo(x+3, y+5).CubeTo(x+6, y+2, x+12, y+2, x+15, y+5)
+			path.MoveTo(x+5, y+8).CubeTo(x+7, y+6, x+11, y+6, x+13, y+8)
+			path.MoveTo(x+7, y+11).CubeTo(x+8, y+10, x+10, y+10, x+11, y+11)
+			p.Fill(ui.Rect{X: x + 8, Y: y + 13, W: 2, H: 2}, color, 1)
+		case "thermometer":
+			path.MoveTo(x+8, y+3).CubeTo(x+6, y+3, x+6, y+5, x+6, y+6).
+				LineTo(x+6, y+11).CubeTo(x+6, y+15, x+12, y+15, x+12, y+11).
+				LineTo(x+12, y+6).CubeTo(x+12, y+4, x+10, y+3, x+8, y+3).Close()
+			path.MoveTo(x+9, y+7).LineTo(x+9, y+12)
+		case "bolt":
+			path.MoveTo(x+10, y+1).LineTo(x+4, y+10).LineTo(x+8, y+10).LineTo(x+7, y+17).
+				LineTo(x+14, y+7).LineTo(x+10, y+7).Close()
+		case "layers":
+			path.MoveTo(x+2, y+6).LineTo(x+9, y+3).LineTo(x+16, y+6).LineTo(x+9, y+9).Close()
+			path.MoveTo(x+2, y+10).LineTo(x+9, y+13).LineTo(x+16, y+10)
+			path.MoveTo(x+2, y+14).LineTo(x+9, y+17).LineTo(x+16, y+14)
+		case "shuffle":
+			path.MoveTo(x+2, y+5).LineTo(x+7, y+5).LineTo(x+11, y+13).LineTo(x+16, y+13)
+			path.MoveTo(x+2, y+13).LineTo(x+7, y+13).LineTo(x+11, y+5).LineTo(x+16, y+5)
+			path.MoveTo(x+14, y+3).LineTo(x+16, y+5).LineTo(x+14, y+7)
+			path.MoveTo(x+14, y+11).LineTo(x+16, y+13).LineTo(x+14, y+15)
+		case "plug":
+			path.MoveTo(x+8, y+2).LineTo(x+8, y+7).MoveTo(x+12, y+2).LineTo(x+12, y+7)
+			path.MoveTo(x+5, y+7).LineTo(x+15, y+7).LineTo(x+15, y+10).
+				CubeTo(x+15, y+13, x+13, y+14, x+11, y+14).LineTo(x+9, y+14).
+				CubeTo(x+7, y+14, x+5, y+13, x+5, y+10).Close()
+			path.MoveTo(x+10, y+14).LineTo(x+10, y+17)
+		case "clock":
+			path.MoveTo(x+9, y+2).CubeTo(x+4, y+2, x+2, y+5, x+2, y+9).
+				CubeTo(x+2, y+14, x+5, y+16, x+9, y+16).
+				CubeTo(x+14, y+16, x+16, y+13, x+16, y+9).
+				CubeTo(x+16, y+4, x+13, y+2, x+9, y+2).Close()
+			path.MoveTo(x+9, y+5).LineTo(x+9, y+9).LineTo(x+12, y+11)
+		case "code":
+			path.MoveTo(x+6, y+4).LineTo(x+2, y+9).LineTo(x+6, y+14)
+			path.MoveTo(x+12, y+4).LineTo(x+16, y+9).LineTo(x+12, y+14)
+		case "info":
+			path.MoveTo(x+9, y+2).CubeTo(x+4, y+2, x+2, y+5, x+2, y+9).
+				CubeTo(x+2, y+14, x+5, y+16, x+9, y+16).
+				CubeTo(x+14, y+16, x+16, y+13, x+16, y+9).
+				CubeTo(x+16, y+4, x+13, y+2, x+9, y+2).Close()
+			path.MoveTo(x+9, y+8).LineTo(x+9, y+12)
+			p.Fill(ui.Rect{X: x + 8, Y: y + 5, W: 2, H: 1.5}, color, 1)
+		case "search":
+			path.MoveTo(x+8, y+2).CubeTo(x+4, y+2, x+2, y+4, x+2, y+8).
+				CubeTo(x+2, y+12, x+4, y+14, x+8, y+14).
+				CubeTo(x+12, y+14, x+14, y+12, x+14, y+8).
+				CubeTo(x+14, y+4, x+12, y+2, x+8, y+2).Close()
+			path.MoveTo(x+12, y+12).LineTo(x+16, y+16)
+		case "cursor":
+			path.MoveTo(x+5, y+2).LineTo(x+5, y+15).LineTo(x+8, y+12).LineTo(x+11, y+17).
+				LineTo(x+13, y+16).LineTo(x+10, y+11).LineTo(x+14, y+11).Close()
+		case "filter":
+			path.MoveTo(x+2, y+3).LineTo(x+16, y+3).LineTo(x+10, y+10).LineTo(x+10, y+15).
+				LineTo(x+8, y+16).LineTo(x+8, y+10).Close()
+		case "power":
+			path.MoveTo(x+9, y+2).LineTo(x+9, y+9)
+			path.MoveTo(x+5, y+5).CubeTo(x+2, y+7, x+2, y+12, x+5, y+14).
+				CubeTo(x+8, y+17, x+12, y+16, x+14, y+13).
+				CubeTo(x+16, y+10, x+15, y+6, x+13, y+5)
+		case "window":
+			path.MoveTo(x+2, y+4).LineTo(x+16, y+4).LineTo(x+16, y+15).LineTo(x+2, y+15).Close()
+			path.MoveTo(x+2, y+7).LineTo(x+16, y+7)
+		case "eye", "eye-off":
+			path.MoveTo(x+1, y+9).CubeTo(x+4, y+4, x+14, y+4, x+17, y+9).
+				CubeTo(x+14, y+14, x+4, y+14, x+1, y+9).Close()
+			path.MoveTo(x+9, y+6).CubeTo(x+6.5, y+6, x+6, y+7, x+6, y+9).
+				CubeTo(x+6, y+11.5, x+7.5, y+13, x+9, y+13).
+				CubeTo(x+11, y+13, x+12.5, y+11.5, x+12.5, y+9).
+				CubeTo(x+12.5, y+7, x+11, y+6, x+9, y+6).Close()
+			if name == "eye-off" {
+				path.MoveTo(x+2, y+2).LineTo(x+16, y+16)
+			}
 		}
 		p.StrokePath(&path, 1.65, color)
 	})

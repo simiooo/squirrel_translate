@@ -31,16 +31,16 @@ const (
 )
 
 var (
-	gdi32                    = windows.NewLazySystemDLL("gdi32.dll")
-	procGetSystemMetrics     = user32.NewProc("GetSystemMetrics")
-	procGetDC                = user32.NewProc("GetDC")
-	procReleaseDC            = user32.NewProc("ReleaseDC")
-	procCreateCompatibleDC   = gdi32.NewProc("CreateCompatibleDC")
-	procDeleteDC             = gdi32.NewProc("DeleteDC")
-	procCreateDIBSection     = gdi32.NewProc("CreateDIBSection")
-	procSelectObject         = gdi32.NewProc("SelectObject")
-	procDeleteObject         = gdi32.NewProc("DeleteObject")
-	procBitBlt               = gdi32.NewProc("BitBlt")
+	gdi32                  = windows.NewLazySystemDLL("gdi32.dll")
+	procGetSystemMetrics   = user32.NewProc("GetSystemMetrics")
+	procGetDC              = user32.NewProc("GetDC")
+	procReleaseDC          = user32.NewProc("ReleaseDC")
+	procCreateCompatibleDC = gdi32.NewProc("CreateCompatibleDC")
+	procDeleteDC           = gdi32.NewProc("DeleteDC")
+	procCreateDIBSection   = gdi32.NewProc("CreateDIBSection")
+	procSelectObject       = gdi32.NewProc("SelectObject")
+	procDeleteObject       = gdi32.NewProc("DeleteObject")
+	procBitBlt             = gdi32.NewProc("BitBlt")
 )
 
 type bitmapInfoHeader struct {
@@ -196,6 +196,31 @@ func MapOverlayRegion(x0, y0, x1, y1, viewW, viewH float32, screenBounds core.Re
 		Y:      screenBounds.Y + py0,
 		Width:  px1 - px0,
 		Height: py1 - py0,
+	}
+}
+
+// ExpandedCaptureRegion makes a wider context crop around the selected
+// region. The padding is proportional to the selection, with a minimum that
+// keeps nearby lines visible and a maximum that avoids paying for the whole
+// screen. The result always stays inside screenBounds and contains region.
+func ExpandedCaptureRegion(region, screenBounds core.Rect) core.Rect {
+	if region.Width <= 0 || region.Height <= 0 || screenBounds.Width <= 0 || screenBounds.Height <= 0 {
+		return region
+	}
+	x0, y0 := max(region.X, screenBounds.X), max(region.Y, screenBounds.Y)
+	x1 := min(region.X+region.Width, screenBounds.X+screenBounds.Width)
+	y1 := min(region.Y+region.Height, screenBounds.Y+screenBounds.Height)
+	if x1 <= x0 || y1 <= y0 {
+		return region
+	}
+	width, height := x1-x0, y1-y0
+	padX := max(120, min(480, width/2))
+	padY := max(120, min(360, height/2))
+	return core.Rect{
+		X:      max(screenBounds.X, x0-padX),
+		Y:      max(screenBounds.Y, y0-padY),
+		Width:  min(screenBounds.X+screenBounds.Width, x1+padX) - max(screenBounds.X, x0-padX),
+		Height: min(screenBounds.Y+screenBounds.Height, y1+padY) - max(screenBounds.Y, y0-padY),
 	}
 }
 

@@ -33,8 +33,7 @@ func TestVisionStreamSendsMultimodalImagePayload(t *testing.T) {
 			}))
 			defer server.Close()
 
-			cfg := core.DefaultConfig()
-			cfg.Endpoint = server.URL
+			cfg := testConfig(server.URL)
 			var gotText, gotThought string
 			err := Stream(context.Background(), Request{
 				Selection: core.Selection{ImagePNG: pngSample, Locale: "zh-CN", Bounds: core.Rect{Width: 120, Height: 60}},
@@ -83,6 +82,92 @@ func TestVisionStreamSendsMultimodalImagePayload(t *testing.T) {
 	}
 }
 
+func TestVisionStreamSendsContextImageAndTaggedSource(t *testing.T) {
+	selected := []byte("selected")
+	contextImage := []byte("context")
+	var captured map[string]any
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if err := json.NewDecoder(r.Body).Decode(&captured); err != nil {
+			t.Error(err)
+		}
+		w.Header().Set("Content-Type", "text/event-stream")
+		for _, chunk := range []string{
+			"<source>\n第一行\n第",
+			"二行\n</sour",
+			"ce>\n<trans",
+			"lation>\n译文 **粗体**",
+			"</trans",
+			"lation>",
+		} {
+			sse(w, map[string]string{"content": chunk}, "")
+		}
+		sse(w, map[string]string{}, "stop")
+		fmt.Fprint(w, "data: [DONE]\n\n")
+	}))
+	defer server.Close()
+
+	var source, text string
+	err := Stream(context.Background(), Request{
+		Selection: core.Selection{ImagePNG: selected, ContextImagePNG: contextImage, Locale: "zh-CN"},
+		Mode:      "image",
+		Target:    "简体中文",
+		Config:    testConfig(server.URL),
+		Key:       "test-vision-key",
+	}, func(e Event) {
+		switch e.Kind {
+		case "source":
+			source += e.Text
+		case "text":
+			text += e.Text
+		}
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if source != "第一行\n第二行" || text != "译文 **粗体**" {
+		t.Fatalf("unexpected tagged result: source=%q text=%q", source, text)
+	}
+	msgs := captured["messages"].([]any)
+	system := msgs[0].(map[string]any)["content"].(string)
+	userParts := msgs[1].(map[string]any)["content"].([]any)
+	if len(userParts) != 3 {
+		t.Fatalf("expected text plus two images, got %d parts", len(userParts))
+	}
+	firstImage := userParts[1].(map[string]any)["image_url"].(map[string]any)["url"].(string)
+	secondImage := userParts[2].(map[string]any)["image_url"].(map[string]any)["url"].(string)
+	if firstImage != "data:image/png;base64,"+base64.StdEncoding.EncodeToString(selected) ||
+		secondImage != "data:image/png;base64,"+base64.StdEncoding.EncodeToString(contextImage) {
+		t.Fatalf("selected and context images were sent in the wrong order: %q then %q", firstImage, secondImage)
+	}
+	textPayload := userParts[0].(map[string]any)["text"].(string)
+	if !strings.Contains(system, "Image 1 is the selected image") ||
+		!strings.Contains(system, "image 2 is an expanded context view") ||
+		!strings.Contains(system, "<source>") ||
+		!strings.Contains(textPayload, `"context_image"`) {
+		t.Fatalf("prompt does not distinguish selected and context images: system=%q payload=%q", system, textPayload)
+	}
+}
+
+func TestClassifyImageOutputRecognizesSourceTags(t *testing.T) {
+	for _, input := range []string{"<source>", "  \uFEFF<SOURCE>\n"} {
+		kind, _, decided := classifyImageOutput([]byte(input))
+		if !decided || kind != imageOutputSource {
+			t.Fatalf("classify %q = kind=%v decided=%v", input, kind, decided)
+		}
+	}
+	for _, prefix := range []string{"<s", "<sou", "<sourc", "<SOURCE"} {
+		if kind, _, decided := classifyImageOutput([]byte(prefix)); decided {
+			t.Fatalf("partial source prefix %q decided too early as %v", prefix, kind)
+		}
+	}
+	if kind, payload, decided := classifyImageOutput([]byte("<source>\nhello")); !decided || kind != imageOutputSource || string(payload) != "\nhello" {
+		t.Fatalf("source payload lost: kind=%v payload=%q decided=%v", kind, payload, decided)
+	}
+	if kind, _, decided := classifyImageOutput([]byte("<table>not our tag")); !decided || kind != imageOutputText {
+		t.Fatalf("ordinary HTML was misclassified as a source block: kind=%v decided=%v", kind, decided)
+	}
+}
+
 func TestVisionWordScreenshotStreamsCompactDictionary(t *testing.T) {
 	var prompt string
 	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
@@ -105,8 +190,7 @@ func TestVisionWordScreenshotStreamsCompactDictionary(t *testing.T) {
 	}))
 	defer server.Close()
 
-	cfg := core.DefaultConfig()
-	cfg.Endpoint = server.URL
+	cfg := testConfig(server.URL)
 	var snapshots []core.Dictionary
 	var kinds []string
 	err := Stream(context.Background(), Request{
@@ -164,8 +248,7 @@ func TestVisionFencedWordScreenshotUsesDictionaryRenderer(t *testing.T) {
 	}))
 	defer server.Close()
 
-	cfg := core.DefaultConfig()
-	cfg.Endpoint = server.URL
+	cfg := testConfig(server.URL)
 	var snapshots []core.Dictionary
 	var kinds []string
 	var texts []string
@@ -204,8 +287,7 @@ func TestVisionDictionaryRequiresRecognizedWord(t *testing.T) {
 		fmt.Fprint(w, "data: [DONE]\n\n")
 	}))
 	defer server.Close()
-	cfg := core.DefaultConfig()
-	cfg.Endpoint = server.URL
+	cfg := testConfig(server.URL)
 	if err := Stream(context.Background(), Request{Selection: core.Selection{ImagePNG: []byte{1}}, Mode: "image", Target: "简体中文", Config: cfg, Key: "test-vision-key"}, func(Event) {}); err == nil {
 		t.Fatal("screenshot dictionary without a recognized word was accepted")
 	}
@@ -231,5 +313,20 @@ func TestVisionDemoModeStreamsAndHonorsCancel(t *testing.T) {
 	}
 	if !strings.Contains(text, "320 × 180") {
 		t.Fatalf("demo image output missing dimensions: %q", text)
+	}
+}
+
+func TestVisionRequiresVisionCapableModel(t *testing.T) {
+	cfg := core.DefaultConfig()
+	activeModel(&cfg).Vision = false
+	err := Stream(context.Background(), Request{
+		Selection: core.Selection{ImagePNG: []byte{1, 2, 3}},
+		Mode:      "image",
+		Target:    "简体中文",
+		Config:    cfg,
+		Key:       "test-vision-key",
+	}, func(Event) {})
+	if err == nil || !strings.Contains(err.Error(), "图片输入") {
+		t.Fatalf("image request reached a model without image support: %v", err)
 	}
 }

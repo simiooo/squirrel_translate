@@ -17,33 +17,33 @@ func parameterValue[T any](v T) *T { return &v }
 func TestConfiguredParametersReachStreamingWireWithoutLosingZero(t *testing.T) {
 	keys := []string{"temperature", "top_p", "presence_penalty", "frequency_penalty", "seed", "reasoning_effort", "max_tokens", "max_completion_tokens"}
 	for _, tc := range []struct {
-		name  string
-		setup func(*core.Config)
-		want  map[string]any
-		word  bool
+		name           string
+		setup          func(*core.Model)
+		structuredMode string
+		want           map[string]any
+		word           bool
 	}{
-		{name: "provider defaults", setup: func(*core.Config) {}, want: map[string]any{}},
-		{name: "explicit zero", setup: func(c *core.Config) {
+		{name: "provider defaults", setup: func(*core.Model) {}, want: map[string]any{}},
+		{name: "explicit zero", setup: func(c *core.Model) {
 			c.Temperature, c.TopP = parameterValue(0.0), parameterValue(0.0)
 			c.PresencePenalty, c.FrequencyPenalty = parameterValue(0.0), parameterValue(0.0)
 			c.Seed = parameterValue(0)
 			c.ReasoningEffort = "none"
 		}, want: map[string]any{"temperature": 0.0, "top_p": 0.0, "presence_penalty": 0.0, "frequency_penalty": 0.0, "seed": 0.0, "reasoning_effort": "none"}},
-		{name: "legacy limit and sampling", setup: func(c *core.Config) {
+		{name: "legacy limit and sampling", setup: func(c *core.Model) {
 			c.Temperature, c.TopP = parameterValue(0.2), parameterValue(0.95)
 			c.PresencePenalty, c.FrequencyPenalty = parameterValue(-0.25), parameterValue(0.5)
 			c.MaxOutputTokens, c.Seed = parameterValue(4096), parameterValue(42)
 			c.ReasoningEffort = "high"
 		}, want: map[string]any{"temperature": 0.2, "top_p": 0.95, "presence_penalty": -0.25, "frequency_penalty": 0.5, "max_tokens": 4096.0, "seed": 42.0, "reasoning_effort": "high"}},
-		{name: "completion limit", setup: func(c *core.Config) {
+		{name: "completion limit", setup: func(c *core.Model) {
 			c.MaxOutputTokens = parameterValue(8192)
 			c.TokenLimitField = "max_completion_tokens"
 			c.ReasoningEffort = "max"
 		}, want: map[string]any{"max_completion_tokens": 8192.0, "reasoning_effort": "max"}},
-		{name: "dictionary keeps response format", setup: func(c *core.Config) {
+		{name: "dictionary keeps response format", setup: func(c *core.Model) {
 			c.Temperature = parameterValue(0.0)
-			c.StructuredMode = "json_object"
-		}, want: map[string]any{"temperature": 0.0}, word: true},
+		}, structuredMode: "json_object", want: map[string]any{"temperature": 0.0}, word: true},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			var payload map[string]any
@@ -69,9 +69,11 @@ func TestConfiguredParametersReachStreamingWireWithoutLosingZero(t *testing.T) {
 				fmt.Fprint(w, "data: [DONE]\n\n")
 			}))
 			defer server.Close()
-			cfg := core.DefaultConfig()
-			cfg.Endpoint = server.URL
-			tc.setup(&cfg)
+			cfg := testConfig(server.URL)
+			tc.setup(activeModel(&cfg))
+			if tc.structuredMode != "" {
+				cfg.StructuredMode = tc.structuredMode
+			}
 			mode := "sentence"
 			if tc.word {
 				mode = "word"

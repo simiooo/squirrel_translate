@@ -128,12 +128,7 @@ func (a *application) floatingNavigation(c *ui.Context) {
 			b := ui.ButtonBase(c).Label(tr("导航：")+label).Tooltip(tr(label)).Size(size, size).Radius(metric("Radius/Control"))
 			color := actionAppearance(c, b, neutralAction)
 			if a.tab == i {
-				color = colorToken(c, "ActiveText")
-				bg := "Active"
-				if b.Hovered() {
-					bg = "ActiveHover"
-				}
-				b.Background(colorToken(c, bg))
+				color = c.Theme().Accent
 			}
 			b.DrawOver(func(p *ui.Painter, r ui.Rect) { drawIcon(p, r, icon, color) })
 			if b.Clicked() {
@@ -183,7 +178,7 @@ func (a *application) home(c *ui.Context) {
 				})
 				if a.workspace == nil {
 					ui.Column(c).Grow(1).AlignItems(ui.Center).Justify(ui.Center).Gap(metric("Space/8")).Children(func() {
-						ui.Box(c).Size(metric("Space/32"), metric("Space/32")).Radius(metric("Radius/Icon")).Background(c.Theme().Background).Draw(func(p *ui.Painter, r ui.Rect) {
+						ui.Box(c).Size(metric("Space/32"), metric("Space/32")).Draw(func(p *ui.Painter, r ui.Rect) {
 							drawIcon(p, r, "globe", colorToken(c, "Muted"))
 						})
 						ui.Text(c, tr("译文")).FontSize(metric("Type/Reading")).TextColor(colorToken(c, "Muted"))
@@ -323,6 +318,7 @@ func (a *application) setInputImage(data []byte) error {
 		a.stopSpeech(a.workspace)
 		a.workspace.closed = true
 		a.workspace.cancel()
+		a.workspace.sourceHover.release()
 		a.workspace = nil
 	}
 	a.input = ""
@@ -382,7 +378,7 @@ func normalizeInputImage(data []byte) ([]byte, *ui.Bitmap, error) {
 func (a *application) startWorkspace() {
 	if len(a.inputImagePNG) > 0 {
 		x, y := native.Cursor()
-		a.openImageTranslation(a.inputImagePNG, core.Rect{X: x, Y: y, Width: 1, Height: 1}, a.target, tr("图片输入"))
+		a.openImageTranslation(a.inputImagePNG, nil, core.Rect{X: x, Y: y, Width: 1, Height: 1}, a.target, tr("图片输入"))
 		return
 	}
 	if !core.HasText(a.input) {
@@ -392,112 +388,10 @@ func (a *application) startWorkspace() {
 		a.stopSpeech(a.workspace)
 		a.workspace.closed = true
 		a.workspace.cancel()
+		a.workspace.sourceHover.release()
 	}
 	s := &translation{app: a, window: a.window, embedded: true, selection: core.Selection{Text: limitText(a.input, 12000), Locale: native.Locale(), Source: "手动输入"},
 		modeChoice: a.mode, targetChoice: a.target, includeContext: a.cfg.IncludeContext, demo: a.demo, cancel: func() {}}
 	a.workspace = s
 	s.run()
-}
-
-func (a *application) settings(c *ui.Context) {
-	t := minimalTheme(c)
-	s := uiSpacing.Main
-	ui.Column(c).Grow(1).MinHeight(0).Padding(s.InsetY, s.InsetX, s.InsetY, a.contentInsetX(c)).Gap(s.HeaderGap).Children(func() {
-		pageHeading(c, tr("设置"), nil)
-		ui.Row(c).AlignSelf(ui.Start).Padding(3).Gap(2).Radius(metric("Radius/Card")).Background(t.Background).Children(func() {
-			for i, label := range []string{tr("模型"), tr("翻译"), tr("快捷键"), tr("外观"), tr("更新")} {
-				b := textButton(c, label).Label(tr("设置：")+label).Padding(4, 10).MinHeight(28).Radius(metric("Radius/Control"))
-				if i == a.settingsTab {
-					bg := "Active"
-					if b.Hovered() {
-						bg = "ActiveHover"
-					}
-					b.TextColor(colorToken(c, "ActiveText")).Background(colorToken(c, bg)).Bold()
-				}
-				if b.Clicked() {
-					a.settingsTab = i
-				}
-			}
-		})
-		ui.Scroll(c).Grow(1).MinHeight(0).Children(func() {
-			ui.Column(c).MaxWidth(metric("Layout/SettingsMaxWidth")).Gap(s.SectionGap).Children(func() {
-				section := func(title string, body func()) {
-					ui.Column(c).Gap(metric("Space/8")).Children(func() {
-						sectionTitle(c, title)
-						surfaceCard(c, metric("Space/12"), body)
-					})
-				}
-				switch a.settingsTab {
-				case 4:
-					section(tr("软件更新"), func() { a.updateSettings(c) })
-				case 0:
-					section(tr("连接"), func() {
-						formRow(c, tr("接口"), func() { field(c, &a.draft.Endpoint, "https://api.example.com/v1").Label(tr("API 地址")).Grow(1) })
-						formRow(c, tr("模型"), func() { field(c, &a.draft.Model, tr("模型名称")).Label(tr("模型名称")).Grow(1) })
-						formRow(c, "API Key", func() { field(c, &a.keyDraft, "").Password().Label("API Key").Grow(1) })
-					})
-					section(tr("生成"), func() {
-						a.modelSettings(c)
-						ui.Row(c).Margin(0, -uiSpacing.Controls.ButtonX).Children(func() {
-							disclosure(c, tr("连接选项"), &a.advanced)
-						})
-						if a.advanced {
-							formRow(c, tr("超时（秒）"), func() { field(c, &a.timeoutDraft, "90").Label(tr("请求超时")).Grow(1) })
-							formRow(c, tr("输出格式"), func() {
-								formSelect(c, &a.draft.StructuredMode, []string{"prompt", "json_object", "json_schema"}).Label(tr("结构化输出")).Grow(1)
-							})
-						}
-					})
-				case 1:
-					section(tr("语言"), func() {
-						formRow(c, tr("首选语言"), func() { formSelect(c, &a.draft.PrimaryLanguage, core.Languages[1:]).Label(tr("首选语言")).Grow(1) })
-						formRow(c, tr("第二语言"), func() {
-							formSelect(c, &a.draft.SecondaryLanguage, core.Languages[1:]).Label(tr("第二语言")).Grow(1)
-						})
-					})
-					section(tr("划词"), func() {
-						check(c, &a.draft.AutoCapture, tr("自动划词"))
-						check(c, &a.draft.IncludeContext, tr("附带上下文"))
-						formRow(c, tr("排除应用"), func() { field(c, &a.draft.ExcludedApps, "app.exe, other.exe").Label(tr("排除应用")).Grow(1) })
-					})
-				case 2:
-					section(tr("快捷键与启动"), func() {
-						formRow(c, tr("划词翻译"), func() { field(c, &a.draft.Shortcut, "Ctrl+Alt+T").Label(tr("全局快捷键")).Grow(1) })
-						formRow(c, tr("截图翻译"), func() { field(c, &a.draft.ScreenshotShortcut, "Ctrl+Alt+S").Label(tr("截图翻译快捷键")).Grow(1) })
-						ui.Text(c, tr("留空可禁用截图翻译快捷键")).FontSize(metric("Type/Body")).TextColor(colorToken(c, "Muted"))
-						if check(c, &a.openAtLogin, tr("开机启动")).Changed() {
-							if err := mygo.App.SetOpenAtLogin(a.openAtLogin); err != nil {
-								a.openAtLogin = !a.openAtLogin
-								a.status = tr("开机启动设置失败：") + err.Error()
-							}
-						}
-					})
-				case 3:
-					section(tr("语言"), func() {
-						formRow(c, tr("界面语言"), func() {
-							formSelect(c, &a.draft.UILanguage, []string{"system", "zh-CN", "en"}).Label(tr("界面语言")).Grow(1)
-						})
-						ui.Text(c, tr("保存后应用界面语言；不影响翻译目标语言")).FontSize(metric("Type/Body")).TextColor(colorToken(c, "Muted"))
-					})
-					section(tr("主题"), func() {
-						formRow(c, tr("外观"), func() {
-							formSelect(c, &a.draft.Appearance, []string{"跟随系统", "浅色", "深色"}).Label(tr("应用主题")).Grow(1)
-						})
-						ui.Text(c, tr("窗口与浮层使用同一主题")).FontSize(metric("Type/Body")).TextColor(colorToken(c, "Muted"))
-					})
-					section(tr("窗口"), func() {
-						check(c, &a.draft.RememberPopupPosition, tr("记住浮窗位置与尺寸"))
-					})
-				}
-			})
-		})
-		ui.Row(c).Justify(ui.End).Gap(metric("Space/8")).Children(func() {
-			if a.settingsTab != 4 && primaryButton(c, tr("保存")).Label(tr("保存设置")).Clicked() {
-				a.saveSettings()
-			}
-			if a.settingsTab == 0 && textButton(c, tr("测试连接")).Tooltip(tr("使用已保存配置发送测试请求")).Disabled(a.busy).Clicked() {
-				a.testConnection()
-			}
-		})
-	})
 }

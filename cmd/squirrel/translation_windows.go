@@ -41,6 +41,7 @@ type translation struct {
 	body                                       ui.ListState
 	md                                         markdown.Options
 	loading                                    thoughtLine
+	sourceHover                                sourceState
 	unsub                                      []func()
 	geomMu                                     sync.RWMutex
 	viewW, viewH                               float32
@@ -134,6 +135,7 @@ func (a *application) newTranslation(sel core.Selection, mode, target string, st
 			s.text = ""
 			s.reasoning = ""
 			s.loading = thoughtLine{}
+			s.sourceHover.release()
 			s.dictionary = nil
 			s.selection = core.Selection{}
 			s.md = markdown.Options{}
@@ -161,6 +163,9 @@ func (a *application) newTranslation(sel core.Selection, mode, target string, st
 }
 
 func (s *translation) allowWindowDrag(dipX, dipY float32) bool {
+	if s.sourceHover.open {
+		return false
+	}
 	s.geomMu.RLock()
 	vw, vh := s.viewW, s.viewH
 	s.geomMu.RUnlock()
@@ -211,6 +216,7 @@ func (s *translation) run() {
 	if s.app != nil {
 		s.app.stopSpeech(s)
 	}
+	s.sourceHover.closeLookup()
 	s.cancel()
 	s.generation++
 	generation := s.generation
@@ -228,9 +234,9 @@ func (s *translation) run() {
 	s.body = ui.ListState{FollowEnd: true}
 	s.mode = core.ResolveMode(s.selection.Text, s.modeChoice)
 	s.target = core.Target(s.selection.Text, s.targetChoice, s.app.cfg)
-	cfg := s.app.cfg
+	cfg := s.app.cfg.Clone()
 	cfg.IncludeContext = s.includeContext
-	req := llm.Request{Selection: s.selection, Mode: s.mode, Target: s.target, Config: cfg, Key: string(s.app.key), Demo: s.demo}
+	req := llm.Request{Selection: s.selection, Mode: s.mode, Target: s.target, Config: cfg, Key: s.app.currentKey(cfg), Demo: s.demo}
 	w := s.window
 	go func() {
 		updates := &streamUpdates{interval: thoughtRefresh, cancel: cancel, emit: func(e llm.Event) {
@@ -336,6 +342,12 @@ func (s *translation) view(c *ui.Context) {
 			inset = space.InsetX
 			contentY = metric("Space/12") + metric("Control/Height") + metric("Space/4")
 		}
+		listTop := contentY
+		if s.mode == "sentence" && core.HasText(s.selection.Text) {
+			sourceMax := min(200, max(24, vh*0.28))
+			s.sourceArea(c, inset, contentY, sourceMax)
+			listTop = space.ContentY
+		}
 		ui.List(c, &s.body, 1, func(i int) {
 			if !s.done && !s.answerStarted {
 				contentWidth := max(1, vw-2*inset)
@@ -348,7 +360,7 @@ func (s *translation) view(c *ui.Context) {
 			if s.err != "" {
 				failure(c, s.err)
 			}
-		}).Grow(1).MinHeight(space.BodyMinHeight).Padding(contentY, inset)
+		}).Grow(1).MinHeight(space.BodyMinHeight).Padding(listTop, inset)
 		if s.notice != "" {
 			ui.Text(c, s.notice).FontSize(metric("Type/Body")).Padding(space.FooterY, inset).MaxHeight(50).TextColor(statusColor(c, s.notice))
 		}
@@ -358,13 +370,13 @@ func (s *translation) view(c *ui.Context) {
 		}
 		ui.Row(c).Padding(space.FooterY, inset, footerBottom).Gap(space.ActionGap).AlignItems(ui.Center).Children(func() {
 			if s.err != "" {
-				if textButton(c, tr("模型设置"), "settings").Clicked() && s.app != nil {
+				if iconButton(c, "settings", tr("模型设置")).Clicked() && s.app != nil {
 					s.app.tab = 2
 					s.app.settingsTab = 0
 					s.app.window.Show()
 				}
 				ui.Spacer(c)
-				if primaryButton(c, tr("重试"), "refresh").Clicked() {
+				if primaryIconButton(c, "refresh", tr("重试")).Clicked() {
 					s.run()
 				}
 				return
@@ -448,6 +460,39 @@ func (s *translation) result(c *ui.Context) {
 	if s.note != "" {
 		ui.Text(c, s.note).Label(tr("已有备注")).FontSize(metric("Type/Body")).TextColor(c.Theme().TextMuted).Selectable()
 	}
+}
+
+func (s *translation) sourceTarget() string {
+	if s.target != "" {
+		return s.target
+	}
+	cfg := core.DefaultConfig()
+	if s.app != nil {
+		cfg = s.app.cfg
+	}
+	return core.Target(s.selection.Text, s.targetChoice, cfg)
+}
+
+func (s *translation) sourceArea(c *ui.Context, inset, top, maxHeight float32) {
+	if s.mode != "sentence" || strings.TrimSpace(s.selection.Text) == "" {
+		return
+	}
+	ui.Column(c).Shrink(0).Padding(top, inset, 0, inset).Children(func() {
+		ui.Scroll(c).MaxHeight(maxHeight).MinHeight(0).Shrink(0).Children(func() {
+			s.sourceHover.view(c, sourceView{
+				app:         s.app,
+				window:      s.window,
+				text:        s.selection.Text,
+				reference:   s.text,
+				target:      s.sourceTarget(),
+				locale:      s.selection.Locale,
+				source:      s.selection.Source,
+				bounds:      s.selection.Bounds,
+				demo:        s.demo,
+				interactive: true,
+			})
+		})
+	})
 }
 
 func viewDictionary(c *ui.Context, d *core.Dictionary, speak func(word, language string)) {

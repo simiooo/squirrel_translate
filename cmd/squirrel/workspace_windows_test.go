@@ -8,6 +8,7 @@ import (
 	"fmt"
 	"image"
 	"image/png"
+	"math"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -49,6 +50,100 @@ func TestWorkspaceNavigationAndSettingsRemainReachable(t *testing.T) {
 			}
 		}
 		_ = tt.Click("导航：翻译")
+	}
+}
+
+func TestModelSettingsSwitchProviderAndModel(t *testing.T) {
+	a := &application{cfg: core.DefaultConfig(), draft: core.DefaultConfig(), mode: "自动", target: "自动", timeoutDraft: "90"}
+	tt := ui.NewTester(a.view, 1040, 704)
+	if err := tt.Click("设置"); err != nil {
+		t.Fatal(err)
+	}
+	tt.Frame()
+	if err := tt.Click("添加服务商"); err != nil {
+		t.Fatal(err)
+	}
+	tt.Frame()
+	if err := tt.Click("OpenAI"); err != nil {
+		t.Fatal(err)
+	}
+	tt.Frame()
+	provider, model, err := a.draft.ActiveModel()
+	if err != nil || provider.ID != "openai" || model.ModelID != "gpt-5.4" {
+		t.Fatalf("adding a preset provider did not select its first model: provider=%+v model=%+v err=%v", provider, model, err)
+	}
+	if err := tt.Click("添加模型"); err != nil {
+		t.Fatal(err)
+	}
+	tt.Frame()
+	if err := tt.Click("GPT-5.4 mini"); err != nil {
+		t.Fatal(err)
+	}
+	tt.Frame()
+	_, model, err = a.draft.ActiveModel()
+	if err != nil || model.ModelID != "gpt-5.4-mini" {
+		t.Fatalf("switching the current model failed: %+v %v", model, err)
+	}
+	if err := tt.Click("切换服务商"); err != nil {
+		t.Fatal(err)
+	}
+	tt.Frame()
+	if err := tt.Click("DeepSeek"); err != nil {
+		t.Fatal(err)
+	}
+	tt.Frame()
+	provider, model, err = a.draft.ActiveModel()
+	if err != nil || provider.ID != "deepseek" || model.ModelID != "deepseek-flash" {
+		t.Fatalf("switching the provider did not select the first model: provider=%+v model=%+v err=%v", provider, model, err)
+	}
+}
+
+func TestSettingsParameterFieldsUseResponsiveTwoColumnGrid(t *testing.T) {
+	a := &application{cfg: core.DefaultConfig(), draft: core.DefaultConfig(), tab: 2, mode: "自动", target: "自动", timeoutDraft: "90"}
+	for _, size := range [][2]int{{1040, 704}, {640, 480}} {
+		tt := ui.NewTester(a.view, size[0], size[1])
+		reasoning, ok := tt.Find("思考等级")
+		if !ok {
+			t.Fatalf("reasoning field missing at %v", size)
+		}
+		temperature, ok := tt.Find("温度")
+		if !ok {
+			t.Fatalf("temperature field missing at %v", size)
+		}
+		if reasoning.W > 280 || temperature.W > 280 {
+			t.Fatalf("parameter fields stretched past their responsive maximum at %v: %+v %+v", size, reasoning, temperature)
+		}
+		if math.Abs(float64(reasoning.Y-temperature.Y)) > 1 {
+			t.Fatalf("parameter fields did not share a row at %v: %+v %+v", size, reasoning, temperature)
+		}
+		if temperature.X <= reasoning.X+reasoning.W {
+			t.Fatalf("parameter fields overlap at %v: %+v %+v", size, reasoning, temperature)
+		}
+	}
+}
+
+func TestSettingsAdaptiveFieldWidthStaysBounded(t *testing.T) {
+	var empty, short, long float32
+	ui.NewTester(func(c *ui.Context) {
+		minimalTheme(c)
+		empty = settingsAdaptiveWidth(c, "", 160, 300)
+		short = settingsAdaptiveWidth(c, "DeepSeek", 160, 300)
+		long = settingsAdaptiveWidth(c, strings.Repeat("W", 200), 160, 300)
+		ui.Spacer(c)
+	}, 300, 100)
+	if empty != 160 || short < empty || short > 300 || long != 300 {
+		t.Fatalf("adaptive widths = empty %g short %g long %g", empty, short, long)
+	}
+}
+
+func TestProviderKeyVisibilityIsPerProvider(t *testing.T) {
+	a := &application{}
+	if a.providerKeyVisible("one") {
+		t.Fatal("API key was visible by default")
+	}
+	a.toggleProviderKeyVisible("one")
+	if !a.providerKeyVisible("one") || a.providerKeyVisible("two") {
+		t.Fatal("API key visibility leaked to another provider")
 	}
 }
 
@@ -175,13 +270,17 @@ func TestWorkspaceHomeUsesCompactControls(t *testing.T) {
 func TestWorkspaceSourceAndResultFirstLinesAlign(t *testing.T) {
 	a := &application{cfg: core.DefaultConfig(), draft: core.DefaultConfig(), mode: "自动", target: "自动"}
 	a.input = "The real voyage of discovery consists not in seeking new landscapes, but in having new eyes."
-	a.workspace = &translation{app: a, embedded: true, mode: "sentence", modeChoice: "自动", targetChoice: "自动", target: "简体中文", done: true, text: "真正的发现之旅，不在于寻找新的风景，而在于拥有新的眼光。"}
+	a.workspace = &translation{app: a, embedded: true, mode: "sentence", modeChoice: "自动", targetChoice: "自动", target: "简体中文", done: true, selection: core.Selection{Text: a.input}, text: "真正的发现之旅，不在于寻找新的风景，而在于拥有新的眼光。"}
 	tt := ui.NewTester(a.view, 1040, 704)
 	input, _ := tt.Find("翻译输入卡片")
-	result, ok := tt.Find(a.workspace.text)
+	source, ok := tt.Find(tr("原文"))
 	wantY := input.Y + metric("Space/12") + metric("Control/Height") + metric("Space/4")
-	if !ok || result.Y != wantY {
-		t.Fatalf("result first line is not aligned with source input: result=%+v wantY=%g", result, wantY)
+	if !ok || source.Y != wantY {
+		t.Fatalf("result source line is not aligned with source input: source=%+v wantY=%g", source, wantY)
+	}
+	result, found := tt.Find(a.workspace.text)
+	if !found || result.Y <= source.Y {
+		t.Fatalf("translation did not follow the source area: result=%+v source=%+v", result, source)
 	}
 }
 

@@ -14,6 +14,21 @@ import (
 	"github.com/simiooo/squirrel_translate/internal/core"
 )
 
+func testConfig(endpoint string) core.Config {
+	cfg := core.DefaultConfig()
+	cfg.Providers[0].BaseURL = endpoint
+	return cfg
+}
+
+func activeModel(cfg *core.Config) *core.Model {
+	for i := range cfg.Models {
+		if cfg.Models[i].ID == cfg.CurrentModelID {
+			return &cfg.Models[i]
+		}
+	}
+	panic("current model is missing from the test configuration")
+}
+
 func TestDictionaryStreamsCompletedSenseBeforeWholeDocument(t *testing.T) {
 	r, w := io.Pipe()
 	first := make(chan core.Dictionary, 2)
@@ -79,8 +94,8 @@ func TestCompactWordContractReachesEveryResponseFormat(t *testing.T) {
 				fmt.Fprint(w, "data: [DONE]\n\n")
 			}))
 			defer server.Close()
-			cfg := core.DefaultConfig()
-			cfg.Endpoint, cfg.StructuredMode = server.URL, mode
+			cfg := testConfig(server.URL)
+			cfg.StructuredMode = mode
 			definitions := make(chan core.Dictionary, 4)
 			if err := Stream(context.Background(), Request{Selection: core.Selection{Text: "banks", Context: "She deposited money in the banks.", Locale: "zh-CN"}, Mode: "word", Target: "简体中文", Config: cfg, Key: "test-only"}, func(e Event) {
 				if e.Kind == "dictionary" {
@@ -150,8 +165,8 @@ func TestPhraseUsesCompactStreamingDictionaryInEveryFormat(t *testing.T) {
 				fmt.Fprint(w, "data: [DONE]\n\n")
 			}))
 			defer server.Close()
-			cfg := core.DefaultConfig()
-			cfg.Endpoint, cfg.StructuredMode = server.URL, format
+			cfg := testConfig(server.URL)
+			cfg.StructuredMode = format
 			var snapshots []core.Dictionary
 			var kinds []string
 			err := Stream(context.Background(), Request{
@@ -201,8 +216,7 @@ func TestSDKStreamsReasoningAndTranslationAndExcludesContext(t *testing.T) {
 		fmt.Fprint(w, "data: [DONE]\n\n")
 	}))
 	defer server.Close()
-	cfg := core.DefaultConfig()
-	cfg.Endpoint = server.URL
+	cfg := testConfig(server.URL)
 	cfg.IncludeContext = false
 	var text, thought string
 	var kinds []string
@@ -230,6 +244,32 @@ func TestSDKStreamsReasoningAndTranslationAndExcludesContext(t *testing.T) {
 	}
 }
 
+func TestProviderBaseURLPathIsPreserved(t *testing.T) {
+	var path string
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		path = r.URL.Path
+		w.Header().Set("Content-Type", "text/event-stream")
+		sse(w, map[string]string{"content": "你好"}, "")
+		sse(w, map[string]string{}, "stop")
+		fmt.Fprint(w, "data: [DONE]\n\n")
+	}))
+	defer server.Close()
+	cfg := testConfig(server.URL + "/v1beta/openai")
+	err := Stream(context.Background(), Request{
+		Selection: core.Selection{Text: "Hello"},
+		Mode:      "sentence",
+		Target:    "简体中文",
+		Config:    cfg,
+		Key:       "test-only",
+	}, func(Event) {})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if path != "/v1beta/openai/chat/completions" {
+		t.Fatalf("provider base path was rewritten: %s", path)
+	}
+}
+
 func TestWordAnswerStartsBeforeJSONCanYieldASense(t *testing.T) {
 	started := make(chan struct{}, 1)
 	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
@@ -246,8 +286,7 @@ func TestWordAnswerStartsBeforeJSONCanYieldASense(t *testing.T) {
 		fmt.Fprint(w, "data: [DONE]\n\n")
 	}))
 	defer server.Close()
-	cfg := core.DefaultConfig()
-	cfg.Endpoint = server.URL
+	cfg := testConfig(server.URL)
 	events := make(chan string, 16)
 	err := Stream(context.Background(), Request{Selection: core.Selection{Text: "bank"}, Mode: "word", Target: "中文", Config: cfg, Key: "test"}, func(e Event) {
 		events <- e.Kind
@@ -276,11 +315,10 @@ func TestCancelClosesModelRequest(t *testing.T) {
 		close(closed)
 	}))
 	defer server.Close()
-	cfg := core.DefaultConfig()
-	cfg.Endpoint = server.URL
+	cfg := testConfig(server.URL)
 	ctx, cancel := context.WithCancel(context.Background())
 	temperature := 0.0
-	cfg.Temperature = &temperature
+	activeModel(&cfg).Temperature = &temperature
 	defer cancel()
 	err := Stream(ctx, Request{Selection: core.Selection{Text: "Hello"}, Mode: "sentence", Target: "中文", Config: cfg, Key: "test"}, func(e Event) {
 		if e.Kind == "text" {
@@ -303,8 +341,7 @@ func TestBrokenStreamRetainsTextButReportsFailure(t *testing.T) {
 		sse(w, map[string]string{"content": "partial"}, "")
 	}))
 	defer server.Close()
-	cfg := core.DefaultConfig()
-	cfg.Endpoint = server.URL
+	cfg := testConfig(server.URL)
 	var text string
 	e := Stream(context.Background(), Request{Selection: core.Selection{Text: "hello"}, Mode: "sentence", Target: "中文", Config: cfg, Key: "test"}, func(ev Event) { text += ev.Text })
 	if e == nil || text != "partial" {

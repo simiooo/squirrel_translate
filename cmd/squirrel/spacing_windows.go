@@ -162,7 +162,7 @@ func configureSpacing(path string) error {
 // Keep the native toolbar bounds in step with its configurable content.
 func toolbarSize() (int, int) {
 	s, controls := uiSpacing.Toolbar, uiSpacing.Controls
-	w := 2*s.InsetX + 16 + 2*s.GripX + 2*s.Gap + 28 + 2*controls.ButtonX + controls.IconButtonSize
-	h := 2*s.InsetY + max(controls.IconButtonSize, 18+2*controls.ButtonY)
+	w := 2*s.InsetX + 16 + 2*s.GripX + 2*s.Gap + 2*controls.IconButtonSize
+	h := 2*s.InsetY + max(controls.IconButtonSize, 24)
 	return int(math.Ceil(float64(w))), int(math.Ceil(float64(h)))
 }

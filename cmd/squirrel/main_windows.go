@@ -11,11 +11,13 @@ import (
 	"os"
 	"os/signal"
 	"path/filepath"
+	"time"
 
 	"github.com/egoist/mygo"
 	"github.com/egoist/mygo/ui"
 	"github.com/simiooo/squirrel_translate/internal/core"
 	"github.com/simiooo/squirrel_translate/internal/i18n"
+	"github.com/simiooo/squirrel_translate/internal/modelsdev"
 	"github.com/simiooo/squirrel_translate/internal/native"
 	"github.com/simiooo/squirrel_translate/internal/store"
 	"github.com/simiooo/squirrel_translate/internal/update"
@@ -79,6 +81,10 @@ func main() {
 		cfg.UILanguage = *uiLanguage
 	}
 	i18n.Set(cfg.UILanguage, native.Locale())
+	catalog := modelsdev.Fallback()
+	if cached, err := modelsdev.Load(filepath.Join(dir, "models.dev.json")); err == nil {
+		catalog = cached
+	}
 	if _, err := os.Stat(filepath.Join(dir, "settings.json")); os.IsNotExist(err) {
 		cfg.PrimaryLanguage = core.LanguageForLocale(native.Locale())
 		cfg.SecondaryLanguage = "English"
@@ -86,10 +92,10 @@ func main() {
 			cfg.SecondaryLanguage = "简体中文"
 		}
 	}
-	a := &application{store: st, cfg: cfg, draft: cfg, demo: *demo, mode: "自动", target: "自动", sessions: map[uint64]*translation{}, imageSessions: map[uint64]*screenshotResult{}, stop: make(chan struct{})}
+	a := &application{store: st, cfg: cfg, draft: cfg.Clone(), catalog: catalog, demo: *demo, mode: "自动", target: "自动", sessions: map[uint64]*translation{}, imageSessions: map[uint64]*screenshotResult{}, stop: make(chan struct{})}
 	a.windowState, _ = st.LoadWindowState()
 	a.timeoutDraft = fmt.Sprint(cfg.TimeoutSeconds)
-	a.parameters = parameterDraft(cfg)
+	a.parameters = parameterDraft(currentModelParameters(cfg))
 	mygo.App.SetName("squirrel_translate") // Stable system identity, independent of UI language.
 	mygo.App.SetLanguages("en", "zh-CN")
 	mygo.App.SetLocale(i18n.Locale())
@@ -124,6 +130,7 @@ func main() {
 		a.persistMainBounds()
 		for _, s := range a.sessions {
 			s.cancel()
+			s.sourceHover.release()
 		}
 		for _, s := range a.imageSessions {
 			s.close()
@@ -131,6 +138,7 @@ func main() {
 		if a.workspace != nil {
 			a.workspace.closed = true
 			a.workspace.cancel()
+			a.workspace.sourceHover.release()
 		}
 	})
 	mygo.App.WhenReady(func() {
@@ -174,8 +182,10 @@ func main() {
 		if e != nil {
 			a.status = e.Error()
 		}
-		a.key, _ = appSecrets.Get("llm-api-key")
-		a.keyDraft = string(a.key)
+		a.loadProviderKeys(a.cfg)
+		if a.catalog.Stale(time.Now()) {
+			a.refreshModelsDev(false)
+		}
 		a.setupTray()
 		a.registerShortcuts("", "")
 		a.initUpdates(*cleanup)
@@ -199,8 +209,14 @@ type application struct {
 	tray                                        *mygo.Tray
 	store                                       *store.Store
 	cfg, draft                                  core.Config
-	key                                         []byte
-	keyDraft                                    string
+	catalog                                     modelsdev.Catalog
+	catalogBusy                                 bool
+	catalogError                                string
+	settingsPicker                              settingsPickerKind
+	settingsSearch                              string
+	keys                                        map[string]string
+	keyDrafts                                   map[string]*string
+	keyVisible                                  map[string]bool
 	timeoutDraft                                string
 	parameters                                  modelParameterDraft
 	moreModelParameters                         bool

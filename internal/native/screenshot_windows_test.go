@@ -73,6 +73,29 @@ func TestCropScreenshotPNGCropsDownscalesAndRejectsTinyRegions(t *testing.T) {
 	}
 }
 
+func TestExpandedCaptureRegionAddsBoundedContext(t *testing.T) {
+	screen := core.Rect{X: -1920, Y: 0, Width: 3840, Height: 1080}
+	region := core.Rect{X: -1000, Y: 400, Width: 200, Height: 40}
+	got := ExpandedCaptureRegion(region, screen)
+	if got.Width <= region.Width || got.Height <= region.Height {
+		t.Fatalf("context region did not expand the selection: %+v", got)
+	}
+	if got.X > region.X || got.Y > region.Y ||
+		got.X+got.Width < region.X+region.Width || got.Y+got.Height < region.Y+region.Height {
+		t.Fatalf("context region does not contain the selection: %+v", got)
+	}
+
+	// A selection touching every screen edge can only be as large as the screen.
+	edge := core.Rect{X: -1920, Y: 0, Width: 3840, Height: 1080}
+	if got := ExpandedCaptureRegion(edge, screen); got != screen {
+		t.Fatalf("full-screen selection expanded past the screen: %+v", got)
+	}
+	// Selections outside the screen are clamped rather than producing negative sizes.
+	if got := ExpandedCaptureRegion(core.Rect{X: 5000, Y: 5000, Width: 10, Height: 10}, screen); got.Width < 0 || got.Height < 0 {
+		t.Fatalf("off-screen selection produced an invalid region: %+v", got)
+	}
+}
+
 func TestLongPressDragStateDisambiguatesDragAndTextSelection(t *testing.T) {
 	base := time.Unix(1000, 0)
 

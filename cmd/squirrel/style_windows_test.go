@@ -16,13 +16,14 @@ import (
 	"github.com/simiooo/squirrel_translate/internal/core"
 )
 
-func TestIconButtonGeometryUsesCircularHitTarget(t *testing.T) {
+func TestIconButtonGeometryUsesRoundedHitTarget(t *testing.T) {
 	for _, test := range []struct {
 		size  float32
 		glyph float32
 	}{{20, 12}, {24, 12}, {28, 16}} {
-		if got := iconButtonRadius(test.size); got != test.size/2 {
-			t.Fatalf("radius for %g = %g, want %g", test.size, got, test.size/2)
+		want := min(test.size/2, metric("Radius/Control"))
+		if got := iconButtonRadius(test.size); got != want {
+			t.Fatalf("radius for %g = %g, want %g", test.size, got, want)
 		}
 		if got := iconGlyphSize(ui.Rect{W: test.size, H: test.size}); got != test.glyph {
 			t.Fatalf("glyph for %g = %g, want %g", test.size, got, test.glyph)
@@ -276,6 +277,17 @@ func TestUIPreviews(t *testing.T) {
 	a.settingsTab = 3
 	save("ui-appearance", ui.NewTester(a.view, 1040, 704))
 	a.settingsTab = 0
+	for tab := 0; tab < 5; tab++ {
+		a.settingsTab = tab
+		save(fmt.Sprintf("ui-settings-tab-%d", tab), ui.NewTester(a.view, 1040, 704))
+	}
+	a.settingsTab = 0
+	a.openSettingsPicker(settingsPickerProvider)
+	save("ui-settings-provider-picker", ui.NewTester(a.view, 1040, 704))
+	a.closeSettingsPicker()
+	a.openSettingsPicker(settingsPickerModel)
+	save("ui-settings-model-picker", ui.NewTester(a.view, 1040, 704))
+	a.closeSettingsPicker()
 	a.moreModelParameters = true
 	save("ui-model-parameters", ui.NewTester(a.view, 1040, 704))
 	a.moreModelParameters = false

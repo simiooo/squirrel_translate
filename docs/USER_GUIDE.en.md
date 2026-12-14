@@ -53,9 +53,10 @@ Only publicly released versions can be installed. Architecture detection is auto
 ## First launch
 
 1. Open **Settings → Model**.
-2. Enter your provider's **base URL, model ID, and API key**. The provider must support a Chat Completions-compatible endpoint. Replace the example `https://your-provider.example/v1` with your actual base URL.
-3. Click **Save**, then **Test connection**. This sends a real request and your provider may charge for it. An API key is not included with the app.
-4. Choose your preferred and second languages under **Settings → Translate**. You can also select a target language when translating.
+2. Under **Add provider**, choose a provider (the catalog updates automatically from [models.dev](https://models.dev)) or **Custom provider**. Enter the provider's **base URL and API key**. The provider must support a Chat Completions-compatible endpoint; replace the example `https://your-provider.example/v1` with your actual base URL.
+3. Choose or add a model under **Model**. The model ID is determined by the provider; the **Current model** is used for translations. Each model keeps its own reasoning effort, temperature, token limit, and other request parameters, while models under the same provider share the address and API key.
+4. Click **Save**, then **Test connection**. This sends a real request and your provider may charge for it. An API key is not included with the app. Later, use **Switch provider** and **Switch model** without re-entering the address or key. Settings use icon buttons; hover to see what each control does.
+5. Choose your preferred and second languages under **Settings → Translate**. You can also select a target language when translating.
 
 Without an API key, turn on **Demo** in the top-right corner to try the interface. Demo mode runs locally and displays sample content, not real translations.
 
@@ -71,7 +72,8 @@ The default follows your system: Chinese locales use Simplified Chinese; other l
 | --- | --- |
 | Translate a selection | Select text in another app, then click Translate on the selection toolbar |
 | Translate with a shortcut | Select text and press **Ctrl+Alt+T**; change it under Settings → Shortcuts |
-| Translate a screenshot | Press **Ctrl+Alt+S** and drag a screen region; words and phrases show dictionary details and can be saved, while sentences and paragraphs show translations |
+| Translate a screenshot | Press **Ctrl+Alt+S** and drag a screen region; words and phrases show dictionary details and can be saved, while sentences and paragraphs show the source and translation |
+| Look up a word in the source | In the source area of a screenshot or typed translation, hover a word or Chinese term, then click the lookup card for details |
 | Translate the clipboard | Copy text, then choose clipboard translation from the tray menu |
 | Type manually | Enter or paste text in the main window and click Translate |
 | Keep a translation window | Pin it; later selections will not replace its content |
@@ -81,7 +83,9 @@ The default follows your system: Chinese locales use Simplified Chinese; other l
 
 Translation windows support copy, stop, and retranslate. Unpinned windows close when you leave them and cancel unfinished requests. If automatic classification is incorrect, switch to word, phrase, or sentence / paragraph mode. Sentence translations cannot be saved as vocabulary entries.
 
-Screenshot translation classifies the captured content automatically. Words and phrases show pronunciation, part of speech, and definitions, with a speaker button for reading aloud and a save button in the compact top toolbar; sentences and paragraphs keep the Markdown translation. A visual model performs the recognition, so blurry images may occasionally be misclassified.
+Screenshot translation classifies the captured content automatically. Words and phrases show pronunciation, part of speech, and definitions, with a speaker button for reading aloud and a save button in the compact top toolbar; sentences and paragraphs show the recognized source above the Markdown translation. The screenshot request also includes an expanded view of the area around the selection so the model can use the full sentence and layout as context; that wider view is for context only and is not translated as a whole. A visual model performs the recognition, so blurry images may occasionally be misclassified.
+
+Words and Chinese terms in the source area support hover lookup: hovering highlights the word, and clicking opens a detailed card. The card carries the local source context and the current translation into the lookup request; closing the card does not close the translation window.
 
 ## Update and uninstall
 
@@ -108,15 +112,15 @@ The PowerShell script can also upgrade installer and recognized portable ZIP ins
 
 **Shortcut does not work?** Check for conflicts with other apps and change it under Settings → Shortcuts.
 
-**Model connection fails?** Check your saved URL, model ID, API key, and network. Only Chat Completions-compatible endpoints are supported. If your provider rejects structured output, switch its mode back to `prompt`. Leave other model parameters empty to use provider defaults.
+**Model connection fails?** Check the current model's provider URL, model ID, that provider's API key, and your network. Only Chat Completions-compatible endpoints are supported. If your provider rejects structured output, switch its mode back to `prompt`. Leave other model parameters empty to use provider defaults. Screenshot translation requires a model with **Model accepts image input** enabled.
 
 **Can I install with WinGet?** The package is not listed yet. Use Releases or PowerShell for now.
 
 ## Data and privacy
 
-Settings and vocabulary are stored in `%APPDATA%\SquirrelTranslate`. API keys are stored in Windows Credential Manager. Use Vocabulary's JSON export to back up saved entries.
+Settings, vocabulary, and the cached model catalog are stored in `%APPDATA%\SquirrelTranslate`. API keys are stored in Windows Credential Manager. Use Vocabulary's JSON export to back up saved entries.
 
-When translating, selected text, any enabled context, and captured screenshot regions are sent to your configured model provider. Selection detection alone does not send model requests. Ordinary translation history is not saved by default. See [Privacy](../PRIVACY.md). Model-generated definitions can be inaccurate.
+When translating, selected text, any enabled context, the captured screenshot region, and its wider context image are sent to your configured model provider. Clicking a word for lookup also sends the chosen word, its source context, and the current translation. Selection detection alone does not send model requests. Ordinary translation history is not saved by default. See [Privacy](../PRIVACY.md). Model-generated definitions can be inaccurate.
 
 ## Open source
 
