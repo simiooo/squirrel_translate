@@ -58,7 +58,9 @@ func (a *application) vocabulary(c *ui.Context) {
 	})
 }
 
-const vocabularyListShare = .19
+// The share includes the scrollbar gutter so the card content keeps its
+// previous readable width after the gutter is reserved.
+const vocabularyListShare = .20
 
 // vocabularyListWidth keeps the word column proportional on wide windows,
 // then clamps it so pronunciation and long headwords still have room.
@@ -72,12 +74,17 @@ func (a *application) vocabularyList(c *ui.Context, selected *core.Entry, compac
 		width := vocabularyListWidth(available)
 		col.Width(width).Basis(width).MinWidth(width).Grow(0).Shrink(0)
 	}
+	scrollGutter := metric("Scrollbar/Width") + metric("Space/8")
 	col.Children(func() {
-		search := field(c, &a.search, tr("搜索词汇")).Label(tr("搜索词汇")).MinHeight(metric("Control/Height"))
+		search := field(c, &a.search, tr("搜索词汇")).Label(tr("搜索词汇")).MinHeight(metric("Control/Height")).
+			Margin(0, scrollGutter, 0, 0)
 		if !search.Hovered() && !search.Focused() {
 			search.Background(colorToken(c, "Panel"))
 		}
-		ui.Scroll(c).Grow(1).MinHeight(0).Gap(uiSpacing.Vocabulary.EntryGap).Children(func() {
+		// Reserve a gutter for the scroll bar so its thumb never sits on the
+		// word cards; the search field uses the same right inset.
+		ui.Scroll(c).Grow(1).MinHeight(0).Gap(uiSpacing.Vocabulary.EntryGap).
+			Padding(0, scrollGutter, 0, 0).Children(func() {
 			query := strings.ToLower(strings.TrimSpace(a.search))
 			count := 0
 			for _, e := range a.entries {
@@ -88,6 +95,7 @@ func (a *application) vocabularyList(c *ui.Context, selected *core.Entry, compac
 				active := selected != nil && e.ID == selected.ID
 				b := ui.ButtonBase(c).Key(e.ID).Label(tr("词条：")+e.Word).
 					Padding(uiSpacing.Vocabulary.EntryY, metric("Space/8")).Radius(metric("Radius/Row")).
+					FocusRingOffset(-2).
 					Justify(ui.Start).AlignItems(ui.Start)
 				b.Background(ui.Transparent)
 				wordColor, pronunciationColor, meaningColor := colorToken(c, "Text"), colorToken(c, "Muted"), colorToken(c, "Secondary")
@@ -101,7 +109,7 @@ func (a *application) vocabularyList(c *ui.Context, selected *core.Entry, compac
 				} else if b.Pressed() {
 					b.Background(colorToken(c, "Pressed"))
 				} else if b.Hovered() {
-					b.Background(colorToken(c, "Panel"))
+					b.Background(colorToken(c, "Hover"))
 				}
 				b.Children(func() {
 					ui.Column(c).Grow(1).MinWidth(0).Gap(uiSpacing.Vocabulary.DetailGap).Children(func() {

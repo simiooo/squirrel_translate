@@ -17,6 +17,9 @@ type Seed struct {
 	ColorLink     string
 	ColorBgBase   string
 	ColorTextBase string
+	// ColorOverlay is the ink layered over surfaces for hover, pressed and
+	// selected states. Its light default matches Meta Astryx's #053659.
+	ColorOverlay string
 
 	// Size seeds.
 	FontSize      float64
@@ -74,6 +77,13 @@ func normalizeSeed(seed Seed, dark bool) Seed {
 	}
 	if seed.ColorLink == "" {
 		seed.ColorLink = seed.ColorInfo
+	}
+	if seed.ColorOverlay == "" {
+		if dark {
+			seed.ColorOverlay = "#FFFFFF"
+		} else {
+			seed.ColorOverlay = "#053659"
+		}
 	}
 	if seed.ColorBgBase == "" {
 		if dark {

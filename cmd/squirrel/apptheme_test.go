@@ -117,7 +117,7 @@ func TestAppThemeColorsAreDerivedFromSeeds(t *testing.T) {
 	t.Run("primary", func(t *testing.T) {
 		spec := lightThemeSpec
 		spec.seed.ColorPrimary = "#1677FF"
-		checkChanged(t, spec, []string{"Accent", "AccentHover", "AccentPressed", "Focus"})
+		checkChanged(t, spec, []string{"Accent", "AccentHover", "AccentPressed"})
 	})
 	t.Run("success", func(t *testing.T) {
 		spec := lightThemeSpec
@@ -137,15 +137,21 @@ func TestAppThemeColorsAreDerivedFromSeeds(t *testing.T) {
 	t.Run("background", func(t *testing.T) {
 		spec := lightThemeSpec
 		spec.seed.ColorBgBase = "#FAFAFA"
-		checkChanged(t, spec, []string{"Canvas", "Surface", "Panel", "PanelBorder", "Rule", "Border", "Active", "ActiveHover"})
+		checkChanged(t, spec, []string{"Canvas", "Surface", "Panel", "PanelBorder", "Rule", "Border"})
 	})
 	t.Run("text", func(t *testing.T) {
 		spec := lightThemeSpec
 		spec.seed.ColorTextBase = "#102030"
 		checkChanged(t, spec, []string{
 			"Text", "Secondary", "Muted", "Close", "Disabled", "Scrollbar",
-			"Hover", "Pressed", "Selection", "SelectionHover", "SelectionText",
-			"ActiveText", "TextSelection",
+			"SelectionText", "ActiveText", "TextSelection", "Focus",
+		})
+	})
+	t.Run("overlay", func(t *testing.T) {
+		spec := lightThemeSpec
+		spec.seed.ColorOverlay = "#334455"
+		checkChanged(t, spec, []string{
+			"Hover", "Pressed", "Selection", "SelectionHover", "Active", "ActiveHover",
 		})
 	})
 	t.Run("dark primary", func(t *testing.T) {
@@ -159,12 +165,40 @@ func TestAppThemeColorsAreDerivedFromSeeds(t *testing.T) {
 		if err != nil {
 			t.Fatal(err)
 		}
-		for _, role := range []string{"Accent", "AccentHover", "AccentPressed", "Focus"} {
+		for _, role := range []string{"Accent", "AccentHover", "AccentPressed"} {
 			if data.colors[role] == darkBase.colors[role] {
 				t.Errorf("dark %s did not follow the primary seed", role)
 			}
 		}
 	})
+}
+
+func TestAppThemeStateOverlaysFollowMetaAstryx(t *testing.T) {
+	for _, test := range []struct {
+		name          string
+		spec          appThemeSpec
+		hover, press  string
+	}{
+		{"light", lightThemeSpec, "#0536590C", "#05365919"},
+		{"dark", darkThemeSpec, "#FFFFFF0C", "#FFFFFF19"},
+	} {
+		t.Run(test.name, func(t *testing.T) {
+			data, err := buildAppThemeData(test.spec)
+			if err != nil {
+				t.Fatal(err)
+			}
+			colors := data.colors
+			if colors["Hover"] != test.hover || colors["Active"] != test.hover ||
+				colors["ActiveHover"] != test.hover || colors["Selection"] != test.hover {
+				t.Fatalf("hover/active/selection = %s/%s/%s/%s, want the Meta overlay %s",
+					colors["Hover"], colors["Active"], colors["ActiveHover"], colors["Selection"], test.hover)
+			}
+			if colors["Pressed"] != test.press || colors["SelectionHover"] != test.press {
+				t.Fatalf("pressed/selection-hover = %s/%s, want the Meta overlay %s",
+					colors["Pressed"], colors["SelectionHover"], test.press)
+			}
+		})
+	}
 }
 
 func TestAppThemeRejectsInvalidSeed(t *testing.T) {

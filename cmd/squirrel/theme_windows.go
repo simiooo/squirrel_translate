@@ -103,6 +103,9 @@ func applyAppTheme(a *appTheme) {
 	t.Danger = a.color("Danger")
 	t.Selection = a.color("TextSelection")
 	t.Focus = a.color("Focus")
+	// Meta Astryx's keyboard focus ring uses a 2px outline 3px outside the
+	// element; keep the width default and match the offset.
+	t.FocusRingOffset = 3
 	t.Scrollbar = a.color("Scrollbar")
 	t.ScrollbarWidth = a.metric("Scrollbar/Width")
 }

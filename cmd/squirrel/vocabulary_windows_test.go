@@ -3,6 +3,7 @@
 package main
 
 import (
+	"math"
 	"testing"
 
 	"github.com/egoist/mygo/ui"
@@ -133,13 +134,39 @@ func TestVocabularySelectedRowUsesThemeTint(t *testing.T) {
 		t.Fatal("selected vocabulary row missing")
 	}
 	got := tt.Image().At(int(row.X+4), int(row.Y+row.H/2))
-	want := ui.Hex(design.Tokens.Colors["Light/Active"])
+	base := parseThemeColor(t, design.Tokens.Colors["Light/Canvas"])
+	want := parseThemeColor(t, design.Tokens.Colors["Light/Active"]).over(base)
 	gr, gg, gb, _ := got.RGBA()
-	if gr != uint32(want.R)*257 || gg != uint32(want.G)*257 || gb != uint32(want.B)*257 {
-		t.Fatalf("selected row fill = %v, want the theme-derived active tint", got)
+	if math.Abs(float64(gr)/257-want.r) > 1 || math.Abs(float64(gg)/257-want.g) > 1 || math.Abs(float64(gb)/257-want.b) > 1 {
+		t.Fatalf("selected row fill = %v, want the theme overlay over the canvas", got)
 	}
-	if design.Tokens.Colors["Light/Active"] == design.Tokens.Colors["Light/Selection"] {
-		t.Fatal("active tint collapsed into the lighter selection tint")
+}
+
+func TestVocabularyListReservesScrollbarGutter(t *testing.T) {
+	a := vocabularyTestApplication([]core.Entry{{
+		ID: "bank", Word: "bank",
+		Definition: core.Dictionary{Senses: []core.Sense{{Meaning: "银行"}}},
+	}}, "bank")
+	tt := ui.NewTester(a.view, 1040, 704)
+	list, ok := tt.Find(tr("词汇列表"))
+	if !ok {
+		t.Fatal("vocabulary list missing")
+	}
+	row, ok := tt.Find(tr("词条：") + "bank")
+	if !ok {
+		t.Fatal("vocabulary row missing")
+	}
+	gutter := list.X + list.W - (row.X + row.W)
+	want := metric("Scrollbar/Width") + metric("Space/8")
+	if gutter < want-0.5 {
+		t.Fatalf("word card right inset = %g, want at least the %g DIP scrollbar gutter", gutter, want)
+	}
+	search, ok := tt.Find(tr("搜索词汇"))
+	if !ok {
+		t.Fatal("vocabulary search field missing")
+	}
+	if got := list.X + list.W - (search.X + search.W); got < want-0.5 {
+		t.Fatalf("search field right inset = %g, want at least %g", got, want)
 	}
 }
 

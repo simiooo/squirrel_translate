@@ -74,6 +74,7 @@ var lightThemeSpec = appThemeSpec{
 		ColorInfo:     "#404040",
 		ColorBgBase:   "#FFFFFF",
 		ColorTextBase: "#000000",
+		ColorOverlay:  "#053659",
 		FontSize:      12,
 		LineWidth:     1,
 		BorderRadius:  10,
@@ -94,6 +95,7 @@ var darkThemeSpec = appThemeSpec{
 		ColorInfo:     "#8C8C8C",
 		ColorBgBase:   "#000000",
 		ColorTextBase: "#FFFFFF",
+		ColorOverlay:  "#FFFFFF",
 		FontSize:      12,
 		LineWidth:     1,
 		BorderRadius:  10,
@@ -129,12 +131,14 @@ func buildAppThemeData(spec appThemeSpec) (appThemeData, error) {
 
 // appColors maps the application's semantic roles onto Ant Design's generated
 // tokens and palettes. The interface is a single neutral, monochrome family:
-// Canvas/Surface come from the background seed, while panels, borders,
-// hover/pressed states, selection and text use Ant Design's neutral tokens.
-// The primary seed is also neutral and supplies only the accent (buttons,
-// active icons, focus and links) so no blue remains in the interface. Primary
-// and status foregrounds use the palette step that meets text contrast (dark
-// steps in light themes, light steps in dark themes).
+// Canvas/Surface come from the background seed, while panels, borders and text
+// use Ant Design's neutral tokens. Hover/pressed/selection/active states use
+// Meta's Astryx overlay recipe (a translucent ink at quantified alpha steps)
+// so list cards stay light instead of turning into opaque gray blocks. The
+// primary seed is also neutral and supplies only the accent (buttons and
+// active icons) so no blue remains in the interface. Primary and status
+// foregrounds use the palette step that meets text contrast (dark steps in
+// light themes, light steps in dark themes).
 func appColors(spec appThemeSpec, tokens theme.Tokens) (map[string]string, error) {
 	primary := tokens.PrimaryPalette
 	success := tokens.SuccessPalette
@@ -153,12 +157,21 @@ func appColors(spec appThemeSpec, tokens theme.Tokens) (map[string]string, error
 	panel := tokens.ColorBgLayout
 	panelBorder, border := tokens.ColorBorder, tokens.ColorBorder
 	rule := tokens.ColorBorderSecondary
-	hover, pressed := tokens.ColorFillTertiary, tokens.ColorFillSecondary
-	selection, selectionHover := tokens.ColorFillTertiary, tokens.ColorFillSecondary
 	selectionText := tokens.ColorText
-	// Active rows are opaque so the selected fill is deterministic and matches
-	// the neutral border tokens on any underlying surface.
-	active, activeHover := tokens.ColorBorderSecondary, tokens.ColorBorder
+	overlayInk := tokens.Seed.ColorOverlay
+	hover, err := theme.StateOverlay(overlayInk, theme.OverlayHover)
+	if err != nil {
+		return nil, err
+	}
+	pressed, err := theme.StateOverlay(overlayInk, theme.OverlayPressed)
+	if err != nil {
+		return nil, err
+	}
+	selection, selectionHover := hover, pressed
+	// Meta treats a highlighted row as already showing the hover tone, so an
+	// active vocabulary card keeps the same subtle layer instead of darkening
+	// further while hovered.
+	active, activeHover := hover, hover
 	if spec.dark {
 		accent, accentHover, accentPressed = primary[8], primary[9], primary[7]
 		successForeground = success[8]
@@ -187,7 +200,9 @@ func appColors(spec appThemeSpec, tokens theme.Tokens) (map[string]string, error
 		"Active":         active,
 		"ActiveHover":    activeHover,
 		"ActiveText":     activeText,
-		"Focus":          accent,
+		// The keyboard focus ring uses a softer neutral than the accent so it
+		// outlines list cards without becoming a heavy dark border.
+		"Focus":          tokens.ColorTextTertiary,
 		"Border":         border,
 		"Success":        successForeground,
 		"SuccessSubtle":  tokens.ColorSuccessBg,
