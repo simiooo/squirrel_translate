@@ -139,7 +139,7 @@ func TestVocabularySelectedRowUsesThemeTint(t *testing.T) {
 		t.Fatalf("selected row fill = %v, want the theme-derived active tint", got)
 	}
 	if design.Tokens.Colors["Light/Active"] == design.Tokens.Colors["Light/Selection"] {
-		t.Fatal("active tint collapsed back to the neutral selection grey")
+		t.Fatal("active tint collapsed into the lighter selection tint")
 	}
 }
 

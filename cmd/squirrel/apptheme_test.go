@@ -117,7 +117,12 @@ func TestAppThemeColorsAreDerivedFromSeeds(t *testing.T) {
 	t.Run("primary", func(t *testing.T) {
 		spec := lightThemeSpec
 		spec.seed.ColorPrimary = "#1677FF"
-		checkChanged(t, spec, []string{"Accent", "AccentHover", "AccentPressed", "Active", "ActiveHover", "ActiveText", "Focus"})
+		checkChanged(t, spec, []string{
+			"Accent", "AccentHover", "AccentPressed", "Focus",
+			"Panel", "PanelBorder", "Rule", "Border",
+			"Hover", "Pressed", "Selection", "SelectionHover", "SelectionText",
+			"Active", "ActiveHover", "ActiveText", "TextSelection",
+		})
 	})
 	t.Run("success", func(t *testing.T) {
 		spec := lightThemeSpec
@@ -137,12 +142,12 @@ func TestAppThemeColorsAreDerivedFromSeeds(t *testing.T) {
 	t.Run("background", func(t *testing.T) {
 		spec := lightThemeSpec
 		spec.seed.ColorBgBase = "#FAFAFA"
-		checkChanged(t, spec, []string{"Canvas", "Surface", "Panel", "PanelBorder", "Rule"})
+		checkChanged(t, spec, []string{"Canvas", "Surface"})
 	})
 	t.Run("text", func(t *testing.T) {
 		spec := lightThemeSpec
 		spec.seed.ColorTextBase = "#102030"
-		checkChanged(t, spec, []string{"Text", "Secondary", "Muted", "Close", "SelectionText", "Disabled", "Hover", "Pressed"})
+		checkChanged(t, spec, []string{"Text", "Secondary", "Muted", "Close", "Disabled", "Scrollbar"})
 	})
 	t.Run("dark primary", func(t *testing.T) {
 		spec := darkThemeSpec
@@ -155,7 +160,12 @@ func TestAppThemeColorsAreDerivedFromSeeds(t *testing.T) {
 		if err != nil {
 			t.Fatal(err)
 		}
-		for _, role := range []string{"Accent", "AccentHover", "AccentPressed", "Active", "ActiveHover", "ActiveText", "Focus"} {
+		for _, role := range []string{
+			"Accent", "AccentHover", "AccentPressed", "Focus",
+			"Panel", "PanelBorder", "Rule", "Border",
+			"Hover", "Pressed", "Selection", "SelectionHover", "SelectionText",
+			"Active", "ActiveHover", "ActiveText", "TextSelection",
+		} {
 			if data.colors[role] == darkBase.colors[role] {
 				t.Errorf("dark %s did not follow the primary seed", role)
 			}
@@ -213,7 +223,7 @@ func TestAppThemeTextContrast(t *testing.T) {
 			check("Danger", "DangerHover", surface, 4.5)
 			check("Danger", "DangerPressed", surface, 4.5)
 			check("Warning", "Surface", surface, 4.5)
-			for _, bg := range []string{"Canvas", "Surface", "Panel", "Active", "ActiveHover"} {
+			for _, bg := range []string{"Canvas", "Surface", "Panel", "Hover", "Pressed", "Selection", "Active"} {
 				check("Accent", bg, surface, 4.5)
 			}
 			check("AccentText", "Accent", surface, 4.5)

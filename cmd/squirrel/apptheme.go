@@ -128,11 +128,15 @@ func buildAppThemeData(spec appThemeSpec) (appThemeData, error) {
 }
 
 // appColors maps the application's semantic roles onto Ant Design's generated
-// tokens and palettes. Primary and status foregrounds use the palette step
-// that meets text contrast (dark steps in light themes, light steps in dark
-// themes); backgrounds and borders use the algorithm's map tokens. Dark mode
-// uses the dark palette's light steps for accents because the native
-// application draws it as foreground on dark surfaces.
+// tokens and palettes. Surfaces, hover/pressed states, borders and selection
+// all come from the primary palette so the application uses one blue family
+// instead of mixing neutral grey panels with blue selections. Canvas/Surface
+// keep the background seed (white in the light theme), and text roles keep
+// the neutral palette for readability. Primary and status foregrounds use the
+// palette step that meets text contrast (dark steps in light themes, light
+// steps in dark themes); dark mode uses the dark palette's light steps for
+// accents because the native application draws it as foreground on dark
+// surfaces.
 func appColors(spec appThemeSpec, tokens theme.Tokens) (map[string]string, error) {
 	primary := tokens.PrimaryPalette
 	success := tokens.SuccessPalette
@@ -147,22 +151,30 @@ func appColors(spec appThemeSpec, tokens theme.Tokens) (map[string]string, error
 	successForeground := success[7]
 	dangerForeground := errors[7]
 	warningForeground := warning[8]
-	panel := tokens.ColorBgLayout
+	surface := tokens.ColorBgContainer
+	panel, panelBorder, rule, border := primary[0], primary[1], primary[1], primary[2]
+	hover, pressed := primary[0], primary[1]
+	selection, selectionHover := primary[0], primary[1]
+	selectionText := primary[6]
+	active, activeHover := primary[1], primary[2]
 	if spec.dark {
 		accent, accentHover, accentPressed = primary[8], primary[9], primary[7]
 		activeText = primary[8]
 		successForeground = success[8]
 		dangerForeground = errors[8]
-		// The dark container is the visible surface above the black canvas;
-		// using it keeps the result panel distinct from the window.
-		panel = tokens.ColorBgContainer
+		surface = primary[0]
+		panel, panelBorder, rule, border = primary[1], primary[2], primary[2], primary[3]
+		hover, pressed = primary[1], primary[2]
+		selection, selectionHover = primary[2], primary[3]
+		selectionText = primary[8]
+		active, activeHover = primary[2], primary[3]
 	}
 
 	raw := map[string]string{
-		"Surface":        tokens.ColorBgContainer,
+		"Surface":        surface,
 		"Canvas":         tokens.ColorBgBase,
 		"Panel":          panel,
-		"PanelBorder":    tokens.ColorBorder,
+		"PanelBorder":    panelBorder,
 		"Text":           tokens.ColorText,
 		"Secondary":      tokens.ColorTextSecondary,
 		"Close":          tokens.ColorTextSecondary,
@@ -170,17 +182,17 @@ func appColors(spec appThemeSpec, tokens theme.Tokens) (map[string]string, error
 		"Accent":         accent,
 		"AccentHover":    accentHover,
 		"AccentPressed":  accentPressed,
-		"Rule":           tokens.ColorBorderSecondary,
-		"Hover":          tokens.ColorFillTertiary,
-		"Pressed":        tokens.ColorFillSecondary,
-		"Selection":      tokens.ColorFillSecondary,
-		"SelectionHover": tokens.ColorFill,
-		"SelectionText":  tokens.ColorText,
-		"Active":         tokens.ColorPrimaryBg,
-		"ActiveHover":    tokens.ColorPrimaryBgHover,
+		"Rule":           rule,
+		"Hover":          hover,
+		"Pressed":        pressed,
+		"Selection":      selection,
+		"SelectionHover": selectionHover,
+		"SelectionText":  selectionText,
+		"Active":         active,
+		"ActiveHover":    activeHover,
 		"ActiveText":     activeText,
 		"Focus":          accent,
-		"Border":         tokens.ColorBorder,
+		"Border":         border,
 		"Success":        successForeground,
 		"SuccessSubtle":  tokens.ColorSuccessBg,
 		"Danger":         dangerForeground,
@@ -191,7 +203,7 @@ func appColors(spec appThemeSpec, tokens theme.Tokens) (map[string]string, error
 		"Shadow":         tokens.ColorBgMask,
 		"Scrim":          tokens.ColorBgMask,
 		"AccentText":     tokens.ColorBgBase,
-		"TextSelection":  tokens.ColorPrimaryBgHover,
+		"TextSelection":  selectionHover,
 		"Scrollbar":      tokens.ColorTextQuaternary,
 	}
 	colors := make(map[string]string, len(raw))
