@@ -20,6 +20,8 @@ EXE、安装器、卸载器与快捷方式的图标由 `design/icon.png` 构建�
 SVG、1024px PNG 和 16/20/24/32/40/48/64/128/256px ICO 随源代码保存。
 圆角方形主体以外的区域必须保持透明，任务栏图标不能带白色方形背景；
 更新 OpenPencil 导出后移除白色背景，再运行 `go run ./cmd/icon-gen` 重新生成 ICO。
+Windows 会缓存任务栏图标；替换可执行文件后若仍显示旧图标，清理
+`%LOCALAPPDATA%\Microsoft\Windows\Explorer\iconcache_*.db` 并重启 Explorer。
 
 ## 本地构建与发布
 
