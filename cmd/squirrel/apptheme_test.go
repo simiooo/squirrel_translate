@@ -117,12 +117,7 @@ func TestAppThemeColorsAreDerivedFromSeeds(t *testing.T) {
 	t.Run("primary", func(t *testing.T) {
 		spec := lightThemeSpec
 		spec.seed.ColorPrimary = "#1677FF"
-		checkChanged(t, spec, []string{
-			"Accent", "AccentHover", "AccentPressed", "Focus",
-			"Panel", "PanelBorder", "Rule", "Border",
-			"Hover", "Pressed", "Selection", "SelectionHover", "SelectionText",
-			"Active", "ActiveHover", "ActiveText", "TextSelection",
-		})
+		checkChanged(t, spec, []string{"Accent", "AccentHover", "AccentPressed", "Focus"})
 	})
 	t.Run("success", func(t *testing.T) {
 		spec := lightThemeSpec
@@ -142,12 +137,16 @@ func TestAppThemeColorsAreDerivedFromSeeds(t *testing.T) {
 	t.Run("background", func(t *testing.T) {
 		spec := lightThemeSpec
 		spec.seed.ColorBgBase = "#FAFAFA"
-		checkChanged(t, spec, []string{"Canvas", "Surface"})
+		checkChanged(t, spec, []string{"Canvas", "Surface", "Panel", "PanelBorder", "Rule", "Border", "Active", "ActiveHover"})
 	})
 	t.Run("text", func(t *testing.T) {
 		spec := lightThemeSpec
 		spec.seed.ColorTextBase = "#102030"
-		checkChanged(t, spec, []string{"Text", "Secondary", "Muted", "Close", "Disabled", "Scrollbar"})
+		checkChanged(t, spec, []string{
+			"Text", "Secondary", "Muted", "Close", "Disabled", "Scrollbar",
+			"Hover", "Pressed", "Selection", "SelectionHover", "SelectionText",
+			"ActiveText", "TextSelection",
+		})
 	})
 	t.Run("dark primary", func(t *testing.T) {
 		spec := darkThemeSpec
@@ -160,12 +159,7 @@ func TestAppThemeColorsAreDerivedFromSeeds(t *testing.T) {
 		if err != nil {
 			t.Fatal(err)
 		}
-		for _, role := range []string{
-			"Accent", "AccentHover", "AccentPressed", "Focus",
-			"Panel", "PanelBorder", "Rule", "Border",
-			"Hover", "Pressed", "Selection", "SelectionHover", "SelectionText",
-			"Active", "ActiveHover", "ActiveText", "TextSelection",
-		} {
+		for _, role := range []string{"Accent", "AccentHover", "AccentPressed", "Focus"} {
 			if data.colors[role] == darkBase.colors[role] {
 				t.Errorf("dark %s did not follow the primary seed", role)
 			}

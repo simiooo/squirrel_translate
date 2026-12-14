@@ -6,7 +6,6 @@
     </clipPath>
   </defs>
   <g>
-    <rect width="256" height="256" fill="#FFFFFF"/>
     <g clip-path="url(#clip0)">
       <g transform="translate(8, 8)">
         <path d="M60 0L180 0C213.14 0 240 26.86 240 60L240 180C240 213.14 213.14 240 180 240L60 240C26.86 240 0 213.14 0 180L0 60C0 26.86 26.86 0 60 0" fill="#5146D2"/>

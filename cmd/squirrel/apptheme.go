@@ -67,11 +67,11 @@ var appLayoutBase = map[string]float32{
 
 var lightThemeSpec = appThemeSpec{
 	seed: theme.Seed{
-		ColorPrimary:  "#315ECA",
+		ColorPrimary:  "#404040",
 		ColorSuccess:  "#52C41A",
 		ColorWarning:  "#FAAD14",
 		ColorError:    "#FF4D4F",
-		ColorInfo:     "#315ECA",
+		ColorInfo:     "#404040",
 		ColorBgBase:   "#FFFFFF",
 		ColorTextBase: "#000000",
 		FontSize:      12,
@@ -87,11 +87,11 @@ var lightThemeSpec = appThemeSpec{
 var darkThemeSpec = appThemeSpec{
 	dark: true,
 	seed: theme.Seed{
-		ColorPrimary:  "#315ECA",
+		ColorPrimary:  "#8C8C8C",
 		ColorSuccess:  "#52C41A",
 		ColorWarning:  "#FAAD14",
 		ColorError:    "#FF4D4F",
-		ColorInfo:     "#315ECA",
+		ColorInfo:     "#8C8C8C",
 		ColorBgBase:   "#000000",
 		ColorTextBase: "#FFFFFF",
 		FontSize:      12,
@@ -128,15 +128,13 @@ func buildAppThemeData(spec appThemeSpec) (appThemeData, error) {
 }
 
 // appColors maps the application's semantic roles onto Ant Design's generated
-// tokens and palettes. Surfaces, hover/pressed states, borders and selection
-// all come from the primary palette so the application uses one blue family
-// instead of mixing neutral grey panels with blue selections. Canvas/Surface
-// keep the background seed (white in the light theme), and text roles keep
-// the neutral palette for readability. Primary and status foregrounds use the
-// palette step that meets text contrast (dark steps in light themes, light
-// steps in dark themes); dark mode uses the dark palette's light steps for
-// accents because the native application draws it as foreground on dark
-// surfaces.
+// tokens and palettes. The interface is a single neutral, monochrome family:
+// Canvas/Surface come from the background seed, while panels, borders,
+// hover/pressed states, selection and text use Ant Design's neutral tokens.
+// The primary seed is also neutral and supplies only the accent (buttons,
+// active icons, focus and links) so no blue remains in the interface. Primary
+// and status foregrounds use the palette step that meets text contrast (dark
+// steps in light themes, light steps in dark themes).
 func appColors(spec appThemeSpec, tokens theme.Tokens) (map[string]string, error) {
 	primary := tokens.PrimaryPalette
 	success := tokens.SuccessPalette
@@ -147,27 +145,25 @@ func appColors(spec appThemeSpec, tokens theme.Tokens) (map[string]string, error
 	// legible on hover and press; dark states use lighter steps so the dark
 	// AccentText stays legible on the light accent.
 	accent, accentHover, accentPressed := primary[5], primary[6], primary[7]
-	activeText := primary[6]
+	activeText := tokens.ColorText
 	successForeground := success[7]
 	dangerForeground := errors[7]
 	warningForeground := warning[8]
 	surface := tokens.ColorBgContainer
-	panel, panelBorder, rule, border := primary[0], primary[1], primary[1], primary[2]
-	hover, pressed := primary[0], primary[1]
-	selection, selectionHover := primary[0], primary[1]
-	selectionText := primary[6]
-	active, activeHover := primary[1], primary[2]
+	panel := tokens.ColorBgLayout
+	panelBorder, border := tokens.ColorBorder, tokens.ColorBorder
+	rule := tokens.ColorBorderSecondary
+	hover, pressed := tokens.ColorFillTertiary, tokens.ColorFillSecondary
+	selection, selectionHover := tokens.ColorFillTertiary, tokens.ColorFillSecondary
+	selectionText := tokens.ColorText
+	// Active rows are opaque so the selected fill is deterministic and matches
+	// the neutral border tokens on any underlying surface.
+	active, activeHover := tokens.ColorBorderSecondary, tokens.ColorBorder
 	if spec.dark {
 		accent, accentHover, accentPressed = primary[8], primary[9], primary[7]
-		activeText = primary[8]
 		successForeground = success[8]
 		dangerForeground = errors[8]
-		surface = primary[0]
-		panel, panelBorder, rule, border = primary[1], primary[2], primary[2], primary[3]
-		hover, pressed = primary[1], primary[2]
-		selection, selectionHover = primary[2], primary[3]
-		selectionText = primary[8]
-		active, activeHover = primary[2], primary[3]
+		panel = tokens.ColorBgElevated
 	}
 
 	raw := map[string]string{
@@ -203,7 +199,7 @@ func appColors(spec appThemeSpec, tokens theme.Tokens) (map[string]string, error
 		"Shadow":         tokens.ColorBgMask,
 		"Scrim":          tokens.ColorBgMask,
 		"AccentText":     tokens.ColorBgBase,
-		"TextSelection":  selectionHover,
+		"TextSelection":  tokens.ColorFill,
 		"Scrollbar":      tokens.ColorTextQuaternary,
 	}
 	colors := make(map[string]string, len(raw))

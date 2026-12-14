@@ -18,7 +18,8 @@
 EXE、安装器、卸载器与快捷方式的图标由 `design/icon.png` 构建，运行时窗口、
 任务栏、托盘与主标题使用相同图案。可编辑源为 OpenPencil 的 `design/app-icon.fig`；
 SVG、1024px PNG 和 16/20/24/32/40/48/64/128/256px ICO 随源代码保存。
-更新 OpenPencil 导出后运行 `go run ./cmd/icon-gen` 重新生成 ICO。
+圆角方形主体以外的区域必须保持透明，任务栏图标不能带白色方形背景；
+更新 OpenPencil 导出后移除白色背景，再运行 `go run ./cmd/icon-gen` 重新生成 ICO。
 
 ## 本地构建与发布
 
