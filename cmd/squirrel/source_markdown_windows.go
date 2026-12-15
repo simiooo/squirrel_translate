@@ -224,15 +224,14 @@ func (r *sourceMarkdownRenderer) styledText(c *ui.Context, text string, style so
 	}
 }
 
-// highlightSourceWord paints the hovered or open lookup word with a light
-// Meta overlay and the accent ink, so the target is visible even when the
-// interface accent itself is neutral.
+// highlightSourceWord changes only the hovered or open lookup word's ink and
+// underline; it deliberately paints no background so inline text stays clean.
 func (s *sourceState) highlightSourceWord(c *ui.Context, label ui.Element, index int, ink ui.Color) {
 	hovered := label.Hovered()
 	active := s.open && s.token == index
 	if hovered || active {
 		ink = colorToken(c, "Accent")
-		label.Background(colorToken(c, "Pressed")).Underline()
+		label.Underline()
 	}
 	animation := ui.Animation{Duration: 140 * time.Millisecond, Ease: ui.EaseInOut}
 	label.TextColor(label.AnimateColor("word-ink", ink, animation))

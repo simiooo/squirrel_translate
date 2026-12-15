@@ -56,8 +56,8 @@ func TestSourceWordHoverChangesItsAppearance(t *testing.T) {
 	if !ok || hovered != beforeBounds {
 		t.Fatalf("hover changed source geometry: before=%+v after=%+v", beforeBounds, hovered)
 	}
-	if kept := countColor(after, hovered, background); kept >= int(hovered.W*hovered.H)/2 {
-		t.Fatal("hovering a source word did not paint its highlight background")
+	if kept := countColor(after, hovered, background); kept < int(hovered.W*hovered.H)/4 {
+		t.Fatal("hover painted the source word background instead of changing only its text")
 	}
 }
 
