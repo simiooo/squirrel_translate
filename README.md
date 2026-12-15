@@ -20,9 +20,9 @@ Windows 划词翻译工具，支持中英文界面、翻译浮窗和单词收藏
 
 ## 界面预览
 
-![主界面（演示模式）](docs/images/main-window.jpg)
+![主界面（演示模式）](docs/images/main-window.png)
 
-![翻译浮窗（演示模式）](docs/images/translation-window.jpg)
+![翻译浮窗（演示模式）](docs/images/translation-window.png)
 
 ## 首次使用
 

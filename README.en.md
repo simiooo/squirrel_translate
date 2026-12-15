@@ -20,9 +20,9 @@ Open **Squirrel Translate** from the Start menu. To update, quit from the tray a
 
 ## Screenshots
 
-![Main window (demo mode)](docs/images/main-window.jpg)
+![Main window (demo mode)](docs/images/main-window.png)
 
-![Translation window (demo mode)](docs/images/translation-window.jpg)
+![Translation window (demo mode)](docs/images/translation-window.png)
 
 ## First use
 
