@@ -4,6 +4,7 @@ package main
 
 import (
 	"github.com/egoist/mygo/ui"
+	"github.com/egoist/mygo/ui/markdown"
 	"github.com/simiooo/squirrel_translate/internal/core"
 	"github.com/simiooo/squirrel_translate/internal/llm"
 	"github.com/simiooo/squirrel_translate/internal/store"
@@ -62,23 +63,60 @@ func TestThinkingEndsBeforeFirstCompleteDictionarySense(t *testing.T) {
 	}
 }
 
-func TestLongTranslationKeepsActionsFixedAndStopsFollowingWhenReading(t *testing.T) {
-	s := &translation{mode: "sentence", targetChoice: "自动", text: strings.Repeat("这是一段需要滚动阅读的译文。\n\n", 80), answerStarted: true,
-		body: ui.ListState{FollowEnd: true}, cancel: func() {}}
+func TestLongTranslationKeepsActionsFixedAndPreservesReadingPosition(t *testing.T) {
+	s := &translation{mode: "sentence", targetChoice: "自动", text: "首段译文开头。\n\n" + strings.Repeat("这是一段需要滚动阅读的译文。\n\n", 80) + "末段。", answerStarted: true,
+		md: markdown.Options{ShareSelection: true, Reveal: &markdown.Reveal{Unit: markdown.AtOnce, Fade: -1}}, cancel: func() {}}
 	tt := ui.NewTester(s.view, 360, 260)
 	before, ok := tt.Find("复制")
-	if !ok || before.Y+before.H > 260 || !s.body.AtEnd() {
-		t.Fatal("long result overflowed footer or did not follow stream")
+	if !ok || before.Y+before.H > 260 || s.body.AtEnd() {
+		t.Fatal("long result overflowed footer or did not start at the top")
+	}
+	first, ok := tt.Find("首段译文开头。")
+	if !ok || first.W <= 0 || first.H <= 0 {
+		t.Fatalf("result began above the visible area: %+v", first)
 	}
 	tt.Scroll(180, 140, 0, -160)
-	if s.body.AtEnd() {
-		t.Fatal("user could not scroll away from end")
+	readBefore, ok := tt.Find("这是一段需要滚动阅读的译文。")
+	if !ok || readBefore.W <= 0 || s.body.AtEnd() {
+		t.Fatal("user could not scroll away from the top")
 	}
 	s.text += "\n\n新生成的一段译文。"
 	tt.Frame()
 	after, _ := tt.Find("复制")
-	if after != before || s.body.AtEnd() {
+	readAfter, ok := tt.Find("这是一段需要滚动阅读的译文。")
+	if after != before || !ok || readAfter != readBefore {
 		t.Fatal("new tokens moved actions or interrupted reading")
+	}
+}
+
+func TestTranslationResultAfterThinkingStartsAtTop(t *testing.T) {
+	for _, embedded := range []bool{false, true} {
+		t.Run(map[bool]string{false: "popup", true: "workspace"}[embedded], func(t *testing.T) {
+			s := &translation{mode: "sentence", targetChoice: "自动", target: "简体中文", embedded: embedded,
+				selection: core.Selection{Text: "hello world"}, cancel: func() {},
+				md: markdown.Options{ShareSelection: true, Reveal: &markdown.Reveal{Unit: markdown.AtOnce, Fade: -1}}}
+			tt := ui.NewTester(s.view, 360, 260)
+			s.applyEvent(llm.Event{Kind: "reasoning", Text: "先判断原文的含义。\n结合上下文，保留原句的语气与表达。"})
+			tt.Frame()
+			tt.Advance(thoughtFade)
+			tt.Frame()
+			if _, ok := tt.Find("最新思考"); !ok {
+				t.Fatal("reasoning preview was not rendered")
+			}
+			s.applyEvent(llm.Event{Kind: "answer_start"})
+			tt.Frame()
+			s.applyEvent(llm.Event{Kind: "text", Text: "首段译文开头。\n\n" + strings.Repeat("这是一段需要滚动阅读的译文。\n\n", 40) + "末段。"})
+			tt.Frame()
+			tt.Advance(thoughtFade)
+			tt.Frame()
+			first, ok := tt.Find("首段译文开头。")
+			if !ok || first.W <= 0 || first.H <= 0 || first.Y < 0 {
+				t.Fatalf("result was displaced after thinking: %+v (found=%v)", first, ok)
+			}
+			if s.body.AtEnd() {
+				t.Fatal("result list stayed scrolled to the end after thinking")
+			}
+		})
 	}
 }
 

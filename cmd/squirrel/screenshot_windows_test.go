@@ -11,6 +11,7 @@ import (
 	"testing"
 
 	"github.com/egoist/mygo/ui"
+	"github.com/egoist/mygo/ui/markdown"
 	"github.com/simiooo/squirrel_translate/internal/core"
 	"github.com/simiooo/squirrel_translate/internal/llm"
 	"github.com/simiooo/squirrel_translate/internal/store"
@@ -362,5 +363,31 @@ func TestScreenshotLifecycleReleasesBuffersAndHandlesRepeatedCycles(t *testing.T
 	}
 	if len(a.imageSessions) != 0 {
 		t.Fatalf("expected 0 lingering imageSessions, got %d", len(a.imageSessions))
+	}
+}
+
+func TestScreenshotResultAfterThinkingStartsAtTop(t *testing.T) {
+	s := &screenshotResult{cancel: func() {}, sourceText: "source text", sourceComplete: true,
+		md: markdown.Options{ShareSelection: true, Reveal: &markdown.Reveal{Unit: markdown.AtOnce, Fade: -1}}}
+	tt := ui.NewTester(s.view, 360, 180)
+	s.applyEvent(llm.Event{Kind: "reasoning", Text: "先判断原文的含义。\n结合上下文，保留原句的语气与表达。"})
+	tt.Frame()
+	tt.Advance(thoughtFade)
+	tt.Frame()
+	if _, ok := tt.Find("最新思考"); !ok {
+		t.Fatal("reasoning preview was not rendered")
+	}
+	s.applyEvent(llm.Event{Kind: "answer_start"})
+	tt.Frame()
+	s.applyEvent(llm.Event{Kind: "text", Text: "首段译文开头。\n\n" + strings.Repeat("这是一段需要滚动阅读的译文。\n\n", 20) + "末段。"})
+	tt.Frame()
+	tt.Advance(thoughtFade)
+	tt.Frame()
+	first, ok := tt.Find("首段译文开头。")
+	if !ok || first.W <= 0 || first.H <= 0 || first.Y < 0 {
+		t.Fatalf("result was displaced after thinking: %+v (found=%v)", first, ok)
+	}
+	if s.body.AtEnd() {
+		t.Fatal("result list stayed scrolled to the end after thinking")
 	}
 }

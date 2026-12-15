@@ -104,7 +104,6 @@ func (a *application) openImageTranslation(pngBytes, contextPNG []byte, bounds c
 		openedAt:     time.Now(),
 		cancel:       func() {},
 	}
-	s.body.FollowEnd = true
 	s.md.ShareSelection = true
 	s.md.Reveal = &markdown.Reveal{Unit: markdown.AtOnce, Fade: -1}
 
@@ -303,7 +302,7 @@ func (s *screenshotResult) run() {
 	s.sourceComplete = false
 	s.answerStarted = false
 	s.loading = thoughtLine{}
-	s.body = ui.ListState{FollowEnd: true}
+	s.body = ui.ListState{}
 	s.sourceHover.closeLookup()
 
 	cfg := core.DefaultConfig()

@@ -427,7 +427,10 @@ func TestWorkspaceSourceAndResultFirstLinesAlign(t *testing.T) {
 	a.workspace = &translation{app: a, embedded: true, mode: "sentence", modeChoice: "自动", targetChoice: "自动", target: "简体中文", done: true, selection: core.Selection{Text: a.input}, text: "真正的发现之旅，不在于寻找新的风景，而在于拥有新的眼光。"}
 	tt := ui.NewTester(a.view, 1040, 704)
 	input, _ := tt.Find("翻译输入卡片")
-	source, ok := tt.Find(tr("原文"))
+	if _, ok := tt.Find(tr("原文")); ok {
+		t.Fatal("source area still shows the 原文 label")
+	}
+	source, ok := tt.Find("voyage")
 	wantY := input.Y + workspaceContentTop()
 	if !ok || source.Y != wantY {
 		t.Fatalf("result source line is not aligned with source input: source=%+v wantY=%g", source, wantY)

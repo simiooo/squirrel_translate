@@ -140,8 +140,8 @@ func TestScreenshotSourceWordOpensContextualLookupPane(t *testing.T) {
 		cancel:         func() {},
 	}
 	tt := ui.NewTester(s.view, 560, 420)
-	if _, ok := tt.Find("原文"); !ok {
-		t.Fatal("screenshot source area was not rendered")
+	if _, ok := tt.Find(tr("原文")); ok {
+		t.Fatal("source area still shows the 原文 label")
 	}
 	token, ok := tt.Find("quick")
 	if !ok {
@@ -358,7 +358,7 @@ func TestLookupPaneDocksRightAndStacksBelow(t *testing.T) {
 			clickSourceWord(t, tt, "quick")
 			setLookupDefinition(&s.sourceHover.lookup)
 			tt.Frame()
-			assertLookupPaneGeometry(t, tt, &s.sourceHover, tc.width, tc.height, tc.wide, "敏捷的棕色狐狸。")
+			assertLookupPaneGeometry(t, tt, &s.sourceHover, tc.width, tc.height, tc.wide, "敏捷的棕色狐狸。", "quick")
 			writeLookupPreview(t, tt, "lookup-"+tc.name)
 			if err := tt.Click("关闭查词"); err != nil {
 				t.Fatal(err)
@@ -427,7 +427,7 @@ func TestTranslationLookupPaneUsesSameResponsiveLayout(t *testing.T) {
 			clickSourceWord(t, tt, "Hello")
 			setLookupDefinition(&s.sourceHover.lookup)
 			tt.Frame()
-			assertLookupPaneGeometry(t, tt, &s.sourceHover, tc.width, tc.height, tc.wide, "你好，世界。")
+			assertLookupPaneGeometry(t, tt, &s.sourceHover, tc.width, tc.height, tc.wide, "你好，世界。", "Hello")
 			writeLookupPreview(t, tt, "lookup-translation-"+tc.name)
 			if err := tt.Click("关闭查词"); err != nil {
 				t.Fatal(err)
@@ -450,12 +450,15 @@ func setLookupDefinition(l *wordLookup) {
 	}
 }
 
-func assertLookupPaneGeometry(t *testing.T, tt *ui.Tester, source *sourceState, width, height int, wide bool, bodyText string) {
+func assertLookupPaneGeometry(t *testing.T, tt *ui.Tester, source *sourceState, width, height int, wide bool, bodyText, sourceWord string) {
 	t.Helper()
 	if !source.open {
 		t.Fatal("lookup pane did not open")
 	}
-	sourceHeader, ok := tt.Find("原文")
+	if _, ok := tt.Find(tr("原文")); ok {
+		t.Fatal("source area still shows the 原文 label")
+	}
+	sourceLine, ok := tt.Find(sourceWord)
 	if !ok {
 		t.Fatal("source area was not rendered")
 	}
@@ -492,8 +495,8 @@ func assertLookupPaneGeometry(t *testing.T, tt *ui.Tester, source *sourceState, 
 		if title.X > float32(width)/2 {
 			t.Fatalf("narrow lookup pane did not span the column: %+v", title)
 		}
-		if title.Y <= sourceHeader.Y+sourceHeader.H {
-			t.Fatalf("narrow lookup pane stayed beside the source: title=%+v source=%+v", title, sourceHeader)
+		if title.Y <= sourceLine.Y+sourceLine.H {
+			t.Fatalf("narrow lookup pane stayed beside the source: title=%+v source=%+v", title, sourceLine)
 		}
 		if title.Y <= body.Y+body.H {
 			t.Fatalf("narrow lookup pane did not move below the primary content: title=%+v body=%+v", title, body)
@@ -534,8 +537,8 @@ func TestInputTranslationSourceHoverUsesPreviousContext(t *testing.T) {
 		cancel:        func() {},
 	}
 	tt := ui.NewTester(s.view, 560, 500)
-	if _, ok := tt.Find("原文"); !ok {
-		t.Fatal("input translation did not render its source area")
+	if _, ok := tt.Find(tr("原文")); ok {
+		t.Fatal("input translation still shows the 原文 label")
 	}
 	clickSourceWord(t, tt, "Hello")
 	l := &s.sourceHover.lookup

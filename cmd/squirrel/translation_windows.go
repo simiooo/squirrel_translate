@@ -68,7 +68,6 @@ func (a *application) newTranslation(sel core.Selection, mode, target string, st
 	}
 	a.next++
 	s := &translation{app: a, id: a.next, selection: sel, modeChoice: mode, targetChoice: target, includeContext: a.cfg.IncludeContext, demo: a.demo, focusOrigin: native.Foreground(), cancel: func() {}}
-	s.body.FollowEnd = true
 	s.md.ShareSelection = true
 	s.md.Reveal = &markdown.Reveal{Unit: markdown.AtOnce, Fade: -1}
 	work, scale := native.WorkArea(sel.Bounds.X, sel.Bounds.Y)
@@ -206,7 +205,6 @@ func (a *application) openStored(entry core.Entry) *translation {
 	s.done = true
 	s.dictionary = &entry.Definition
 	s.note = entry.Note
-	s.body.FollowEnd = false
 	s.demo = strings.HasPrefix(entry.Source, "本地演示")
 	s.window.Invalidate()
 	return s
@@ -235,7 +233,7 @@ func (s *translation) run() {
 	s.dictionary = nil
 	s.sourceText = ""
 	s.sourceComplete = false
-	s.body = ui.ListState{FollowEnd: true}
+	s.body = ui.ListState{}
 	if core.HasImage(s.selection) {
 		s.mode = "image"
 		s.target = s.targetChoice

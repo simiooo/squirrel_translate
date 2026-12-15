@@ -143,10 +143,8 @@ func (s *sourceState) view(c *ui.Context, v sourceView) {
 	s.hoverToken = -1
 	s.pressedToken = -1
 
-	textColor := colorToken(c, "Text")
-	muted := colorToken(c, "Muted")
-	ui.Column(c).Gap(metric("Space/8")).MinWidth(0).Children(func() {
-		ui.Text(c, tr("原文")).FontSize(metric("Type/Label")).TextColor(muted).SingleLine()
+	textColor := sourceTextColor(c)
+	ui.Column(c).MinWidth(0).Children(func() {
 		if v.markdown {
 			s.renderMarkdownSource(c, v)
 		} else {
@@ -171,6 +169,12 @@ func (s *sourceState) view(c *ui.Context, v sourceView) {
 		}
 		s.updateSourceSelection(c, v)
 	})
+}
+
+// sourceTextColor sets the source text apart from the primary translation
+// with a lighter, still readable ink instead of a heading label.
+func sourceTextColor(c *ui.Context) ui.Color {
+	return colorToken(c, "Secondary")
 }
 
 // lookupContext carries the local source sentence and the already visible

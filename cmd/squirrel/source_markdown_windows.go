@@ -47,9 +47,13 @@ func sourceScrollGutter() float32 {
 }
 
 func (s *sourceState) renderMarkdownSource(c *ui.Context, v sourceView) {
+	ink := sourceTextColor(c)
 	s.md.ShareSelection = true
 	s.md.WrapCode = true
 	s.md.Theme = sourceMarkdownTheme()
+	s.md.Theme.Text = ink
+	s.md.Theme.Strong = ink
+	s.md.Theme.Code = ink
 	s.md.Reveal = &markdown.Reveal{Unit: markdown.AtOnce, Fade: -1}
 	renderer := &sourceMarkdownRenderer{state: s, view: v}
 	s.md.Block = renderer.block
@@ -66,7 +70,7 @@ func (r *sourceMarkdownRenderer) block(c *ui.Context, d *parser.Document, i int)
 	style := sourceInlineStyle{
 		size:   metric("Type/Reading"),
 		weight: 400,
-		color:  colorToken(c, "Text"),
+		color:  sourceTextColor(c),
 	}
 	if b.Kind == parser.Heading && b.Level >= 1 && b.Level <= 6 {
 		// Same hierarchy as the default Markdown theme, so headings keep
@@ -207,9 +211,6 @@ func (r *sourceMarkdownRenderer) styledText(c *ui.Context, text string, style so
 	ink := style.color
 	if style.link {
 		ink = colorToken(c, "Accent")
-	}
-	if code {
-		ink = colorToken(c, "Text")
 	}
 	el := ui.Text(c, text).FontSize(style.size).FontWeight(style.weight).TextColor(ink)
 	if style.italic {
