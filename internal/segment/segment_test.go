@@ -80,6 +80,24 @@ func TestSplitChineseRunsStayWholeAcrossCombiningScripts(t *testing.T) {
 	}
 }
 
+func TestSplitKeepsTightSentenceBoundaryWordsSeparate(t *testing.T) {
+	input := "artificial.This is fine. Next sentence."
+	words := wordTexts(Split(input))
+	want := []string{"artificial", "This", "is", "fine", "Next", "sentence"}
+	if strings.Join(words, "|") != strings.Join(want, "|") {
+		t.Fatalf("words = %v, want %v", words, want)
+	}
+}
+
+func TestSplitKeepsDecimalsInitialismsAndDomains(t *testing.T) {
+	input := "3.14, U.S.A. and e.g. and example.com"
+	words := wordTexts(Split(input))
+	want := []string{"3.14", "U.S.A", "and", "e.g", "and", "example.com"}
+	if strings.Join(words, "|") != strings.Join(want, "|") {
+		t.Fatalf("words = %v, want %v", words, want)
+	}
+}
+
 func wordTexts(tokens []Token) []string {
 	var out []string
 	for _, token := range tokens {

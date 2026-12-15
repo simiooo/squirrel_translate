@@ -152,10 +152,16 @@ func Split(s string) []Token {
 			}
 			tokens = append(tokens, Token{Text: string(runes[i:j]), Word: true, Start: offsets[i], End: offsets[j]})
 			i = j
-		case classWord, classJoiner:
+		case classWord:
 			j := scanWord(runes, i)
-			tokens = append(tokens, Token{Text: string(runes[i:j]), Word: classify(runes[i]) == classWord, Start: offsets[i], End: offsets[j]})
+			tokens = append(tokens, Token{Text: string(runes[i:j]), Word: true, Start: offsets[i], End: offsets[j]})
 			i = j
+		case classJoiner:
+			// A joiner with no word before it is punctuation. Keeping it
+			// separate lets a tight sentence boundary like ".This" leave
+			// "This" as its own lookupable word.
+			tokens = append(tokens, Token{Text: string(runes[i : i+1]), Start: offsets[i], End: offsets[i+1]})
+			i++
 		default:
 			j := i + 1
 			for j < len(runes) && classify(runes[j]) == classSeparator {
@@ -177,12 +183,44 @@ func scanWord(runes []rune, i int) int {
 			continue
 		}
 		if kind == classJoiner && j+1 < len(runes) && classify(runes[j+1]) == classWord {
+			if runes[j] == '.' && !periodJoins(runes, j) {
+				break
+			}
 			j += 2
 			continue
 		}
 		break
 	}
 	return j
+}
+
+// periodJoins reports whether a '.' belongs inside the current word. It keeps
+// decimals, lowercase abbreviations, domains and single-letter initialisms
+// together, while a tight sentence boundary such as "artificial.This" stays a
+// boundary so the next capitalized word remains its own lookupable token.
+func periodJoins(runes []rune, j int) bool {
+	if j <= 0 || j+1 >= len(runes) {
+		return false
+	}
+	prev, next := runes[j-1], runes[j+1]
+	if !unicode.IsLetter(next) && !unicode.IsDigit(next) {
+		return false
+	}
+	if unicode.IsDigit(prev) && unicode.IsDigit(next) {
+		return true
+	}
+	if unicode.IsLower(next) || unicode.IsDigit(next) {
+		return true
+	}
+	if !unicode.IsUpper(prev) || !unicode.IsUpper(next) {
+		return false
+	}
+	// Keep single-letter initialisms like U.S.A. together, but do not turn
+	// "U.S.A.Then" into one word.
+	if j >= 2 && classify(runes[j-2]) == classWord {
+		return false
+	}
+	return j+2 >= len(runes) || classify(runes[j+2]) != classWord
 }
 
 // segmentHan returns rune-range spans covering the whole Han run. Summing

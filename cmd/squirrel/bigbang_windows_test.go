@@ -316,6 +316,25 @@ func TestSourceSelectionUnderlineBridgesAdjacentWords(t *testing.T) {
 	}
 }
 
+func TestSourceTightSentenceBoundaryKeepsWordsSelectable(t *testing.T) {
+	s := &screenshotResult{
+		sourceText:     "artificial.This is fine.",
+		sourceComplete: true,
+		text:           "译文",
+		done:           true,
+		cancel:         func() {},
+	}
+	tt := ui.NewTester(s.view, 560, 300)
+	clickSourceWord(t, tt, "artificial")
+	if got := s.sourceHover.lookup.selection.Text; got != "artificial" {
+		t.Fatalf("clicking the word before a tight period selected %q", got)
+	}
+	clickSourceWord(t, tt, "This")
+	if got := s.sourceHover.lookup.selection.Text; got != "artificial This" {
+		t.Fatalf("word after a tight period could not be added to the selection: %q", got)
+	}
+}
+
 func TestLookupPaneDocksRightAndStacksBelow(t *testing.T) {
 	for _, tc := range []struct {
 		name   string
