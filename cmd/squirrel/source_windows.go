@@ -4,6 +4,7 @@ package main
 
 import (
 	"strings"
+	"time"
 	"unicode/utf8"
 
 	"github.com/egoist/mygo"
@@ -17,12 +18,28 @@ import (
 // lookup pane. Each translation surface has one, so closing a window cancels
 // both the parent request and any open lookup.
 type sourceState struct {
-	open      bool
-	token     int
-	cacheText string
-	tokens    []segment.Token
-	lookup    wordLookup
-	md        markdown.Options
+	open          bool
+	selected      map[int]bool
+	cacheText     string
+	tokens        []segment.Token
+	lookup        wordLookup
+	md            markdown.Options
+	pressing      bool
+	pressToken    int
+	pressStart    time.Time
+	longPressed   bool
+	dragging      bool
+	dragAnchor    int
+	dragEnd       int
+	lastDrag      time.Time
+	hoverToken    int
+	pressedToken  int
+	pointerX      float32
+	pointerY      float32
+	pointerValid  bool
+	wordBounds    []ui.Rect
+	pendingLookup bool
+	lookupAt      time.Time
 }
 
 type sourceView struct {
@@ -41,7 +58,15 @@ type sourceView struct {
 
 func (s *sourceState) closeLookup() {
 	s.open = false
-	s.token = -1
+	s.selected = nil
+	s.pendingLookup = false
+	s.pressing = false
+	s.longPressed = false
+	s.dragging = false
+	s.pressToken = -1
+	s.dragAnchor = -1
+	s.dragEnd = -1
+	s.pressStart = time.Time{}
 	s.lookup.stop()
 }
 
@@ -106,6 +131,7 @@ func (s *sourceState) view(c *ui.Context, v sourceView) {
 	if s.cacheText != v.text {
 		s.cacheText = v.text
 		s.tokens = segment.Split(v.text)
+		s.wordBounds = make([]ui.Rect, len(s.tokens))
 		s.closeLookup()
 	}
 	if !v.interactive {
@@ -114,14 +140,15 @@ func (s *sourceState) view(c *ui.Context, v sourceView) {
 	if !s.open && s.lookup.active {
 		s.lookup.stop()
 	}
+	s.hoverToken = -1
+	s.pressedToken = -1
 
 	textColor := colorToken(c, "Text")
 	muted := colorToken(c, "Muted")
-	renderedWords := make([]bool, len(s.tokens))
 	ui.Column(c).Gap(metric("Space/8")).MinWidth(0).Children(func() {
 		ui.Text(c, tr("原文")).FontSize(metric("Type/Label")).TextColor(muted).SingleLine()
 		if v.markdown {
-			s.renderMarkdownSource(c, v, renderedWords)
+			s.renderMarkdownSource(c, v)
 		} else {
 			paragraph := ui.RichText(c).FontSize(metric("Type/Reading")).TextColor(textColor).Selectable().MinWidth(0)
 			paragraph.Children(func() {
@@ -131,21 +158,15 @@ func (s *sourceState) view(c *ui.Context, v sourceView) {
 						continue
 					}
 					label := ui.Text(c, token.Text).Cursor(ui.CursorPointer)
+					s.observeSourceToken(label, i)
 					if label.Clicked() {
-						s.toggleWordLookup(v, i)
+						s.clickSourceToken(c, i)
 					}
 					s.highlightSourceWord(c, label, i, textColor)
-					renderedWords[i] = true
 				}
 			})
 		}
-		if s.open {
-			i := s.token
-			if i < 0 || i >= len(renderedWords) || !renderedWords[i] {
-				s.closeLookup()
-				return
-			}
-		}
+		s.updateSourceSelection(c, v)
 	})
 }
 
@@ -154,11 +175,7 @@ func (s *sourceState) view(c *ui.Context, v sourceView) {
 // both sides of the token preserves the preceding context without sending a
 // whole pasted document for every hovered word.
 func lookupContext(source string, token segment.Token, reference string) string {
-	context := contextWindow(source, token.Start, token.End, 400)
-	if strings.TrimSpace(reference) == "" {
-		return context
-	}
-	return "Source context:\n" + context + "\n\nReference translation:\n" + limitText(strings.TrimSpace(reference), 2000)
+	return lookupContextSpan(source, token.Start, token.End, reference)
 }
 
 func contextWindow(source string, start, end, radius int) string {

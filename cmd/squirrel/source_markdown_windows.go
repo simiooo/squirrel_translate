@@ -19,7 +19,6 @@ import (
 type sourceMarkdownRenderer struct {
 	state *sourceState
 	view  sourceView
-	words []bool
 }
 
 type sourceInlineStyle struct {
@@ -47,12 +46,12 @@ func sourceScrollGutter() float32 {
 	return metric("Scrollbar/Width") + metric("Space/12")
 }
 
-func (s *sourceState) renderMarkdownSource(c *ui.Context, v sourceView, words []bool) {
+func (s *sourceState) renderMarkdownSource(c *ui.Context, v sourceView) {
 	s.md.ShareSelection = true
 	s.md.WrapCode = true
 	s.md.Theme = sourceMarkdownTheme()
 	s.md.Reveal = &markdown.Reveal{Unit: markdown.AtOnce, Fade: -1}
-	renderer := &sourceMarkdownRenderer{state: s, view: v, words: words}
+	renderer := &sourceMarkdownRenderer{state: s, view: v}
 	s.md.Block = renderer.block
 	ui.Column(c).Selectable().MinWidth(0).Children(func() {
 		markdown.View(c, v.text, &s.md)
@@ -191,11 +190,11 @@ func (r *sourceMarkdownRenderer) token(c *ui.Context, index int, token segment.T
 		return
 	}
 	label.Cursor(ui.CursorPointer)
+	r.state.observeSourceToken(label, index)
 	if label.Clicked() {
-		r.state.toggleWordLookup(r.view, index)
+		r.state.clickSourceToken(c, index)
 	}
 	r.state.highlightSourceWord(c, label, index, ink)
-	r.words[index] = true
 }
 
 func (r *sourceMarkdownRenderer) styledText(c *ui.Context, text string, style sourceInlineStyle, code bool) {
@@ -228,25 +227,11 @@ func (r *sourceMarkdownRenderer) styledText(c *ui.Context, text string, style so
 // underline; it deliberately paints no background so inline text stays clean.
 func (s *sourceState) highlightSourceWord(c *ui.Context, label ui.Element, index int, ink ui.Color) {
 	hovered := label.Hovered()
-	active := s.open && s.token == index
+	active := s.selected[index]
 	if hovered || active {
 		ink = colorToken(c, "Accent")
 		label.Underline()
 	}
 	animation := ui.Animation{Duration: 140 * time.Millisecond, Ease: ui.EaseInOut}
 	label.TextColor(label.AnimateColor("word-ink", ink, animation))
-}
-
-func (s *sourceState) toggleWordLookup(v sourceView, index int) {
-	if index < 0 || index >= len(s.tokens) {
-		return
-	}
-	if s.open && s.token == index {
-		s.closeLookup()
-		return
-	}
-	s.open = true
-	s.token = index
-	token := s.tokens[index]
-	s.lookup.start(v.app, v.window, token.Text, lookupContext(v.text, token, v.reference), v.target, v.locale, v.source, v.demo, v.bounds)
 }

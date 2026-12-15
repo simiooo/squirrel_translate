@@ -91,6 +91,15 @@ func countColor(img *image.RGBA, r ui.Rect, target color.RGBA) int {
 	return count
 }
 
+func clickSourceWord(t *testing.T, tt *ui.Tester, text string) {
+	t.Helper()
+	if err := tt.Click(text); err != nil {
+		t.Fatal(err)
+	}
+	tt.Advance(sourceLookupDebounce + 20*time.Millisecond)
+	tt.Frame()
+}
+
 func TestBigBangPaneConsumesEscapeBeforeScreenshotWindow(t *testing.T) {
 	s := &screenshotResult{
 		sourceText:     "The quick brown fox.",
@@ -101,10 +110,7 @@ func TestBigBangPaneConsumesEscapeBeforeScreenshotWindow(t *testing.T) {
 		cancel:         func() {},
 	}
 	tt := ui.NewTester(s.view, 560, 420)
-	if err := tt.Click("quick"); err != nil {
-		t.Fatal(err)
-	}
-	tt.Frame()
+	clickSourceWord(t, tt, "quick")
 	if !s.sourceHover.open {
 		t.Fatal("lookup pane did not open")
 	}
@@ -145,10 +151,7 @@ func TestScreenshotSourceWordOpensContextualLookupPane(t *testing.T) {
 	if tt.Cursor() != ui.CursorPointer {
 		t.Fatalf("pointer over a source word is %v, want pointer", tt.Cursor())
 	}
-	if err := tt.Click("quick"); err != nil {
-		t.Fatal(err)
-	}
-	tt.Frame()
+	clickSourceWord(t, tt, "quick")
 	l := &s.sourceHover.lookup
 	if !s.sourceHover.open || l.selection.Text != "quick" {
 		t.Fatalf("clicking a source word did not open its lookup: open=%v selection=%q", s.sourceHover.open, l.selection.Text)
@@ -172,6 +175,99 @@ func TestScreenshotSourceWordOpensContextualLookupPane(t *testing.T) {
 	}
 }
 
+func TestSourceWordClickMultiSelectsWithDebounce(t *testing.T) {
+	s := &screenshotResult{
+		sourceText:     "one two three",
+		sourceComplete: true,
+		text:           "译文",
+		done:           true,
+		cancel:         func() {},
+	}
+	tt := ui.NewTester(s.view, 560, 300)
+	if err := tt.Click("one"); err != nil {
+		t.Fatal(err)
+	}
+	tt.Frame()
+	if s.sourceHover.open {
+		t.Fatal("single click opened lookup before the selection debounce")
+	}
+	if !s.sourceHover.selected[0] {
+		t.Fatal("single click did not select the source word immediately")
+	}
+	tt.Advance(sourceLookupDebounce / 2)
+	tt.Frame()
+	if s.sourceHover.open {
+		t.Fatal("lookup opened before the full selection debounce")
+	}
+	tt.Advance(sourceLookupDebounce/2 + 20*time.Millisecond)
+	tt.Frame()
+	if !s.sourceHover.open || s.sourceHover.lookup.selection.Text != "one" {
+		t.Fatalf("clicked word did not open after debounce: open=%v selection=%q",
+			s.sourceHover.open, s.sourceHover.lookup.selection.Text)
+	}
+	clickSourceWord(t, tt, "two")
+	if s.sourceHover.lookup.selection.Text != "one two" {
+		t.Fatalf("second click did not extend the lookup phrase: %q", s.sourceHover.lookup.selection.Text)
+	}
+	clickSourceWord(t, tt, "one")
+	if s.sourceHover.lookup.selection.Text != "two" {
+		t.Fatalf("deselecting a word did not update the lookup phrase: %q", s.sourceHover.lookup.selection.Text)
+	}
+	clickSourceWord(t, tt, "two")
+	if s.sourceHover.open {
+		t.Fatal("deselecting all source words left the lookup pane open")
+	}
+}
+
+func TestSourceWordLongPressDragSelectsRangeWithDebounce(t *testing.T) {
+	s := &screenshotResult{
+		sourceText:     "one two three four",
+		sourceComplete: true,
+		text:           "译文",
+		done:           true,
+		cancel:         func() {},
+	}
+	tt := ui.NewTester(s.view, 560, 300)
+	one, ok := tt.Find("one")
+	if !ok {
+		t.Fatal("first source word not found")
+	}
+	three, ok := tt.Find("three")
+	if !ok {
+		t.Fatal("last drag source word not found")
+	}
+	tt.Press(one.X+one.W/2, one.Y+one.H/2)
+	tt.Frame()
+	if s.sourceHover.open {
+		t.Fatal("pressing a source word opened lookup before the long press")
+	}
+	tt.Advance(sourceLongPressDelay + 20*time.Millisecond)
+	tt.Frame()
+	if !s.sourceHover.longPressed || !s.sourceHover.dragging {
+		t.Fatal("holding a source word did not start long-press drag selection")
+	}
+	if s.sourceHover.open {
+		t.Fatal("long-press drag opened lookup before the pointer was released")
+	}
+	tt.Move(three.X+three.W/2, three.Y+three.H/2)
+	tt.Frame()
+	tt.Release(three.X+three.W/2, three.Y+three.H/2)
+	tt.Frame()
+	if s.sourceHover.open {
+		t.Fatal("long-press drag started lookup before the selection debounce")
+	}
+	text, _, _, ok := s.sourceHover.sourceSelection()
+	if !ok || text != "one two three" {
+		t.Fatalf("long-press drag selected %q, want one two three", text)
+	}
+	tt.Advance(sourceLookupDebounce + 20*time.Millisecond)
+	tt.Frame()
+	if !s.sourceHover.open || s.sourceHover.lookup.selection.Text != "one two three" {
+		t.Fatalf("long-press drag lookup did not settle: open=%v selection=%q",
+			s.sourceHover.open, s.sourceHover.lookup.selection.Text)
+	}
+}
+
 func TestLookupPaneDocksRightAndStacksBelow(t *testing.T) {
 	for _, tc := range []struct {
 		name   string
@@ -192,10 +288,7 @@ func TestLookupPaneDocksRightAndStacksBelow(t *testing.T) {
 				cancel:         func() {},
 			}
 			tt := ui.NewTester(s.view, tc.width, tc.height)
-			if err := tt.Click("quick"); err != nil {
-				t.Fatal(err)
-			}
-			tt.Frame()
+			clickSourceWord(t, tt, "quick")
 			setLookupDefinition(&s.sourceHover.lookup)
 			tt.Frame()
 			assertLookupPaneGeometry(t, tt, &s.sourceHover, tc.width, tc.height, tc.wide, "敏捷的棕色狐狸。")
@@ -224,10 +317,7 @@ func TestNarrowLookupPaneStaysVisibleWithLongTranslation(t *testing.T) {
 		cancel:         func() {},
 	}
 	tt := ui.NewTester(s.view, 420, 560)
-	if err := tt.Click("quick"); err != nil {
-		t.Fatal(err)
-	}
-	tt.Frame()
+	clickSourceWord(t, tt, "quick")
 	setLookupDefinition(&s.sourceHover.lookup)
 	tt.Frame()
 	title, ok := tt.Find("查词")
@@ -267,10 +357,7 @@ func TestTranslationLookupPaneUsesSameResponsiveLayout(t *testing.T) {
 				cancel:        func() {},
 			}
 			tt := ui.NewTester(s.view, tc.width, tc.height)
-			if err := tt.Click("Hello"); err != nil {
-				t.Fatal(err)
-			}
-			tt.Frame()
+			clickSourceWord(t, tt, "Hello")
 			setLookupDefinition(&s.sourceHover.lookup)
 			tt.Frame()
 			assertLookupPaneGeometry(t, tt, &s.sourceHover, tc.width, tc.height, tc.wide, "你好，世界。")
@@ -383,10 +470,7 @@ func TestInputTranslationSourceHoverUsesPreviousContext(t *testing.T) {
 	if _, ok := tt.Find("原文"); !ok {
 		t.Fatal("input translation did not render its source area")
 	}
-	if err := tt.Click("Hello"); err != nil {
-		t.Fatal(err)
-	}
-	tt.Frame()
+	clickSourceWord(t, tt, "Hello")
 	l := &s.sourceHover.lookup
 	if !s.sourceHover.open || l.selection.Text != "Hello" {
 		t.Fatalf("clicking the source word in input translation did not open lookup: open=%v selection=%q", s.sourceHover.open, l.selection.Text)
@@ -421,10 +505,7 @@ func TestInputTranslationSourceRendersMarkdownAndKeepsLookup(t *testing.T) {
 	if _, ok := tt.AccessByRole(ui.RoleHeading, "Source heading"); !ok {
 		t.Fatal("source Markdown heading was not rendered as a heading")
 	}
-	if err := tt.Click("bold"); err != nil {
-		t.Fatal(err)
-	}
-	tt.Frame()
+	clickSourceWord(t, tt, "bold")
 	if !s.sourceHover.open || s.sourceHover.lookup.selection.Text != "bold" {
 		t.Fatalf("lookup on a Markdown source word was lost: open=%v selection=%q",
 			s.sourceHover.open, s.sourceHover.lookup.selection.Text)
