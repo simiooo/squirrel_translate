@@ -136,7 +136,7 @@ func TestNativeUpdateReplaceAndRestart(t *testing.T) {
 				t.Fatal(err)
 			}
 			oldHash, _ := fileHash(target)
-			for _, f := range []string{"LICENSE", "THIRD_PARTY_NOTICES.txt", "PRIVACY.md", "user-notes.txt", "Uninstall.exe"} {
+			for _, f := range []string{"squirrel_translate_cli.exe", "LICENSE", "THIRD_PARTY_NOTICES.txt", "PRIVACY.md", "user-notes.txt", "Uninstall.exe"} {
 				if err := os.WriteFile(filepath.Join(root, f), []byte("old "+f), 0600); err != nil {
 					t.Fatal(err)
 				}
@@ -212,6 +212,14 @@ func TestNativeUpdateReplaceAndRestart(t *testing.T) {
 				}
 			} else if err != nil || string(installed) != string(newExe) {
 				t.Fatal("new executable not installed", err)
+			}
+			cliData, err := os.ReadFile(filepath.Join(root, "squirrel_translate_cli.exe"))
+			wantCLI := "updated squirrel_translate_cli.exe"
+			if mode == "startup-failure" {
+				wantCLI = "old squirrel_translate_cli.exe"
+			}
+			if err != nil || string(cliData) != wantCLI {
+				t.Fatal("CLI package file not replaced or restored", err)
 			}
 			for _, f := range []string{"user-notes.txt", "Uninstall.exe"} {
 				data, _ := os.ReadFile(filepath.Join(root, f))

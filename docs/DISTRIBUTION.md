@@ -9,11 +9,12 @@
 支持 Windows x64 和 ARM64。每个架构发布：
 
 - `squirrel_translate-VERSION-windows-ARCH-setup.exe`：MyGo/NSIS 用户级安装器，
-  写入开始菜单、Windows 已安装应用列表，带卸载程序；支持 `/S` 静默安装。
-- `squirrel_translate-VERSION-windows-ARCH.zip`：免安装包，包含可执行文件、MIT、
-  第三方许可证和隐私说明。不是“数据也放同目录”的便携模式；默认数据仍在 AppData。
+  写入开始菜单、Windows 已安装应用列表，带卸载程序；支持 `/S` 静默安装，并包含 CLI。
+- `squirrel_translate-VERSION-windows-ARCH.zip`：免安装包，包含 `squirrel_translate.exe`、
+  `squirrel_translate_cli.exe`、MIT、第三方许可证和隐私说明。不是“数据也放同目录”的
+  便携模式；默认数据仍在 AppData。
 - `SHA256SUMS-ARCH.txt`：发布资产的 SHA256。
-- `install.ps1`：PowerShell 5.1 用户级安装/升级/卸载脚本，两种架构共用。
+- `install.ps1`：PowerShell 5.1 用户级安装/升级/卸载脚本，支持 `-MirrorBase` 从 R2 镜像安装，两种架构共用。
 
 EXE、安装器、卸载器与快捷方式的图标由 `design/icon.png` 构建，运行时窗口、
 任务栏、托盘与主标题使用相同图案。可编辑源为 OpenPencil 的 `design/app-icon.fig`；
@@ -47,10 +48,44 @@ ARM64 目前只验证交叉编译，发布前还应在 ARM64 Windows 真机测�
 修复后递增版本。当前未配置 Authenticode 签名，Windows 可能显示未知发布者；
 后续可配置 MyGo 的 Windows signing（证书与密码仅放 CI Secret）。
 
+## Cloudflare R2 国内下载镜像
+
+公开下载页：`https://pub-9142a064575c4952b3f623de991c130b.r2.dev/index.html`
+（根地址 `https://pub-9142a064575c4952b3f623de991c130b.r2.dev`）。桶
+`squirrel-translate-releases` 位于 APAC，通过 Cloudflare R2 托管公共域提供匿名只读；
+匿名 PUT/POST/DELETE 会被拒绝。写入只能通过受限 API Token 完成。
+
+对象布局：
+
+- `vX.Y.Z/`：与 GitHub Release 完全一致的官方资产（两种架构的 setup、ZIP、
+  `SHA256SUMS-ARCH.txt` 与 `install.ps1`）；上传前脚本会校验本地资产哈希与校验文件一致。
+- 根目录：`install.ps1`（支持 `-MirrorBase` 的最新安装脚本）、`latest.json`
+  （`{"version":"X.Y.Z","tag":"vX.Y.Z"}`）、`index.html`（下载页）、
+  `SHA256SUMS-amd64.txt` 与 `SHA256SUMS-arm64.txt`。
+
+工作流 `.github/workflows/release-r2.yml` 在 GitHub Release 标记为 `published` 时运行
+（也支持 `workflow_dispatch` 指定已发布版本）：检出对应 tag，用 `gh release download`
+下载官方资产，再运行 `scripts/upload-r2.ps1 -Version X.Y.Z -ReleaseRoot <目录> -UpdateLatest`
+上传并校验公共 HEAD。`-UpdateLatest` 会拒绝缺少 `-MirrorBase` 的旧版 `install.ps1`，也会拒绝把
+`latest.json` 回退到更旧版本；手动触发因此适用于已包含镜像安装脚本的正式版本。正式包仍只由
+GitHub Actions 构建，R2 只镜像已发布的 GitHub Release 资产，不在本地构建后上传。
+
+`scripts/upload-r2.ps1` 读取环境变量 `CLOUDFLARE_ACCOUNT_ID`、`CLOUDFLARE_API_TOKEN`
+（默认桶 `squirrel-translate-releases`、公共基址 `https://pub-9142a064575c4952b3f623de991c130b.r2.dev`，
+可用 `R2_BUCKET` / `R2_PUBLIC_BASE` 覆盖）。脚本要求 7 个资产各一份（`install.ps1`
+允许目录内存在多份相同副本），会核对两个架构的 `SHA256SUMS-ARCH.txt`（覆盖 setup、ZIP
+与 install.ps1），通过 Cloudflare REST API 上传对象，再验证公共 URL 可读。CI 使用仅授予
+该桶 `Workers R2 Storage Bucket Item Write` 权限的账户 API Token，保存在 GitHub Repository
+Secrets `CLOUDFLARE_ACCOUNT_ID` 与 `CLOUDFLARE_API_TOKEN`；Token 不进入仓库、日志或文档。
+
+当前最新正式版 `v0.1.34` 已同步到镜像，版本目录内是与 GitHub Release 一致的 5 文件
+ZIP；根目录 `install.ps1` 同时兼容 4 文件旧包和包含 `squirrel_translate_cli.exe`
+的新包，版本目录与根目录的 `install.ps1` 均支持 `-MirrorBase`。
+
 ## PowerShell 5.1
 
-推荐先保存脚本再运行，方便检查；脚本使用 TLS 1.2、`-UseBasicParsing`、固定版本
-GitHub Release URL，下载 ZIP 后核对同一版本 SHA256，再安装。SHA256 用于完整性校验，
+推荐先保存脚本再运行，方便检查；脚本使用 TLS 1.2、`-UseBasicParsing`、GitHub Release
+或 R2 镜像 URL，下载 ZIP 后核对同一版本 SHA256，再安装。SHA256 用于完整性校验，
 不替代发布者签名或独立可信的哈希来源。以下命令须在首次公开 release 后使用：
 
 ```powershell
@@ -63,10 +98,21 @@ powershell -NoProfile -ExecutionPolicy Bypass -File .\install.ps1 -Version 0.1.0
 powershell -NoProfile -ExecutionPolicy Bypass -File .\install.ps1 -Uninstall
 ```
 
+国内网络可从 R2 镜像安装，脚本会读取镜像的 `latest.json` 并下载版本目录中的 ZIP 与校验文件：
+
+```powershell
+$mirror = 'https://pub-9142a064575c4952b3f623de991c130b.r2.dev'
+Invoke-WebRequest -UseBasicParsing "$mirror/install.ps1" -OutFile install.ps1
+powershell -NoProfile -ExecutionPolicy Bypass -File .\install.ps1 -MirrorBase $mirror
+```
+
+`-MirrorBase` 支持与 GitHub 模式相同的 `-Version`、`-Architecture`、`-InstallDirectory`、
+`-NoShortcut` 等参数，不能与离线 `-ArchivePath` 同时使用。
+
 不修改全局 ExecutionPolicy 或 PATH。不需要管理员权限；默认安装至
 `%LOCALAPPDATA%\Programs\squirrel_translate-portable`，创建开始菜单快捷方式。
 支持 `-InstallDirectory`、`-NoShortcut` 和 `-Architecture amd64|arm64`。
-自定义安装目录卸载时须传入相同路径。程序运行中拒绝覆盖，不强杀进程；
+自定义安装目录卸载时须传入相同路径。应用或同目录 CLI 运行中拒绝覆盖，不强杀进程；
 校验失败不修改安装；复制失败回滚已替换文件；只卸载安装器拥有的已知文件。
 不接管已有未知目录，不删除无关文件。NSIS 与脚本安装是两种独立方式，避免混用。
 ZIP 与校验文件已下载时可使用 `-ArchivePath`、`-ChecksumsPath`、`-Version` 离线安装。

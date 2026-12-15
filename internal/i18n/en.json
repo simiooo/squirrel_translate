@@ -427,5 +427,12 @@
   "是否自动检查更新（仅提示）": "Check for updates automatically (notify only)",
   "是否显示更多选项": "Show more options",
   "是否显示连接选项": "Show connection options",
-  "API 地址与 API Key 请在「更多选项」中设置": "Set the API endpoint and API key under More options"
+  "API 地址与 API Key 请在「更多选项」中设置": "Set the API endpoint and API key under More options",
+  "不支持的图片格式": "Unsupported image format",
+  "文本和图片不能同时提供": "Provide either text or images, not both",
+  "请提供文本或至少一张图片": "Provide text or at least one image",
+  "第 %d 张图片": "Image %d",
+  "上下文图片需要与至少一张输入图片一起使用": "A context image requires at least one input image",
+  "上下文图片": "Context image",
+  "释义尚不完整，无法收藏": "The definition is incomplete and cannot be saved"
 }

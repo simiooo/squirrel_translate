@@ -200,9 +200,6 @@ func main() {
 	}
 }
 
-// Keep the prototype's credential namespace across the package identity change.
-var appSecrets = mygo.Secrets.Service("Squirrel Translate")
-
 type application struct {
 	speech                                      speechUI
 	window                                      *mygo.Window

@@ -5,7 +5,6 @@ import (
 	"encoding/hex"
 	"encoding/json"
 	"fmt"
-	"github.com/simiooo/squirrel_translate/internal/i18n"
 	"net/url"
 	"os"
 	"path/filepath"
@@ -15,12 +14,16 @@ import (
 	"time"
 
 	"github.com/simiooo/squirrel_translate/internal/core"
+	"github.com/simiooo/squirrel_translate/internal/filelock"
+	"github.com/simiooo/squirrel_translate/internal/i18n"
 	"golang.org/x/text/unicode/norm"
 )
 
 // A versioned JSON store is enough for the prototype and keeps distribution
-// small. All updates use a temp file and replacement; no transient window owns
-// vocabulary data. The Store interface can later be backed by SQLite.
+// small. All reads and writes are protected by an in-process mutex and an
+// operating-system file lock so concurrent desktop, CLI and worker processes
+// never observe torn files or lose read-modify-write updates. Writes use a
+// temporary file and atomic replacement.
 type Store struct {
 	Dir string
 	mu  sync.Mutex
@@ -32,7 +35,29 @@ func New(dir string) (*Store, error) {
 	}
 	return &Store{Dir: dir}, nil
 }
+
+func (s *Store) withLock(name string, fn func() error) error {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	lock, err := filelock.Acquire(filepath.Join(s.Dir, "."+name+".lock"), filelock.DefaultTimeout)
+	if err != nil {
+		return err
+	}
+	defer lock.Release()
+	return fn()
+}
+
 func (s *Store) LoadConfig() (core.Config, error) {
+	c := core.DefaultConfig()
+	err := s.withLock("settings.json", func() error {
+		var e error
+		c, e = s.loadConfig()
+		return e
+	})
+	return c, err
+}
+
+func (s *Store) loadConfig() (core.Config, error) {
 	c := core.DefaultConfig()
 	b, e := os.ReadFile(filepath.Join(s.Dir, "settings.json"))
 	if os.IsNotExist(e) {
@@ -119,14 +144,63 @@ func legacyProviderName(endpoint string) string {
 	}
 	return u.Hostname()
 }
+
 func (s *Store) SaveConfig(c core.Config) error {
 	c.Normalize()
 	if e := c.Check(); e != nil {
 		return e
 	}
-	s.mu.Lock()
-	defer s.mu.Unlock()
-	return s.write("settings.json", c)
+	return s.withLock("settings.json", func() error {
+		return s.write("settings.json", c)
+	})
+}
+
+// UpdateConfig runs mutate against the latest stored configuration while
+// holding the cross-process configuration lock, validates the result and
+// writes it atomically. If mutate or the later validation/write fails, the
+// optional rollback is executed before the lock is released.
+func (s *Store) UpdateConfig(mutate func(*core.Config) (func() error, error)) (core.Config, error) {
+	var result core.Config
+	err := s.withLock("settings.json", func() error {
+		c, err := s.loadConfig()
+		if err != nil {
+			return err
+		}
+		rollback, err := mutate(&c)
+		fail := func(cause error) error {
+			if rollback != nil {
+				if rollbackErr := rollback(); rollbackErr != nil {
+					return fmt.Errorf("%v；回滚失败：%w", cause, rollbackErr)
+				}
+			}
+			return cause
+		}
+		if err != nil {
+			return fail(err)
+		}
+		c.Normalize()
+		if err = c.Check(); err != nil {
+			return fail(err)
+		}
+		if err = s.write("settings.json", c); err != nil {
+			return fail(err)
+		}
+		result = c
+		return nil
+	})
+	return result, err
+}
+
+// WithConfigLock serializes operations that need a consistent configuration
+// snapshot without changing settings.json, for example provider key edits.
+func (s *Store) WithConfigLock(fn func(core.Config) error) error {
+	return s.withLock("settings.json", func() error {
+		c, err := s.loadConfig()
+		if err != nil {
+			return err
+		}
+		return fn(c)
+	})
 }
 
 type vocabulary struct {
@@ -149,19 +223,39 @@ func (s *Store) read() ([]core.Entry, error) {
 	if v.Version != 1 {
 		return nil, fmt.Errorf(i18n.T("不支持的词汇表版本 %d"), v.Version)
 	}
+	if v.Entries == nil {
+		v.Entries = []core.Entry{}
+	}
 	return v.Entries, nil
 }
+
 func (s *Store) List() ([]core.Entry, error) {
-	s.mu.Lock()
-	defer s.mu.Unlock()
-	e, err := s.read()
-	sort.Slice(e, func(i, j int) bool { return e[i].UpdatedAt.After(e[j].UpdatedAt) })
-	return e, err
+	var entries []core.Entry
+	err := s.withLock("vocabulary.json", func() error {
+		var e error
+		entries, e = s.read()
+		if e != nil {
+			return e
+		}
+		sort.Slice(entries, func(i, j int) bool { return entries[i].UpdatedAt.After(entries[j].UpdatedAt) })
+		return nil
+	})
+	if err != nil {
+		return nil, err
+	}
+	return entries, nil
 }
+
 func entryID(word, source, target string) string {
 	key := norm.NFC.String(strings.TrimSpace(word)) + "\x00" + strings.ToLower(source) + "\x00" + target
 	sum := sha256.Sum256([]byte(key))
 	return hex.EncodeToString(sum[:12])
+}
+
+// EntryID exposes the deterministic vocabulary identifier for a lemma and
+// language pair.
+func EntryID(word, source, target string) string {
+	return entryID(word, source, target)
 }
 
 func Matches(e core.Entry, lemma, source, target string) bool {
@@ -179,73 +273,81 @@ func (s *Store) Save(e core.Entry) (bool, error) {
 	if !core.IsLexical(e.Kind) {
 		return false, fmt.Errorf("%s", i18n.T("只有单词与短语可以加入词汇表"))
 	}
-	s.mu.Lock()
-	defer s.mu.Unlock()
-	entries, err := s.read()
-	if err != nil {
-		return false, err
-	}
-	now := time.Now()
-	e.ID = entryID(e.Definition.Lemma, e.SourceLanguage, e.TargetLanguage)
-	e.Word = e.Definition.Lemma
-	e.UpdatedAt = now
-	for i, old := range entries {
-		if old.ID == e.ID {
-			e.AddedAt = old.AddedAt
-			if e.Note == "" {
-				e.Note = old.Note
+	added := false
+	err := s.withLock("vocabulary.json", func() error {
+		entries, err := s.read()
+		if err != nil {
+			return err
+		}
+		now := time.Now()
+		e.ID = entryID(e.Definition.Lemma, e.SourceLanguage, e.TargetLanguage)
+		e.Word = e.Definition.Lemma
+		e.UpdatedAt = now
+		for i, old := range entries {
+			if old.ID == e.ID {
+				e.AddedAt = old.AddedAt
+				if e.Note == "" {
+					e.Note = old.Note
+				}
+				entries[i] = e
+				added = false
+				return s.write("vocabulary.json", vocabulary{1, entries})
 			}
-			entries[i] = e
-			return false, s.write("vocabulary.json", vocabulary{1, entries})
 		}
-	}
-	e.AddedAt = now
-	entries = append(entries, e)
-	return true, s.write("vocabulary.json", vocabulary{1, entries})
+		e.AddedAt = now
+		entries = append(entries, e)
+		added = true
+		return s.write("vocabulary.json", vocabulary{1, entries})
+	})
+	return added, err
 }
+
 func (s *Store) Remove(id string) error {
-	s.mu.Lock()
-	defer s.mu.Unlock()
-	es, err := s.read()
-	if err != nil {
-		return err
-	}
-	out := make([]core.Entry, 0, len(es))
-	for _, e := range es {
-		if e.ID != id {
-			out = append(out, e)
+	return s.withLock("vocabulary.json", func() error {
+		es, err := s.read()
+		if err != nil {
+			return err
 		}
-	}
-	return s.write("vocabulary.json", vocabulary{1, out})
+		out := make([]core.Entry, 0, len(es))
+		for _, e := range es {
+			if e.ID != id {
+				out = append(out, e)
+			}
+		}
+		return s.write("vocabulary.json", vocabulary{1, out})
+	})
 }
+
 func (s *Store) UpdateNote(id, note string) error {
-	s.mu.Lock()
-	defer s.mu.Unlock()
-	es, err := s.read()
-	if err != nil {
-		return err
-	}
-	for i := range es {
-		if es[i].ID == id {
-			es[i].Note = note
-			es[i].UpdatedAt = time.Now()
+	return s.withLock("vocabulary.json", func() error {
+		es, err := s.read()
+		if err != nil {
+			return err
 		}
-	}
-	return s.write("vocabulary.json", vocabulary{1, es})
+		for i := range es {
+			if es[i].ID == id {
+				es[i].Note = note
+				es[i].UpdatedAt = time.Now()
+			}
+		}
+		return s.write("vocabulary.json", vocabulary{1, es})
+	})
 }
+
 func (s *Store) Export(path string) error {
-	s.mu.Lock()
-	defer s.mu.Unlock()
-	es, e := s.read()
-	if e != nil {
-		return e
-	}
-	b, e := json.MarshalIndent(vocabulary{1, es}, "", "  ")
-	if e != nil {
-		return e
-	}
-	return os.WriteFile(path, b, 0600)
+	return s.withLock("vocabulary.json", func() error {
+		es, e := s.read()
+		if e != nil {
+			return e
+		}
+		b, e := json.MarshalIndent(vocabulary{1, es}, "", "  ")
+		if e != nil {
+			return e
+		}
+		return os.WriteFile(path, b, 0600)
+	})
 }
+
 func (s *Store) write(name string, v any) error {
 	b, e := json.MarshalIndent(v, "", "  ")
 	if e != nil {

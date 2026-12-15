@@ -48,6 +48,11 @@ func TestTargetLanguageRules(t *testing.T) {
 	if Target("hello", "日本語", c) != "日本語" {
 		t.Fatal("manual target must win")
 	}
+	for _, choice := range []string{"", "auto", " AUTO ", "自动"} {
+		if Target("hello", choice, c) != "简体中文" {
+			t.Errorf("auto target %q did not resolve to primary language", choice)
+		}
+	}
 }
 func TestEndpointValidation(t *testing.T) {
 	for _, endpoint := range []string{"ftp://host", "https://key:secret@host", "https://host?key=abc", "https://host#frag", "not-url"} {

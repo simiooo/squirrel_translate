@@ -19,6 +19,16 @@ type WindowState struct {
 
 func (s *Store) LoadWindowState() (WindowState, error) {
 	var state WindowState
+	err := s.withLock("window-state.json", func() error {
+		var loadErr error
+		state, loadErr = s.loadWindowState()
+		return loadErr
+	})
+	return state, err
+}
+
+func (s *Store) loadWindowState() (WindowState, error) {
+	var state WindowState
 	b, err := os.ReadFile(filepath.Join(s.Dir, "window-state.json"))
 	if os.IsNotExist(err) {
 		return state, nil
@@ -33,7 +43,7 @@ func (s *Store) LoadWindowState() (WindowState, error) {
 }
 
 func (s *Store) SaveWindowState(state WindowState) error {
-	s.mu.Lock()
-	defer s.mu.Unlock()
-	return s.write("window-state.json", state)
+	return s.withLock("window-state.json", func() error {
+		return s.write("window-state.json", state)
+	})
 }

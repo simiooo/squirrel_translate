@@ -12,6 +12,7 @@ import (
 	"github.com/egoist/mygo"
 	"github.com/egoist/mygo/ui"
 	"github.com/simiooo/squirrel_translate/internal/core"
+	"github.com/simiooo/squirrel_translate/internal/credentials"
 	"github.com/simiooo/squirrel_translate/internal/i18n"
 	"github.com/simiooo/squirrel_translate/internal/native"
 )
@@ -479,18 +480,11 @@ func (a *application) persistMainBounds() {
 func providerSecretName(providerID string) string {
 	// Preserve the pre-provider credential name so settings migrated from the
 	// single-endpoint format keep their existing API key.
-	if providerID == "default" {
-		return "llm-api-key"
-	}
-	return "llm-api-key:" + providerID
+	return credentials.ProviderSecretName(providerID)
 }
 
 func saveProviderKey(providerID, key string) error {
-	name := providerSecretName(providerID)
-	if key == "" {
-		return appSecrets.Delete(name)
-	}
-	return appSecrets.Set(name, []byte(key))
+	return credentials.System().SetProviderKey(providerID, key)
 }
 func (a *application) testConnection() {
 	key := a.currentKey(a.cfg)

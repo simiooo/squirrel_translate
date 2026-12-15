@@ -1,0 +1,55 @@
+name: Mirror release to R2
+
+on:
+  release:
+    types: [published]
+  workflow_dispatch:
+    inputs:
+      version:
+        description: 'Published stable version with the mirror-enabled install.ps1 (for example 0.1.34)'
+        required: true
+
+permissions:
+  contents: read
+
+concurrency:
+  group: release-r2-mirror
+  cancel-in-progress: false
+
+jobs:
+  mirror:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ github.event_name == 'release' && github.event.release.tag_name || github.ref }}
+      - name: Upload published assets to Cloudflare R2
+        shell: powershell
+        env:
+          GH_TOKEN: ${{ github.token }}
+          CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          EVENT_NAME: ${{ github.event_name }}
+          RELEASE_TAG: ${{ github.event.release.tag_name }}
+          INPUT_VERSION: ${{ inputs.version }}
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $tag = if ($env:EVENT_NAME -eq 'release') { $env:RELEASE_TAG } else { 'v' + $env:INPUT_VERSION.Trim().TrimStart('v') }
+          if ($tag -notmatch '^v\d+\.\d+\.\d+$') { throw 'Only stable vX.Y.Z releases are mirrored.' }
+          if ([string]::IsNullOrWhiteSpace($env:CLOUDFLARE_ACCOUNT_ID) -or [string]::IsNullOrWhiteSpace($env:CLOUDFLARE_API_TOKEN)) {
+            throw 'CLOUDFLARE_ACCOUNT_ID and CLOUDFLARE_API_TOKEN repository secrets are required.'
+          }
+          $releaseJson = gh api "repos/$env:GITHUB_REPOSITORY/releases/tags/$tag"
+          if ($LASTEXITCODE -ne 0) { throw 'Release lookup failed.' }
+          $release = $releaseJson | ConvertFrom-Json
+          if ($release.draft -or $release.prerelease) { throw 'Only published stable releases are mirrored.' }
+          $root = Join-Path $env:RUNNER_TEMP ("squirrel-r2-release-" + [Guid]::NewGuid().ToString('N'))
+          New-Item -ItemType Directory -Path $root | Out-Null
+          try {
+            gh release download $tag --repo $env:GITHUB_REPOSITORY --dir $root --clobber
+            if ($LASTEXITCODE -ne 0) { throw 'Release asset download failed.' }
+            & ./scripts/upload-r2.ps1 -Version $tag.Substring(1) -ReleaseRoot $root -UpdateLatest
+            if ($LASTEXITCODE -ne 0) { throw 'R2 mirror upload failed.' }
+          } finally {
+            if (Test-Path -LiteralPath $root) { Remove-Item -LiteralPath $root -Recurse -Force }
+          }

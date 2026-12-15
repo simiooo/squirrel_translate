@@ -3,10 +3,10 @@
 package main
 
 import (
-	"fmt"
 	"strings"
 
 	"github.com/simiooo/squirrel_translate/internal/core"
+	"github.com/simiooo/squirrel_translate/internal/credentials"
 	"github.com/simiooo/squirrel_translate/internal/modelsdev"
 )
 
@@ -95,27 +95,11 @@ func providerModelOptions(cfg *core.Config, providerID string) ([]string, map[st
 }
 
 func uniqueProviderID(cfg *core.Config, base string) string {
-	id := base
-	for i := 2; ; i++ {
-		if _, exists := cfg.FindProvider(id); !exists {
-			return id
-		}
-		id = fmt.Sprintf("%s-%d", base, i)
-	}
+	return core.UniqueProviderID(*cfg, base)
 }
 
 func uniqueModelID(cfg *core.Config, providerID, modelID string) string {
-	base := providerID + "/" + modelID
-	if modelID == "" {
-		base = providerID + "/model"
-	}
-	id := base
-	for i := 2; ; i++ {
-		if _, exists := cfg.FindModel(id); !exists {
-			return id
-		}
-		id = fmt.Sprintf("%s-%d", base, i)
-	}
+	return core.UniqueModelID(*cfg, providerID, modelID)
 }
 
 func (a *application) modelCatalog() modelsdev.Catalog {
@@ -172,9 +156,9 @@ func (a *application) loadProviderKeys(cfg core.Config) {
 	a.keys = map[string]string{}
 	a.keyDrafts = map[string]*string{}
 	for _, provider := range cfg.Providers {
-		value, _ := appSecrets.Get(providerSecretName(provider.ID))
-		a.keys[provider.ID] = string(value)
-		draft := string(value)
+		value, _ := credentials.System().GetProviderKey(provider.ID)
+		a.keys[provider.ID] = value
+		draft := value
 		a.keyDrafts[provider.ID] = &draft
 	}
 }
@@ -221,21 +205,19 @@ func (a *application) syncModelParameters() {
 }
 
 func (a *application) chooseModel(id string) bool {
-	if _, ok := a.draft.FindModel(id); !ok {
+	if !a.draft.ChooseModel(id) {
 		return false
 	}
-	a.draft.CurrentModelID = id
 	a.syncModelParameters()
 	return true
 }
 
 func (a *application) chooseProvider(id string) bool {
-	for _, model := range a.draft.Models {
-		if model.ProviderID == id {
-			return a.chooseModel(model.ID)
-		}
+	if !a.draft.ChooseProvider(id) {
+		return false
 	}
-	return false
+	a.syncModelParameters()
+	return true
 }
 
 // ensureModelSelection initializes the active model whenever a valid list is
@@ -243,75 +225,34 @@ func (a *application) chooseProvider(id string) bool {
 // on every model-settings frame so a list that becomes populated after an add
 // or delete always has a sensible current item.
 func (a *application) ensureModelSelection() {
-	if model, ok := a.draft.FindModel(a.draft.CurrentModelID); ok {
-		if _, ok := a.draft.FindProvider(model.ProviderID); ok {
-			return
-		}
-	}
-	a.draft.CurrentModelID = ""
-	for _, model := range a.draft.Models {
-		if _, ok := a.draft.FindProvider(model.ProviderID); !ok {
-			continue
-		}
-		a.draft.CurrentModelID = model.ID
+	if a.draft.EnsureModelSelection() {
 		a.syncModelParameters()
-		return
 	}
-	a.parameters = modelParameterDraft{}
+	if currentModelPtr(&a.draft) == nil {
+		a.parameters = modelParameterDraft{}
+	}
 }
 
 func (a *application) deleteModelByID(id string) bool {
-	index := -1
-	removedProviderID := ""
-	for i := range a.draft.Models {
-		if a.draft.Models[i].ID == id {
-			index = i
-			removedProviderID = a.draft.Models[i].ProviderID
-			a.draft.Models = append(a.draft.Models[:i], a.draft.Models[i+1:]...)
-			break
-		}
-	}
-	if index < 0 {
+	previous := a.draft.CurrentModelID
+	if !a.draft.DeleteModel(id) {
 		return false
 	}
-	if a.draft.CurrentModelID == id {
-		a.draft.CurrentModelID = ""
-		for _, model := range a.draft.Models {
-			if model.ProviderID == removedProviderID {
-				a.draft.CurrentModelID = model.ID
-				break
-			}
-		}
+	if a.draft.CurrentModelID != previous {
 		a.syncModelParameters()
 	}
-	a.ensureModelSelection()
 	a.status = tr("已删除模型，保存后生效")
 	return true
 }
 
 func (a *application) deleteProviderByID(id string) bool {
-	index := -1
-	for i := range a.draft.Providers {
-		if a.draft.Providers[i].ID == id {
-			index = i
-			a.draft.Providers = append(a.draft.Providers[:i], a.draft.Providers[i+1:]...)
-			break
-		}
-	}
-	if index < 0 {
+	previous := a.draft.CurrentModelID
+	if !a.draft.DeleteProvider(id) {
 		return false
 	}
-	models := a.draft.Models[:0]
-	for _, model := range a.draft.Models {
-		if model.ProviderID != id {
-			models = append(models, model)
-		}
+	if a.draft.CurrentModelID != previous {
+		a.syncModelParameters()
 	}
-	a.draft.Models = models
-	if current, ok := a.draft.FindModel(a.draft.CurrentModelID); !ok || current.ProviderID == id {
-		a.draft.CurrentModelID = ""
-	}
-	a.ensureModelSelection()
 	a.status = tr("已删除服务商，保存后生效")
 	return true
 }

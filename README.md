@@ -12,13 +12,15 @@
 
 [前往 Releases 下载](https://github.com/simiooo/squirrel_translate/releases) 最新正式版，运行安装程序，或使用免安装 ZIP。
 
+国内网络也可使用 [Cloudflare R2 下载镜像](https://pub-9142a064575c4952b3f623de991c130b.r2.dev/index.html)，版本目录中的文件与 GitHub 发布一致。
+
 ### 方式二：通过 PowerShell 5.1 安装
 
 ```powershell
 [Net.ServicePointManager]::SecurityProtocol = 3072; irm https://github.com/simiooo/squirrel_translate/releases/latest/download/install.ps1 | iex
 ```
 
-安装后从开始菜单打开 **Squirrel Translate**。更新可在 **设置 → 更新** 中检查和下载，或先从托盘退出后重新运行同一条命令。
+安装后从开始菜单打开 **Squirrel Translate**。更新可在 **设置 → 更新** 中检查和下载，或先从托盘退出后重新运行同一条命令。国内网络可从 [R2 镜像页](https://pub-9142a064575c4952b3f623de991c130b.r2.dev/index.html) 获取安装脚本和镜像安装命令。
 
 ## 界面预览
 
@@ -44,4 +46,4 @@
 点击 **置顶** 保留翻译浮窗；等待释义完成后点击星标可收藏单词或短语。
 在 **设置 → 外观** 中切换界面语言和主题，保存生效。
 
-[更多使用帮助](docs/USER_GUIDE.md) · [隐私](PRIVACY.md) · [反馈问题](https://github.com/simiooo/squirrel_translate/issues) · [MIT](LICENSE)
+[更多使用帮助](docs/USER_GUIDE.md) · [命令行 CLI](docs/CLI.md) · [Agent 指南](docs/AGENT_PROMPT.md) · [隐私](PRIVACY.md) · [反馈问题](https://github.com/simiooo/squirrel_translate/issues) · [MIT](LICENSE)

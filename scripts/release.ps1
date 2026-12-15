@@ -1,4 +1,4 @@
-#requires -Version 5.1
+﻿#requires -Version 5.1
 param([Parameter(Mandatory=$true)][ValidatePattern('^\d+\.\d+\.\d+$')][string]$Version,
       [ValidateSet('amd64','arm64')][string]$Architecture = 'amd64')
 $ErrorActionPreference = 'Stop'
@@ -15,7 +15,7 @@ try {
     New-Item -ItemType Directory -Path $out -Force | Out-Null
     $zipName = "squirrel_translate-$Version-windows-$Architecture.zip"
     $zipPath = Join-Path $out $zipName
-    $files = @('squirrel_translate.exe','LICENSE','THIRD_PARTY_NOTICES.txt','PRIVACY.md') | ForEach-Object { Join-Path $built $_ }
+    $files = @('squirrel_translate.exe','squirrel_translate_cli.exe','LICENSE','THIRD_PARTY_NOTICES.txt','PRIVACY.md') | ForEach-Object { Join-Path $built $_ }
     Compress-Archive -LiteralPath $files -DestinationPath $zipPath -Force
     $setupName = "squirrel_translate-$Version-windows-$Architecture-setup.exe"
     Copy-Item -LiteralPath (Join-Path $built "squirrel-translate-setup-$Version-$Architecture.exe") -Destination (Join-Path $out $setupName)

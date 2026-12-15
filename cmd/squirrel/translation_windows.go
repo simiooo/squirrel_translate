@@ -4,7 +4,6 @@ package main
 
 import (
 	"context"
-	"fmt"
 	"strings"
 	"sync"
 	"time"
@@ -751,18 +750,7 @@ func (s *translation) copyText() string {
 }
 
 func dictionaryCopyText(d *core.Dictionary) string {
-	if d == nil {
-		return ""
-	}
-	var b strings.Builder
-	fmt.Fprintf(&b, "%s %s\n", d.Word, d.Pronunciation)
-	for _, sense := range d.Senses {
-		fmt.Fprintf(&b, "%s  %s\n", sense.PartOfSpeech, sense.Meaning)
-		for _, ex := range sense.Examples {
-			fmt.Fprintf(&b, "%s\n%s\n", ex.Text, ex.Translation)
-		}
-	}
-	return b.String()
+	return core.DictionaryText(d)
 }
 func testModel(cfg core.Config, key string) error {
 	ctx, cancel := context.WithTimeout(context.Background(), 20*time.Second)

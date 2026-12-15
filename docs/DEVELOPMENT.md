@@ -137,7 +137,21 @@ HTTP 客户端遵循 Go 的 `HTTP_PROXY` / `HTTPS_PROXY` / `NO_PROXY` 环境变�
 - `settings.json`：不含 API Key 的偏好配置。
 - `models.dev.json`：models.dev 服务商/模型目录的本地缓存。
 - `vocabulary.json`：带版本号的词汇表；通过临时文件、同步和原子替换写入。
+- `jobs/<id>.json`：异步翻译任务记录与结果缓存（不含 API Key）。
 - `vocabulary-export.json`：用户主动点击导出后生成。
+
+配置、词汇表、窗口状态与任务文件都使用进程内互斥 + 操作系统级文件锁（Windows `LockFileEx`）跨进程串行化，并通过临时文件 + 原子替换写入。配置修改通过 `store.UpdateConfig` 在配置锁内完成读改写；凭据变更附带回滚闭包，校验或写入失败时恢复原 API Key。任务文件按任务 ID 独立加锁，状态迁移（queued → running → succeeded/failed/cancelled）在锁内完成。
+
+## 内核与命令行
+
+`internal/service` 是与界面无关的应用内核，供桌面应用、命令行和未来交互入口复用：
+
+- 配置事务、服务商/模型 CRUD 与当前模型切换（校验、级联删除、唯一 ID 生成、密钥写入/删除及回滚）。
+- 翻译请求校验（文本/图片互斥、图片数量/大小/格式/尺寸、模型图片能力、API Key 是否存在）、模式与目标语言解析、模型覆盖、词典/译文聚合与词汇收藏；不对外暴露流式接口。
+- 异步任务存储与生命周期：独立任务锁、崩溃/超时 worker 回收、取消并终止 worker 进程、`jobs prune` 清理。
+- 词汇表与模型目录操作；共享类型与纯配置编辑规则在 `internal/core`，凭据命名与系统凭据存储封装在 `internal/credentials`，跨进程锁在 `internal/filelock`。
+
+`cmd/squirrel-cli` 是独立控制台程序，默认输出 JSON，覆盖配置、当前模型、服务商与模型管理/测试、models.dev 目录、同步/异步翻译、任务查询/等待/取消/清理、词汇表管理。异步任务通过独立的一次性后台 worker 执行：父进程不等待也不继承管道，worker 将标准输入输出连接到空设备，受请求超时 + 60 秒硬超时约束，完成、失败或取消后退出；任务记录保存提交时的配置快照，worker 执行时从系统凭据存储读取 API Key。构建脚本会将 CLI 暂存为平台资源，使便携目录、ZIP 与 NSIS 安装包都包含 `squirrel_translate_cli.exe`。详见 [CLI 文档](CLI.md)。
 
 可用 `--data-dir <目录>` 指定独立数据目录。
 API Key 属于应用的 Windows 凭据空间，不随 `--data-dir` 分开。

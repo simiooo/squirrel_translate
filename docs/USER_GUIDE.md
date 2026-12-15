@@ -1,6 +1,6 @@
 # 松鼠翻译 · Squirrel Translate
 
-[English](USER_GUIDE.en.md) · [下载 Releases](https://github.com/simiooo/squirrel_translate/releases) · [隐私说明](../PRIVACY.md)
+[English](USER_GUIDE.en.md) · [下载 Releases](https://github.com/simiooo/squirrel_translate/releases) · [国内镜像](https://pub-9142a064575c4952b3f623de991c130b.r2.dev/index.html) · [隐私说明](../PRIVACY.md)
 
 松鼠翻译是一款开源 Windows 划词翻译工具。选中文字即可翻译，也可以使用快捷键、剪贴板或手动输入；支持独立翻译浮窗、置顶和本地词汇收藏。
 
@@ -25,6 +25,8 @@
 
 3. 运行 `-setup.exe` 完成安装，然后从开始菜单打开 **Squirrel Translate**。使用 ZIP 时，将全部文件解压到同一文件夹，运行 `squirrel_translate.exe`。
 
+如果 GitHub 下载较慢，可打开 [Cloudflare R2 国内镜像](https://pub-9142a064575c4952b3f623de991c130b.r2.dev/index.html) 下载相同的安装程序、ZIP 和校验文件；每次正式发布后会自动同步。
+
 可在 Windows「设置 → 系统 → 系统信息」查看系统类型。Release 中的 **Source code** 是源码，不是可直接运行的应用。当前发布包尚未代码签名，Windows 可能显示发布者未知的提示。
 
 ### 方式二：PowerShell 安装
@@ -40,6 +42,17 @@ powershell.exe -NoProfile -ExecutionPolicy Bypass -File $installer
 ```
 
 默认安装到 `%LOCALAPPDATA%\Programs\squirrel_translate-portable`，并创建开始菜单快捷方式。无需管理员权限，不修改 PATH；`ExecutionPolicy Bypass` 仅作用于本次启动的 PowerShell 进程。
+
+国内网络可使用 R2 镜像安装（脚本同样从镜像下载并校验 ZIP 的 SHA-256）：
+
+```powershell
+$ErrorActionPreference = 'Stop'
+[Net.ServicePointManager]::SecurityProtocol = [Net.ServicePointManager]::SecurityProtocol -bor [Net.SecurityProtocolType]::Tls12
+$mirror = 'https://pub-9142a064575c4952b3f623de991c130b.r2.dev'
+$installer = Join-Path $env:TEMP 'squirrel_translate-install.ps1'
+Invoke-WebRequest -UseBasicParsing "$mirror/install.ps1" -OutFile $installer
+powershell.exe -NoProfile -ExecutionPolicy Bypass -File $installer -MirrorBase $mirror
+```
 
 下载脚本后，也可以指定版本或安装位置，例如：
 
@@ -97,16 +110,16 @@ powershell.exe -NoProfile -ExecutionPolicy Bypass -File $installer -Version 0.1.
 
 没有更新入口的旧版本，或需要手动更新时，请先从托盘**退出**应用：
 
-- **安装程序**：从 Releases 下载新版安装程序并运行；卸载使用 Windows「设置 → 应用」。
+- **安装程序**：从 [Releases 页面](https://github.com/simiooo/squirrel_translate/releases) 或 [R2 国内镜像](https://pub-9142a064575c4952b3f623de991c130b.r2.dev/index.html) 下载新版安装程序并运行；卸载使用 Windows「设置 → 应用」。
 - **ZIP**：下载新版并解压，退出旧程序后使用新版；卸载时删除解压的程序文件夹。
-- **PowerShell**：重新运行上面的完整安装命令即可更新到最新正式版。卸载时使用下载过的脚本（临时文件已清理时，先重新执行上面的下载步骤）：
+- **PowerShell**：重新运行上面的 GitHub 或镜像安装命令即可更新到最新正式版；使用镜像安装时保留 `-MirrorBase` 参数。卸载时使用下载过的脚本（临时文件已清理时，先重新执行上面的下载步骤）：
 
 ```powershell
 $installer = Join-Path $env:TEMP 'squirrel_translate-install.ps1'
 powershell.exe -NoProfile -ExecutionPolicy Bypass -File $installer -Uninstall
 ```
 
-PowerShell 脚本也可原地升级安装器版和可识别的 ZIP 便携版，保留安装方式、配置、已有快捷方式（包括自定义启动参数）及卸载入口。校验失败不改动旧版；替换失败会恢复备份，若恢复也失败，会保留备份并显示路径。运行中的程序须先从托盘退出。安装器版仍通过 Windows「设置 → 应用」卸载，ZIP 版手动删除程序文件，脚本版使用 `-Uninstall`（无法自动发现时加 `-InstallDirectory`）。卸载程序文件会保留配置、词汇表和保存的 API Key。
+PowerShell 脚本也可原地升级安装器版和可识别的 ZIP 便携版，保留安装方式、配置、已有快捷方式（包括自定义启动参数）及卸载入口。校验失败不改动旧版；替换失败会恢复备份，若恢复也失败，会保留备份并显示路径。运行中的程序须先从托盘退出，正在执行的 CLI 命令或异步任务也需结束。安装器版仍通过 Windows「设置 → 应用」卸载，ZIP 版手动删除程序文件，脚本版使用 `-Uninstall`（无法自动发现时加 `-InstallDirectory`）。卸载程序文件会保留配置、词汇表和保存的 API Key。
 
 ## 常见问题
 
@@ -116,7 +129,7 @@ PowerShell 脚本也可原地升级安装器版和可识别的 ZIP 便携版，�
 
 **模型连接失败？** 检查当前模型的「服务商」地址、模型 ID、该服务商的 API Key 与网络。只支持 Chat Completions 兼容接口；如果服务商不支持结构化输出模式，可将其改回 `prompt`。其他模型参数可留空使用服务商默认值。截图翻译需要使用开启「是否支持图片输入」的模型。
 
-**可以用 WinGet 安装吗？** 尚未上架。当前请使用 Release 页面或 PowerShell 安装。
+**可以用 WinGet 安装吗？** 尚未上架。当前请使用 Release 页面、国内镜像或 PowerShell 安装。
 
 ## 数据与隐私
 

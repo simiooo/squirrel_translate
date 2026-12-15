@@ -204,12 +204,12 @@ func looksLikeClause(s string) bool {
 func IsLexical(mode string) bool { return mode == "word" || mode == "phrase" }
 
 func ResolveMode(text, choice string) string {
-	switch choice {
-	case "单词":
+	switch strings.TrimSpace(choice) {
+	case "单词", "word":
 		return "word"
-	case "短语":
+	case "短语", "phrase":
 		return "phrase"
-	case "句子 / 段落":
+	case "句子 / 段落", "句子", "段落", "sentence", "paragraph":
 		return "sentence"
 	case "单词 / 短语": // Previous UI and stored sessions.
 		if Classify(text) == "word" {
@@ -255,7 +255,8 @@ func SourceLanguage(s string) string {
 }
 
 func Target(text, requested string, cfg Config) string {
-	if requested != "自动" {
+	requested = strings.TrimSpace(requested)
+	if requested != "" && !strings.EqualFold(requested, "auto") && requested != "自动" {
 		return requested
 	}
 	lang := SourceLanguage(text)

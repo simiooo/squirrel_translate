@@ -1,4 +1,4 @@
-#requires -Version 5.1
+﻿#requires -Version 5.1
 param([Parameter(Mandatory=$true)][string]$Version,
       [ValidateSet('amd64','arm64')][string]$Architecture = 'amd64')
 $ErrorActionPreference = 'Stop'
@@ -14,6 +14,8 @@ try {
     & "$PSScriptRoot\install.ps1" @argsForInstall
     $exe = Join-Path $install 'squirrel_translate.exe'
     if (-not (Test-Path -LiteralPath $exe)) { throw 'Install did not produce an executable.' }
+    $cli = Join-Path $install 'squirrel_translate_cli.exe'
+    if (-not (Test-Path -LiteralPath $cli)) { throw 'Install did not produce the CLI executable.' }
     $originalHash = (Get-FileHash -LiteralPath $exe).Hash
     [IO.File]::WriteAllText((Join-Path $install 'user-sentinel.txt'), 'keep me')
     & "$PSScriptRoot\install.ps1" @argsForInstall
@@ -26,6 +28,7 @@ try {
     if (-not $rejected -or (Get-FileHash -LiteralPath $exe).Hash -ne $originalHash) { throw 'Checksum failure did not preserve the installation.' }
     & "$PSScriptRoot\install.ps1" -Uninstall -InstallDirectory $install
     if (Test-Path -LiteralPath $exe) { throw 'Uninstall left the executable.' }
+    if (Test-Path -LiteralPath $cli) { throw 'Uninstall left the CLI executable.' }
     if ([IO.File]::ReadAllText((Join-Path $install 'user-sentinel.txt')) -ne 'keep me') { throw 'Uninstall removed unrelated data.' }
     $rejected = $false
     try { & "$PSScriptRoot\install.ps1" @argsForInstall } catch { $rejected = $_.Exception.Message -match 'not managed' }

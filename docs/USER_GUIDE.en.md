@@ -1,6 +1,6 @@
 # Squirrel Translate · 松鼠翻译
 
-[简体中文](USER_GUIDE.md) · [Download releases](https://github.com/simiooo/squirrel_translate/releases) · [Privacy](../PRIVACY.md)
+[简体中文](USER_GUIDE.md) · [Download releases](https://github.com/simiooo/squirrel_translate/releases) · [China mirror](https://pub-9142a064575c4952b3f623de991c130b.r2.dev/index.html) · [Privacy](../PRIVACY.md)
 
 An open-source Windows selection translator. Translate selected text, use a keyboard shortcut, translate the clipboard, or type manually. Keep independent translation windows pinned and save words to your local vocabulary.
 
@@ -25,6 +25,8 @@ Windows x64 and ARM64 are supported. Choose either installation method below.
 
 3. Run `-setup.exe`, then open **Squirrel Translate** from the Start menu. For the ZIP, extract all files into the same folder and run `squirrel_translate.exe`.
 
+If GitHub downloads are slow, use the [Cloudflare R2 mirror](https://pub-9142a064575c4952b3f623de991c130b.r2.dev/index.html) for the same installer, ZIP, and checksum files; it is synchronized after each stable release.
+
 Find your system type under Windows **Settings → System → About**. The **Source code** downloads are not runnable applications. Packages are currently unsigned, so Windows may show an unknown-publisher prompt.
 
 ### Option 2: Install with PowerShell
@@ -40,6 +42,17 @@ powershell.exe -NoProfile -ExecutionPolicy Bypass -File $installer
 ```
 
 The default location is `%LOCALAPPDATA%\Programs\squirrel_translate-portable`, with a Start menu shortcut. Administrator privileges are not required. The script does not change PATH; `ExecutionPolicy Bypass` applies only to the PowerShell process launched by this command.
+
+In mainland China, you can install from the R2 mirror. The script still downloads the ZIP from the mirror and verifies its SHA-256 checksum:
+
+```powershell
+$ErrorActionPreference = 'Stop'
+[Net.ServicePointManager]::SecurityProtocol = [Net.ServicePointManager]::SecurityProtocol -bor [Net.SecurityProtocolType]::Tls12
+$mirror = 'https://pub-9142a064575c4952b3f623de991c130b.r2.dev'
+$installer = Join-Path $env:TEMP 'squirrel_translate-install.ps1'
+Invoke-WebRequest -UseBasicParsing "$mirror/install.ps1" -OutFile $installer
+powershell.exe -NoProfile -ExecutionPolicy Bypass -File $installer -MirrorBase $mirror
+```
 
 After downloading the script, you can choose a version or location:
 
@@ -97,16 +110,16 @@ Automatic checks run daily and only notify; they never install without your acti
 
 For older versions without the update entry, or when updating manually, **quit from the tray** first:
 
-- **Installer:** Download and run the newer installer from Releases. Uninstall through Windows Settings → Apps.
+- **Installer:** Download and run the newer installer from [Releases](https://github.com/simiooo/squirrel_translate/releases) or the [R2 mirror](https://pub-9142a064575c4952b3f623de991c130b.r2.dev/index.html). Uninstall through Windows Settings → Apps.
 - **ZIP:** Download and extract the newer version, then quit the old app before using it. Delete the extracted program folder to uninstall.
-- **PowerShell:** Run the full installation commands above again to update to the latest stable version. To uninstall, use the downloaded script; if your temporary files were cleared, repeat the download step first:
+- **PowerShell:** Run the GitHub or mirror installation commands above again to update to the latest stable version; keep `-MirrorBase` when using the mirror. To uninstall, use the downloaded script; if your temporary files were cleared, repeat the download step first:
 
 ```powershell
 $installer = Join-Path $env:TEMP 'squirrel_translate-install.ps1'
 powershell.exe -NoProfile -ExecutionPolicy Bypass -File $installer -Uninstall
 ```
 
-The PowerShell script can also upgrade installer and recognized portable ZIP installations in place. It preserves the installation type, settings, existing shortcuts (including custom arguments), and uninstaller. Verification failures leave the old version intact. Replacement failures restore backups; if recovery fails too, backups are retained and their path is shown. Quit the running app from the tray first. Uninstall installer editions through Windows Settings, remove ZIP application files manually, and use `-Uninstall` for script installations (add `-InstallDirectory` if discovery cannot find them). Removing the program preserves settings, vocabulary, and the saved API key.
+The PowerShell script can also upgrade installer and recognized portable ZIP installations in place. It preserves the installation type, settings, existing shortcuts (including custom arguments), and uninstaller. Verification failures leave the old version intact. Replacement failures restore backups; if recovery fails too, backups are retained and their path is shown. Quit the running app from the tray first, and let any running CLI command or async job finish. Uninstall installer editions through Windows Settings, remove ZIP application files manually, and use `-Uninstall` for script installations (add `-InstallDirectory` if discovery cannot find them). Removing the program preserves settings, vocabulary, and the saved API key.
 
 ## Troubleshooting
 
@@ -116,7 +129,7 @@ The PowerShell script can also upgrade installer and recognized portable ZIP ins
 
 **Model connection fails?** Check the current model's provider URL, model ID, that provider's API key, and your network. Only Chat Completions-compatible endpoints are supported. If your provider rejects structured output, switch its mode back to `prompt`. Leave other model parameters empty to use provider defaults. Screenshot translation requires a model with **Accept image input** enabled.
 
-**Can I install with WinGet?** The package is not listed yet. Use Releases or PowerShell for now.
+**Can I install with WinGet?** The package is not listed yet. Use Releases, the R2 mirror, or PowerShell for now.
 
 ## Data and privacy
 

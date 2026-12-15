@@ -12,13 +12,15 @@ Supports Windows x64 and ARM64.
 
 [Download the latest stable release](https://github.com/simiooo/squirrel_translate/releases) and run the installer, or use the portable ZIP.
 
+In mainland China you can use the [Cloudflare R2 download mirror](https://pub-9142a064575c4952b3f623de991c130b.r2.dev/index.html); the versioned files match the GitHub release.
+
 ### Option 2: Install via PowerShell 5.1
 
 ```powershell
 [Net.ServicePointManager]::SecurityProtocol = 3072; irm https://github.com/simiooo/squirrel_translate/releases/latest/download/install.ps1 | iex
 ```
 
-Open **Squirrel Translate** from the Start menu after installation. To update, check under **Settings → Updates**, or quit from the tray and run the same command again.
+Open **Squirrel Translate** from the Start menu after installation. To update, check under **Settings → Updates**, or quit from the tray and run the same command again. In mainland China, the [R2 mirror page](https://pub-9142a064575c4952b3f623de991c130b.r2.dev/index.html) provides the installer script and mirror install command.
 
 ## Screenshots
 
@@ -44,4 +46,4 @@ Open **Squirrel Translate** from the Start menu after installation. To update, c
 Click **Pin** to keep a translation window open; after the definition finishes, click the star to save a word or phrase.
 Change the UI language and theme under **Settings → Appearance**, then save.
 
-[More help](docs/USER_GUIDE.en.md) · [Privacy](PRIVACY.md) · [Report an issue](https://github.com/simiooo/squirrel_translate/issues) · [MIT](LICENSE)
+[More help](docs/USER_GUIDE.en.md) · [CLI](docs/CLI.en.md) · [Agent guide](docs/AGENT_PROMPT.md) · [Privacy](PRIVACY.md) · [Report an issue](https://github.com/simiooo/squirrel_translate/issues) · [MIT](LICENSE)

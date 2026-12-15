@@ -8,11 +8,23 @@ param(
     [switch]$NoShortcut,
     # Offline/testing mode still requires the published SHA256SUMS file.
     [string]$ArchivePath,
-    [string]$ChecksumsPath
+    [string]$ChecksumsPath,
+    # Optional HTTPS release mirror base, for example the Cloudflare R2 mirror.
+    [string]$MirrorBase
 )
 $ErrorActionPreference = 'Stop'
 Set-StrictMode -Version Latest
 $repo = 'simiooo/squirrel_translate'
+$mirror = ''
+if (-not [string]::IsNullOrWhiteSpace($MirrorBase)) {
+    $mirror = $MirrorBase.Trim().TrimEnd('/')
+    $mirrorUri = $null
+    if (-not [Uri]::TryCreate($mirror, [UriKind]::Absolute, [ref]$mirrorUri) -or $mirrorUri.Scheme -ne 'https' -or
+        $mirrorUri.UserInfo -or $mirrorUri.Query -or $mirrorUri.Fragment) {
+        throw 'MirrorBase must be an https base URL without credentials, query or fragment.'
+    }
+    if ($ArchivePath) { throw 'Choose either -MirrorBase or offline -ArchivePath.' }
+}
 $defaultDirectory = Join-Path $env:LOCALAPPDATA 'Programs\squirrel_translate-portable'
 $shortcut = Join-Path ([Environment]::GetFolderPath('Programs')) 'Squirrel Translate.lnk'
 $registrationPaths = @(
@@ -81,9 +93,18 @@ function Assert-OwnedDirectory {
     if ($record.repository -ne $repo -or $record.directory -ne $destination) { throw 'Installation ownership check failed.' }
     return $record
 }
+function Test-ProcessRunning([string]$path) {
+    foreach ($process in @(Get-Process -Name ([IO.Path]::GetFileNameWithoutExtension($path)) -ErrorAction SilentlyContinue)) {
+        $actual = $null
+        try { $actual = $process.Path } catch { continue }
+        if ($actual -and $actual -eq $path) { return $true }
+    }
+    return $false
+}
 function Assert-NotRunning {
-    $running = @(Get-Process -Name ([IO.Path]::GetFileNameWithoutExtension($exe)) -ErrorAction SilentlyContinue | Where-Object { $_.Path -eq $exe })
-    if ($running.Count) { throw 'Quit Squirrel Translate from the tray before installing or uninstalling.' }
+    if ((Test-ProcessRunning $exe) -or (Test-ProcessRunning (Join-Path $destination 'squirrel_translate_cli.exe'))) {
+        throw 'Quit Squirrel Translate and its CLI before installing or uninstalling.'
+    }
 }
 if ($destination -eq [IO.Path]::GetPathRoot($destination).TrimEnd('\') -or $destination -eq [IO.Path]::GetFullPath($env:USERPROFILE).TrimEnd('\')) {
     throw 'Choose a dedicated application directory.'
@@ -94,7 +115,7 @@ if ($Uninstall) {
     $record = Assert-OwnedDirectory
     Assert-NotRunning
     # Never recursively delete a user-selected directory; remove only our fixed files.
-    foreach ($name in @('squirrel_translate.exe','LICENSE','THIRD_PARTY_NOTICES.txt','PRIVACY.md','.squirrel-install.json')) {
+    foreach ($name in @('squirrel_translate.exe','squirrel_translate_cli.exe','LICENSE','THIRD_PARTY_NOTICES.txt','PRIVACY.md','.squirrel-install.json')) {
         $path = Join-Path $destination $name
         if (Test-Path -LiteralPath $path) { Remove-Item -LiteralPath $path -Force }
     }
@@ -127,23 +148,39 @@ New-Item -ItemType Directory -Path $temp | Out-Null
 try {
     [Net.ServicePointManager]::SecurityProtocol = [Net.ServicePointManager]::SecurityProtocol -bor [Net.SecurityProtocolType]::Tls12
     if (-not $ArchivePath) {
-        $headers = @{ 'User-Agent' = 'squirrel_translate-installer'; Accept = 'application/vnd.github+json' }
-        if ($Version -eq 'latest') { $api = "https://api.github.com/repos/$repo/releases/latest" }
-        else { $api = "https://api.github.com/repos/$repo/releases/tags/v$($Version.TrimStart('v'))" }
-        $release = Invoke-RestMethod -Uri $api -Headers $headers
-        if ($release.tag_name -notmatch '^v\d+\.\d+\.\d+$' -or $release.draft -or $release.prerelease) { throw 'Expected a published stable version.' }
-        $Version = $release.tag_name.Substring(1)
-        $name = "squirrel_translate-$Version-windows-$Architecture.zip"
-        $sumName = "SHA256SUMS-$Architecture.txt"
-        foreach ($assetName in @($name, $sumName)) {
-            $assets = @($release.assets | Where-Object { $_.name -ceq $assetName })
-            if ($assets.Count -ne 1) { throw "Missing or ambiguous release asset: $assetName" }
-            $url = $assets[0].browser_download_url
-            if (-not $url.StartsWith("https://github.com/$repo/releases/download/v$Version/", [StringComparison]::Ordinal)) { throw 'Unexpected download origin.' }
-            Invoke-WebRequest -UseBasicParsing -Uri $url -OutFile (Join-Path $temp $assetName)
+        if ($mirror -ne '') {
+            if ($Version -eq 'latest') {
+                $latest = Invoke-RestMethod -Uri "$mirror/latest.json"
+                if ($null -eq $latest -or [string]::IsNullOrWhiteSpace([string]$latest.version)) { throw 'Mirror latest.json is missing version.' }
+                $Version = [string]$latest.version
+            }
+            $Version = $Version.TrimStart('v')
+            if ($Version -notmatch '^\d+\.\d+\.\d+$') { throw 'Expected a published stable version.' }
+            $name = "squirrel_translate-$Version-windows-$Architecture.zip"
+            $sumName = "SHA256SUMS-$Architecture.txt"
+            Invoke-WebRequest -UseBasicParsing -Uri "$mirror/v$Version/$name" -OutFile (Join-Path $temp $name)
+            Invoke-WebRequest -UseBasicParsing -Uri "$mirror/v$Version/$sumName" -OutFile (Join-Path $temp $sumName)
+            $ArchivePath = Join-Path $temp $name
+            $ChecksumsPath = Join-Path $temp $sumName
+        } else {
+            $headers = @{ 'User-Agent' = 'squirrel_translate-installer'; Accept = 'application/vnd.github+json' }
+            if ($Version -eq 'latest') { $api = "https://api.github.com/repos/$repo/releases/latest" }
+            else { $api = "https://api.github.com/repos/$repo/releases/tags/v$($Version.TrimStart('v'))" }
+            $release = Invoke-RestMethod -Uri $api -Headers $headers
+            if ($release.tag_name -notmatch '^v\d+\.\d+\.\d+$' -or $release.draft -or $release.prerelease) { throw 'Expected a published stable version.' }
+            $Version = $release.tag_name.Substring(1)
+            $name = "squirrel_translate-$Version-windows-$Architecture.zip"
+            $sumName = "SHA256SUMS-$Architecture.txt"
+            foreach ($assetName in @($name, $sumName)) {
+                $assets = @($release.assets | Where-Object { $_.name -ceq $assetName })
+                if ($assets.Count -ne 1) { throw "Missing or ambiguous release asset: $assetName" }
+                $url = $assets[0].browser_download_url
+                if (-not $url.StartsWith("https://github.com/$repo/releases/download/v$Version/", [StringComparison]::Ordinal)) { throw 'Unexpected download origin.' }
+                Invoke-WebRequest -UseBasicParsing -Uri $url -OutFile (Join-Path $temp $assetName)
+            }
+            $ArchivePath = Join-Path $temp $name
+            $ChecksumsPath = Join-Path $temp $sumName
         }
-        $ArchivePath = Join-Path $temp $name
-        $ChecksumsPath = Join-Path $temp $sumName
     } elseif (-not $ChecksumsPath -or $Version -eq 'latest') { throw 'Offline install requires -Version and -ChecksumsPath.' }
     $Version = $Version.TrimStart('v')
     $name = "squirrel_translate-$Version-windows-$Architecture.zip"
@@ -155,14 +192,24 @@ try {
     if ((Get-FileHash -LiteralPath $ArchivePath -Algorithm SHA256).Hash -ne $expected) { throw 'SHA256 verification failed. Nothing was installed.' }
     Add-Type -AssemblyName System.IO.Compression.FileSystem
     $archive = [IO.Compression.ZipFile]::OpenRead((Resolve-Path -LiteralPath $ArchivePath).Path)
-    $allowed = @('squirrel_translate.exe','LICENSE','THIRD_PARTY_NOTICES.txt','PRIVACY.md')
+    $required = @('squirrel_translate.exe','LICENSE','THIRD_PARTY_NOTICES.txt','PRIVACY.md')
+    $optional = @('squirrel_translate_cli.exe')
+    $allowed = @($required + $optional)
+    $staged = @()
     try {
-        if ($archive.Entries.Count -ne $allowed.Count) { throw 'Unexpected archive contents.' }
+        if ($archive.Entries.Count -lt $required.Count -or $archive.Entries.Count -gt $allowed.Count) { throw 'Unexpected archive contents.' }
         foreach ($file in $allowed) {
             $entries = @($archive.Entries | Where-Object { $_.FullName -ceq $file })
-            if ($entries.Count -ne 1 -or $entries[0].Length -gt 256MB) { throw "Invalid archive entry: $file" }
+            if ($entries.Count -gt 1) { throw "Invalid archive entry: $file" }
+            if ($entries.Count -eq 0) {
+                if ($file -in $required) { throw "Missing archive entry: $file" }
+                continue
+            }
+            if ($entries[0].Length -gt 256MB) { throw "Invalid archive entry: $file" }
             [IO.Compression.ZipFileExtensions]::ExtractToFile($entries[0], (Join-Path $temp $file), $false)
+            $staged += $file
         }
+        if ($staged.Count -ne $archive.Entries.Count) { throw 'Unexpected archive contents.' }
     } finally { $archive.Dispose() }
     Assert-NotRunning
     # Stage and validate everything before changing the installation.
@@ -173,7 +220,7 @@ try {
     $registrationChanged = @()
     $createdShortcut = $false
     $keepBackup = $false
-    $targets = @($exeName, 'LICENSE', 'THIRD_PARTY_NOTICES.txt', 'PRIVACY.md')
+    $targets = @($exeName, 'squirrel_translate_cli.exe', 'LICENSE', 'THIRD_PARTY_NOTICES.txt', 'PRIVACY.md')
     if (-not $installerMode -and -not $portableMode) { $targets += '.squirrel-install.json' }
     try {
         foreach ($file in $targets) {
@@ -184,7 +231,7 @@ try {
                 Copy-Item -LiteralPath $target -Destination (Join-Path $backup $file)
             }
         }
-        foreach ($file in $allowed) {
+        foreach ($file in $staged) {
             $targetName = $file
             if ($file -eq 'squirrel_translate.exe') { $targetName = $exeName }
             # Rename the existing file first: a locked file must never be truncated.
@@ -204,6 +251,13 @@ try {
                 }
             } finally {
                 if (Test-Path -LiteralPath $replacement) { Remove-Item -LiteralPath $replacement -Force }
+            }
+        }
+        if ($staged -notcontains 'squirrel_translate_cli.exe') {
+            $cliTarget = Join-Path $destination 'squirrel_translate_cli.exe'
+            if (Test-Path -LiteralPath $cliTarget) {
+                Remove-Item -LiteralPath $cliTarget -Force
+                $changed += 'squirrel_translate_cli.exe'
             }
         }
         # Preserve existing shortcut bytes, including custom arguments and working directory.

@@ -411,7 +411,14 @@ func buildMessages(req Request, isImage, isLexical bool) (string, openai.ChatCom
 }
 
 func imageDataURL(png []byte) string {
-	return "data:image/png;base64," + base64.StdEncoding.EncodeToString(png)
+	mime := http.DetectContentType(png)
+	switch mime {
+	case "image/png", "image/jpeg", "image/gif", "image/webp":
+	default:
+		// Legacy callers pass raw test or PNG bytes; keep the PNG default.
+		mime = "image/png"
+	}
+	return "data:" + mime + ";base64," + base64.StdEncoding.EncodeToString(png)
 }
 
 func safeError(err error, key string) error {
