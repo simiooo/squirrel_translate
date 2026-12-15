@@ -4,9 +4,18 @@
 
 开源 Windows 划词与截图翻译工具，支持中英文界面、多图输入、原句查词和词汇收藏。
 
+## Agent 与命令行
+
+发布包包含独立的命令行程序 `sqt.exe`（命令 `sqt`），与桌面应用共用配置、API Key、词汇表和模型目录。Agent 用户请直接从这里开始：
+
+- [Agent 入口 Prompt](docs/AGENT_PROMPT.md)：给 Agent 的入口提示词，列出需要读取的文件路径
+- [Agent 安装指南](docs/AGENT_INSTALL.md)：定位、安装、升级与卸载 CLI
+- [Agent 使用指南](docs/AGENT_USAGE.md)：配置、同步/异步翻译、任务与词汇表操作
+- [完整 CLI 参考](docs/CLI.md)
+
 ## 安装
 
-支持 Windows x64 与 ARM64。
+支持 Windows x64 与 ARM64。发布包会同时包含桌面应用与 `sqt.exe`。
 
 ### 方式一：下载安装
 
@@ -46,4 +55,4 @@
 点击 **置顶** 保留翻译浮窗；等待释义完成后点击星标可收藏单词或短语。
 在 **设置 → 外观** 中切换界面语言和主题，保存生效。
 
-[更多使用帮助](docs/USER_GUIDE.md) · [命令行 CLI](docs/CLI.md) · [Agent 指南](docs/AGENT_PROMPT.md) · [隐私](PRIVACY.md) · [反馈问题](https://github.com/simiooo/squirrel_translate/issues) · [MIT](LICENSE)
+[更多使用帮助](docs/USER_GUIDE.md) · [隐私](PRIVACY.md) · [反馈问题](https://github.com/simiooo/squirrel_translate/issues) · [MIT](LICENSE)

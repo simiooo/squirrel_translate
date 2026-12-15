@@ -1,10 +1,10 @@
 # Agent 使用指南 · Squirrel Translate CLI
 
-本文件面向通过命令行操作松鼠翻译的 agent。安装与定位 `squirrel_translate_cli.exe` 见 [AGENT_INSTALL.md](AGENT_INSTALL.md)；完整参数清单见 [CLI.md](CLI.md)（英文版 [CLI.en.md](CLI.en.md)）。
+本文件面向通过命令行操作松鼠翻译的 agent。安装与定位 `sqt.exe` 见 [AGENT_INSTALL.md](AGENT_INSTALL.md)；完整参数清单见 [CLI.md](CLI.md)（英文版 [CLI.en.md](CLI.en.md)）。
 
 ## 1. 基本调用约定
 
-- 仅支持 **Windows**；以下示例使用 PowerShell 中的 `$cli` 表示 `squirrel_translate_cli.exe` 的完整路径（见安装指南的定位脚本）。
+- 仅支持 **Windows**；以下示例使用 PowerShell 中的 `$cli` 表示 `sqt.exe` 的完整路径（见安装指南的定位脚本）。
 - 所有命令默认向 **stdout 输出 JSON**；失败时向 **stderr 输出 `{"error":"..."}`** 并以非零退出码结束。
 - 使用 `--compact` 可输出单行 JSON，便于脚本解析：
 

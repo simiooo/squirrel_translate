@@ -184,7 +184,7 @@ func runVocab(args []string) error {
 }
 
 func printVocabHelp(w io.Writer) {
-	fmt.Fprintf(w, `用法：squirrel_translate_cli vocab <子命令>
+	fmt.Fprintf(w, `用法：sqt vocab <子命令>
 
 子命令:
   list [--search 关键词]            列出词汇条目

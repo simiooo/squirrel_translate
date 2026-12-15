@@ -11,7 +11,7 @@
 - `squirrel_translate-VERSION-windows-ARCH-setup.exe`：MyGo/NSIS 用户级安装器，
   写入开始菜单、Windows 已安装应用列表，带卸载程序；支持 `/S` 静默安装，并包含 CLI。
 - `squirrel_translate-VERSION-windows-ARCH.zip`：免安装包，包含 `squirrel_translate.exe`、
-  `squirrel_translate_cli.exe`、MIT、第三方许可证和隐私说明。不是“数据也放同目录”的
+  `sqt.exe`、MIT、第三方许可证和隐私说明。不是“数据也放同目录”的
   便携模式；默认数据仍在 AppData。
 - `SHA256SUMS-ARCH.txt`：发布资产的 SHA256。
 - `install.ps1`：PowerShell 5.1 用户级安装/升级/卸载脚本，支持 `-MirrorBase` 从 R2 镜像安装，两种架构共用。
@@ -78,9 +78,10 @@ GitHub Actions 构建，R2 只镜像已发布的 GitHub Release 资产，不在�
 该桶 `Workers R2 Storage Bucket Item Write` 权限的账户 API Token，保存在 GitHub Repository
 Secrets `CLOUDFLARE_ACCOUNT_ID` 与 `CLOUDFLARE_API_TOKEN`；Token 不进入仓库、日志或文档。
 
-当前最新正式版 `v0.1.34` 已同步到镜像，版本目录内是与 GitHub Release 一致的 5 文件
-ZIP；根目录 `install.ps1` 同时兼容 4 文件旧包和包含 `squirrel_translate_cli.exe`
-的新包，版本目录与根目录的 `install.ps1` 均支持 `-MirrorBase`。
+当前最新正式版 `v0.1.35` 已同步到镜像，版本目录内是与 GitHub Release 一致的 5 文件
+ZIP（CLI 文件名为 `sqt.exe`）。根目录 `install.ps1` 同时兼容 4 文件旧包、`v0.1.34` 包和
+包含 `sqt.exe` 的新包，升级时会清理旧 CLI 文件；版本目录与根目录的 `install.ps1` 均支持
+`-MirrorBase`。
 
 ## PowerShell 5.1
 

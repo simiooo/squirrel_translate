@@ -14,12 +14,15 @@ try {
     & "$PSScriptRoot\install.ps1" @argsForInstall
     $exe = Join-Path $install 'squirrel_translate.exe'
     if (-not (Test-Path -LiteralPath $exe)) { throw 'Install did not produce an executable.' }
-    $cli = Join-Path $install 'squirrel_translate_cli.exe'
+    $cli = Join-Path $install 'sqt.exe'
     if (-not (Test-Path -LiteralPath $cli)) { throw 'Install did not produce the CLI executable.' }
     $originalHash = (Get-FileHash -LiteralPath $exe).Hash
     [IO.File]::WriteAllText((Join-Path $install 'user-sentinel.txt'), 'keep me')
+    $legacyCli = Join-Path $install 'squirrel_translate_cli.exe'
+    [IO.File]::WriteAllText($legacyCli, 'legacy cli')
     & "$PSScriptRoot\install.ps1" @argsForInstall
     if ((Get-FileHash -LiteralPath $exe).Hash -ne $originalHash) { throw 'Reinstall changed executable.' }
+    if (Test-Path -LiteralPath $legacyCli) { throw 'Upgrade left the legacy CLI executable behind.' }
     $badSums = Join-Path $sandbox 'bad-sums.txt'
     [IO.File]::WriteAllText($badSums, (('0' * 64) + '  ' + [IO.Path]::GetFileName($argsForInstall.ArchivePath)))
     $bad = $argsForInstall.Clone(); $bad.ChecksumsPath = $badSums

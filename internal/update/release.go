@@ -26,7 +26,7 @@ const latestURL = "https://api.github.com/repos/" + Repository + "/releases/late
 const maxArchive = 256 << 20
 
 var versionPattern = regexp.MustCompile(`^v?(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)$`)
-var packageFiles = []string{"squirrel_translate.exe", "squirrel_translate_cli.exe", "LICENSE", "THIRD_PARTY_NOTICES.txt", "PRIVACY.md"}
+var packageFiles = []string{"squirrel_translate.exe", "sqt.exe", "LICENSE", "THIRD_PARTY_NOTICES.txt", "PRIVACY.md"}
 
 func versionParts(s string) ([3]uint64, error) {
 	var p [3]uint64

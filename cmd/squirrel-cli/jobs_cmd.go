@@ -161,7 +161,7 @@ func runJobs(args []string) error {
 }
 
 func printJobsHelp(w io.Writer) {
-	fmt.Fprintf(w, `用法：squirrel_translate_cli jobs <子命令>
+	fmt.Fprintf(w, `用法：sqt jobs <子命令>
 
 子命令:
   get <id>                          查询任务状态与结果（自动清理已崩溃的 worker）

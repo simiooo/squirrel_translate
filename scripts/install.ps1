@@ -102,7 +102,7 @@ function Test-ProcessRunning([string]$path) {
     return $false
 }
 function Assert-NotRunning {
-    if ((Test-ProcessRunning $exe) -or (Test-ProcessRunning (Join-Path $destination 'squirrel_translate_cli.exe'))) {
+    if ((Test-ProcessRunning $exe) -or (Test-ProcessRunning (Join-Path $destination 'sqt.exe')) -or (Test-ProcessRunning (Join-Path $destination 'squirrel_translate_cli.exe'))) {
         throw 'Quit Squirrel Translate and its CLI before installing or uninstalling.'
     }
 }
@@ -115,7 +115,7 @@ if ($Uninstall) {
     $record = Assert-OwnedDirectory
     Assert-NotRunning
     # Never recursively delete a user-selected directory; remove only our fixed files.
-    foreach ($name in @('squirrel_translate.exe','squirrel_translate_cli.exe','LICENSE','THIRD_PARTY_NOTICES.txt','PRIVACY.md','.squirrel-install.json')) {
+    foreach ($name in @('squirrel_translate.exe','sqt.exe','squirrel_translate_cli.exe','LICENSE','THIRD_PARTY_NOTICES.txt','PRIVACY.md','.squirrel-install.json')) {
         $path = Join-Path $destination $name
         if (Test-Path -LiteralPath $path) { Remove-Item -LiteralPath $path -Force }
     }
@@ -193,11 +193,12 @@ try {
     Add-Type -AssemblyName System.IO.Compression.FileSystem
     $archive = [IO.Compression.ZipFile]::OpenRead((Resolve-Path -LiteralPath $ArchivePath).Path)
     $required = @('squirrel_translate.exe','LICENSE','THIRD_PARTY_NOTICES.txt','PRIVACY.md')
-    $optional = @('squirrel_translate_cli.exe')
+    $optional = @('sqt.exe','squirrel_translate_cli.exe')
     $allowed = @($required + $optional)
     $staged = @()
     try {
-        if ($archive.Entries.Count -lt $required.Count -or $archive.Entries.Count -gt $allowed.Count) { throw 'Unexpected archive contents.' }
+        if ($archive.Entries.Count -lt $required.Count -or $archive.Entries.Count -gt ($required.Count + 1)) { throw 'Unexpected archive contents.' }
+        if (@($archive.Entries | Where-Object { $_.FullName -in $optional }).Count -gt 1) { throw 'Unexpected archive contents.' }
         foreach ($file in $allowed) {
             $entries = @($archive.Entries | Where-Object { $_.FullName -ceq $file })
             if ($entries.Count -gt 1) { throw "Invalid archive entry: $file" }
@@ -220,7 +221,7 @@ try {
     $registrationChanged = @()
     $createdShortcut = $false
     $keepBackup = $false
-    $targets = @($exeName, 'squirrel_translate_cli.exe', 'LICENSE', 'THIRD_PARTY_NOTICES.txt', 'PRIVACY.md')
+    $targets = @($exeName, 'sqt.exe', 'squirrel_translate_cli.exe', 'LICENSE', 'THIRD_PARTY_NOTICES.txt', 'PRIVACY.md')
     if (-not $installerMode -and -not $portableMode) { $targets += '.squirrel-install.json' }
     try {
         foreach ($file in $targets) {
@@ -253,11 +254,13 @@ try {
                 if (Test-Path -LiteralPath $replacement) { Remove-Item -LiteralPath $replacement -Force }
             }
         }
-        if ($staged -notcontains 'squirrel_translate_cli.exe') {
-            $cliTarget = Join-Path $destination 'squirrel_translate_cli.exe'
-            if (Test-Path -LiteralPath $cliTarget) {
-                Remove-Item -LiteralPath $cliTarget -Force
-                $changed += 'squirrel_translate_cli.exe'
+        foreach ($cliName in @('sqt.exe','squirrel_translate_cli.exe')) {
+            if ($staged -notcontains $cliName) {
+                $cliTarget = Join-Path $destination $cliName
+                if (Test-Path -LiteralPath $cliTarget) {
+                    Remove-Item -LiteralPath $cliTarget -Force
+                    $changed += $cliName
+                }
             }
         }
         # Preserve existing shortcut bytes, including custom arguments and working directory.

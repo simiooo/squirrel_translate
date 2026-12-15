@@ -4,9 +4,18 @@
 
 An open-source Windows selection and screenshot translator with Chinese and English UI, multi-image input, source word lookup, and saved vocabulary.
 
+## Agent and CLI
+
+Release packages include a standalone console program `sqt.exe` (command `sqt`) that shares configuration, API keys, vocabulary, and the model catalog with the desktop app. Agents should start here:
+
+- [Agent entry prompt](docs/AGENT_PROMPT.md): prompt for agents with the file paths to read (Chinese)
+- [Agent install guide](docs/AGENT_INSTALL.md): locate, install, upgrade, and uninstall the CLI (Chinese)
+- [Agent usage guide](docs/AGENT_USAGE.md): configuration, sync/async translation, jobs, and vocabulary (Chinese)
+- [Full CLI reference](docs/CLI.en.md)
+
 ## Install
 
-Supports Windows x64 and ARM64.
+Supports Windows x64 and ARM64. The release package includes both the desktop app and `sqt.exe`.
 
 ### Option 1: Download
 
@@ -46,4 +55,4 @@ Open **Squirrel Translate** from the Start menu after installation. To update, c
 Click **Pin** to keep a translation window open; after the definition finishes, click the star to save a word or phrase.
 Change the UI language and theme under **Settings → Appearance**, then save.
 
-[More help](docs/USER_GUIDE.en.md) · [CLI](docs/CLI.en.md) · [Agent guide](docs/AGENT_PROMPT.md) · [Privacy](PRIVACY.md) · [Report an issue](https://github.com/simiooo/squirrel_translate/issues) · [MIT](LICENSE)
+[More help](docs/USER_GUIDE.en.md) · [Privacy](PRIVACY.md) · [Report an issue](https://github.com/simiooo/squirrel_translate/issues) · [MIT](LICENSE)

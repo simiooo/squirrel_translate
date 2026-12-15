@@ -114,7 +114,7 @@ func dispatch(args []string) error {
 	case "vocab":
 		return runVocab(rest)
 	default:
-		return fmt.Errorf("未知命令：%s（运行 squirrel_translate_cli --help 查看用法）", command)
+		return fmt.Errorf("未知命令：%s（运行 sqt --help 查看用法）", command)
 	}
 }
 
@@ -141,10 +141,10 @@ func showHelp(topic string) error {
 }
 
 func printRootHelp(w *os.File) {
-	fmt.Fprint(w, `squirrel_translate_cli - 松鼠翻译命令行接口（面向 agent 与自动化）
+	fmt.Fprint(w, `sqt - 松鼠翻译命令行接口（面向 agent 与自动化）
 
 用法:
-  squirrel_translate_cli [--data-dir DIR] [--compact] <命令> [参数...]
+  sqt [--data-dir DIR] [--compact] <命令> [参数...]
 
 全局选项:
   --data-dir DIR    使用独立数据目录（默认与桌面应用相同：%APPDATA%\SquirrelTranslate）
@@ -174,6 +174,6 @@ func printRootHelp(w *os.File) {
   - 配置、词汇表与任务存储均使用跨进程文件锁与原子替换。
 
 更多帮助:
-  squirrel_translate_cli help <命令>
+  sqt help <命令>
 `)
 }

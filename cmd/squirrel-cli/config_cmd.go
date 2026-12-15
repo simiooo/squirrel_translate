@@ -102,7 +102,7 @@ func runConfig(args []string) error {
 
 func runCurrent(args []string) error {
 	if hasHelp(args) {
-		fmt.Fprintln(os.Stdout, "用法：squirrel_translate_cli current\n查看当前使用的服务商与模型（不输出 API Key）。")
+		fmt.Fprintln(os.Stdout, "用法：sqt current\n查看当前使用的服务商与模型（不输出 API Key）。")
 		return nil
 	}
 	if err := parseNoArgs("current", args); err != nil {
@@ -120,7 +120,7 @@ func runCurrent(args []string) error {
 }
 
 func printConfigHelp(w io.Writer) {
-	fmt.Fprintf(w, `用法：squirrel_translate_cli config <子命令>
+	fmt.Fprintf(w, `用法：sqt config <子命令>
 
 子命令:
   show                 显示完整配置（不含 API Key）

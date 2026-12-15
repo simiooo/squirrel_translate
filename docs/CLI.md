@@ -4,7 +4,7 @@
 
 面向 agent：[Agent 入口 Prompt](AGENT_PROMPT.md) · [Agent 安装指南](AGENT_INSTALL.md) · [Agent 使用指南](AGENT_USAGE.md)
 
-松鼠翻译提供独立的命令行程序 `squirrel_translate_cli`，面向 agent 与自动化脚本，复用桌面应用的配置、API Key、词汇表和 `models.dev` 模型目录。
+松鼠翻译提供独立的命令行程序 `sqt`，面向 agent 与自动化脚本，复用桌面应用的配置、API Key、词汇表和 `models.dev` 模型目录。
 
 - 所有命令默认输出 JSON；失败时向标准错误输出 `{"error":"..."}`，退出码非零。
 - 支持同步与异步翻译，不提供流式输出。
@@ -14,13 +14,13 @@
 
 ## 获取程序
 
-发布压缩包中与 `squirrel_translate.exe` 位于同一目录，文件名为 `squirrel_translate_cli.exe`。也可以从源码构建：
+发布压缩包中与 `squirrel_translate.exe` 位于同一目录，文件名为 `sqt.exe`。也可以从源码构建：
 
 ```powershell
-go build -o squirrel_translate_cli.exe ./cmd/squirrel-cli
+go build -o sqt.exe ./cmd/squirrel-cli
 ```
 
-若安装目录不在 `PATH` 中，请使用完整路径调用。以下示例使用命令名 `squirrel_translate_cli`。
+若安装目录不在 `PATH` 中，请使用完整路径调用。以下示例使用命令名 `sqt`。
 
 全局选项可放在命令任意位置：
 
@@ -34,14 +34,14 @@ go build -o squirrel_translate_cli.exe ./cmd/squirrel-cli
 ## 配置
 
 ```powershell
-squirrel_translate_cli config show
-squirrel_translate_cli config get timeout_seconds
-squirrel_translate_cli config set timeout_seconds 120
-squirrel_translate_cli config set include_context false
-squirrel_translate_cli config set appearance dark
-squirrel_translate_cli config set current_model deepseek/deepseek-v4-pro
-squirrel_translate_cli config fields
-squirrel_translate_cli config path
+sqt config show
+sqt config get timeout_seconds
+sqt config set timeout_seconds 120
+sqt config set include_context false
+sqt config set appearance dark
+sqt config set current_model deepseek/deepseek-v4-pro
+sqt config fields
+sqt config path
 ```
 
 支持的配置字段：`ui_language`、`primary_language`、`secondary_language`、`shortcut`、`screenshot_shortcut`、`timeout_seconds`（10–600）、`include_context`、`auto_capture`、`remember_popup_position`、`structured_mode`（`prompt`/`json_object`/`json_schema`）、`excluded_apps`、`appearance`、`current_model`。
@@ -52,28 +52,28 @@ squirrel_translate_cli config path
 
 ```powershell
 # 查看服务商（* 当前、模型数量、API Key 是否已配置）
-squirrel_translate_cli provider list
-squirrel_translate_cli provider show deepseek
+sqt provider list
+sqt provider show deepseek
 
 # 从 models.dev 目录添加服务商，并同时添加推荐模型（如 DeepSeek Flash）
-squirrel_translate_cli catalog providers --search deepseek
-squirrel_translate_cli catalog models deepseek
-squirrel_translate_cli provider add deepseek --from-catalog --default-model
+sqt catalog providers --search deepseek
+sqt catalog models deepseek
+sqt provider add deepseek --from-catalog --default-model
 
 # 添加自定义服务商
-squirrel_translate_cli provider add my-provider --name "My Provider" --base-url https://api.example.com/v1
+sqt provider add my-provider --name "My Provider" --base-url https://api.example.com/v1
 
 # API Key 建议从标准输入传入，避免留在命令历史中
-Get-Content key.txt | squirrel_translate_cli provider key set my-provider --stdin
+Get-Content key.txt | sqt provider key set my-provider --stdin
 # 或
-squirrel_translate_cli provider update my-provider --api-key-stdin
+sqt provider update my-provider --api-key-stdin
 
-squirrel_translate_cli provider key status my-provider
-squirrel_translate_cli provider key delete my-provider
-squirrel_translate_cli provider update my-provider --name "New Name" --base-url https://api.example.com/v1
-squirrel_translate_cli provider use my-provider
-squirrel_translate_cli provider remove my-provider
-squirrel_translate_cli provider test my-provider --model my-provider/gpt
+sqt provider key status my-provider
+sqt provider key delete my-provider
+sqt provider update my-provider --name "New Name" --base-url https://api.example.com/v1
+sqt provider use my-provider
+sqt provider remove my-provider
+sqt provider test my-provider --model my-provider/gpt
 ```
 
 - 添加或删除服务商会同时维护其模型；不能删除最后一个服务商或最后一个模型。
@@ -84,20 +84,20 @@ squirrel_translate_cli provider test my-provider --model my-provider/gpt
 ## 模型管理
 
 ```powershell
-squirrel_translate_cli model list
-squirrel_translate_cli model list --provider deepseek
-squirrel_translate_cli model show deepseek/deepseek-flash
+sqt model list
+sqt model list --provider deepseek
+sqt model show deepseek/deepseek-flash
 
 # 添加模型（新模型会成为当前模型）
-squirrel_translate_cli model add deepseek --model-id deepseek-flash --name "DeepSeek Flash" --reasoning-effort low --temperature 0.2
+sqt model add deepseek --model-id deepseek-flash --name "DeepSeek Flash" --reasoning-effort low --temperature 0.2
 
 # 更新模型（只修改显式给出的选项；clear 可清除可选数值参数）
-squirrel_translate_cli model update deepseek/deepseek-flash --reasoning-effort low --top-p clear
-squirrel_translate_cli model update deepseek/deepseek-flash --vision=false
+sqt model update deepseek/deepseek-flash --reasoning-effort low --top-p clear
+sqt model update deepseek/deepseek-flash --vision=false
 
-squirrel_translate_cli model use deepseek/deepseek-v4-pro
-squirrel_translate_cli model test deepseek/deepseek-flash
-squirrel_translate_cli model remove deepseek/deepseek-v4-pro
+sqt model use deepseek/deepseek-v4-pro
+sqt model test deepseek/deepseek-flash
+sqt model remove deepseek/deepseek-v4-pro
 ```
 
 模型参数选项（`add`/`update` 通用）：`--reasoning-effort`、`--token-limit-field`、`--temperature`、`--top-p`、`--max-output-tokens`、`--presence-penalty`、`--frequency-penalty`、`--seed`、`--vision=true|false`、`--no-vision`。数值参数使用 `clear` 表示不发送该参数。模型配置 ID 默认是 `<providerID>/<modelID>`，可用 `--id` 指定。
@@ -105,31 +105,31 @@ squirrel_translate_cli model remove deepseek/deepseek-v4-pro
 `current` 命令返回当前使用的服务商、模型以及 API Key 是否已配置：
 
 ```powershell
-squirrel_translate_cli current
+sqt current
 ```
 
 ## 翻译
 
 ```powershell
 # 同步翻译（默认）
-squirrel_translate_cli translate --text "Hello world" --target 简体中文
+sqt translate --text "Hello world" --target 简体中文
 
 # 文本也可以来自位置参数、标准输入或文件
-squirrel_translate_cli translate --stdin --mode sentence < input.txt
-squirrel_translate_cli translate --file article.txt --target English
+sqt translate --stdin --mode sentence < input.txt
+sqt translate --file article.txt --target English
 
 # 单词/短语查词并保存到词汇表
-squirrel_translate_cli translate --text "take off" --mode phrase --context "The plane will take off soon." --save --note "aviation"
+sqt translate --text "take off" --mode phrase --context "The plane will take off soon." --save --note "aviation"
 
 # 图片翻译（最多 9 张，支持 PNG/JPEG/GIF/WebP）
-squirrel_translate_cli translate --image shot1.png --image shot2.png --target 简体中文
-squirrel_translate_cli translate --image shot.png --context-image wider.png
+sqt translate --image shot1.png --image shot2.png --target 简体中文
+sqt translate --image shot.png --context-image wider.png
 
 # 临时使用其他模型，不改变当前模型
-squirrel_translate_cli translate --text "Hello" --model deepseek/deepseek-v4-pro
+sqt translate --text "Hello" --model deepseek/deepseek-v4-pro
 
 # 本地演示（不联网、不需要 API Key）
-squirrel_translate_cli translate --text "hello" --demo
+sqt translate --text "hello" --demo
 ```
 
 主要选项：
@@ -169,15 +169,15 @@ squirrel_translate_cli translate --text "hello" --demo
 
 ```powershell
 # 提交后立即返回任务 ID（与同步译文字段相同，另加 --async）
-squirrel_translate_cli translate --async --text "Hello world" --target 简体中文
+sqt translate --async --text "Hello world" --target 简体中文
 # => {"id":"2df6...","status":"queued","created_at":"...","updated_at":"..."}
 
-squirrel_translate_cli jobs get <id>
-squirrel_translate_cli jobs wait <id> --timeout 120
-squirrel_translate_cli jobs list --status succeeded --limit 20
-squirrel_translate_cli jobs cancel <id>
-squirrel_translate_cli jobs prune --older-than 7d
-squirrel_translate_cli jobs prune --all
+sqt jobs get <id>
+sqt jobs wait <id> --timeout 120
+sqt jobs list --status succeeded --limit 20
+sqt jobs cancel <id>
+sqt jobs prune --older-than 7d
+sqt jobs prune --all
 ```
 
 任务状态：`queued`、`running`、`succeeded`、`failed`、`cancelled`。`jobs get` / `jobs wait` 返回包含 `result` 的任务对象，结构与同步结果相同。异步任务提交时会保存配置快照和输入内容，worker 执行时从系统凭据管理器读取 API Key。
@@ -193,15 +193,15 @@ squirrel_translate_cli jobs prune --all
 ## 词汇表
 
 ```powershell
-squirrel_translate_cli vocab list
-squirrel_translate_cli vocab list --search bank
-squirrel_translate_cli vocab show <entry-id>
-squirrel_translate_cli vocab add --job <任务ID>
-squirrel_translate_cli vocab add --job <任务ID> --note "财务"
-squirrel_translate_cli vocab note <entry-id> "新备注"
-squirrel_translate_cli vocab remove <entry-id>
-squirrel_translate_cli vocab export --output vocab.json
-squirrel_translate_cli vocab export --output -
+sqt vocab list
+sqt vocab list --search bank
+sqt vocab show <entry-id>
+sqt vocab add --job <任务ID>
+sqt vocab add --job <任务ID> --note "财务"
+sqt vocab note <entry-id> "新备注"
+sqt vocab remove <entry-id>
+sqt vocab export --output vocab.json
+sqt vocab export --output -
 ```
 
 与桌面应用共用 `vocabulary.json`；`vocab add --job` 会把已完成任务的词/短语词典结果写入词汇表。

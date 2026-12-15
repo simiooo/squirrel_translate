@@ -10,7 +10,7 @@ try {
     # and inside the NSIS installer as well as the portable files.
     $resourcesRoot = Join-Path $projectRoot 'resources'
     $cliResourceDir = Join-Path $resourcesRoot "windows-$Architecture"
-    $cliResourcePath = Join-Path $cliResourceDir 'squirrel_translate_cli.exe'
+    $cliResourcePath = Join-Path $cliResourceDir 'sqt.exe'
     $createdCliDir = -not (Test-Path -LiteralPath $cliResourceDir)
     try {
         New-Item -ItemType Directory -Path $cliResourceDir -Force | Out-Null
@@ -38,7 +38,7 @@ try {
         }
     }
     Write-Output (Join-Path $projectRoot "dist\windows-$Architecture\squirrel_translate.exe")
-    Write-Output (Join-Path $projectRoot "dist\windows-$Architecture\squirrel_translate_cli.exe")
+    Write-Output (Join-Path $projectRoot "dist\windows-$Architecture\sqt.exe")
 }
 finally {
     Pop-Location

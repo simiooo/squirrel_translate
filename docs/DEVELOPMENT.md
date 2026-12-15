@@ -151,7 +151,7 @@ HTTP 客户端遵循 Go 的 `HTTP_PROXY` / `HTTPS_PROXY` / `NO_PROXY` 环境变�
 - 异步任务存储与生命周期：独立任务锁、崩溃/超时 worker 回收、取消并终止 worker 进程、`jobs prune` 清理。
 - 词汇表与模型目录操作；共享类型与纯配置编辑规则在 `internal/core`，凭据命名与系统凭据存储封装在 `internal/credentials`，跨进程锁在 `internal/filelock`。
 
-`cmd/squirrel-cli` 是独立控制台程序，默认输出 JSON，覆盖配置、当前模型、服务商与模型管理/测试、models.dev 目录、同步/异步翻译、任务查询/等待/取消/清理、词汇表管理。异步任务通过独立的一次性后台 worker 执行：父进程不等待也不继承管道，worker 将标准输入输出连接到空设备，受请求超时 + 60 秒硬超时约束，完成、失败或取消后退出；任务记录保存提交时的配置快照，worker 执行时从系统凭据存储读取 API Key。构建脚本会将 CLI 暂存为平台资源，使便携目录、ZIP 与 NSIS 安装包都包含 `squirrel_translate_cli.exe`。详见 [CLI 文档](CLI.md)。
+`cmd/squirrel-cli` 是独立控制台程序，默认输出 JSON，覆盖配置、当前模型、服务商与模型管理/测试、models.dev 目录、同步/异步翻译、任务查询/等待/取消/清理、词汇表管理。异步任务通过独立的一次性后台 worker 执行：父进程不等待也不继承管道，worker 将标准输入输出连接到空设备，受请求超时 + 60 秒硬超时约束，完成、失败或取消后退出；任务记录保存提交时的配置快照，worker 执行时从系统凭据存储读取 API Key。构建脚本会将 CLI 暂存为平台资源，使便携目录、ZIP 与 NSIS 安装包都包含 `sqt.exe`。详见 [CLI 文档](CLI.md)。
 
 可用 `--data-dir <目录>` 指定独立数据目录。
 API Key 属于应用的 Windows 凭据空间，不随 `--data-dir` 分开。

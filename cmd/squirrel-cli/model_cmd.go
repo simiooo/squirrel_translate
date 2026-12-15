@@ -371,7 +371,7 @@ func modelTest(args []string) error {
 }
 
 func printModelHelp(w io.Writer) {
-	fmt.Fprintf(w, `用法：squirrel_translate_cli model <子命令>
+	fmt.Fprintf(w, `用法：sqt model <子命令>
 
 子命令:
   list [--provider <id>]            列出模型（标记当前模型）

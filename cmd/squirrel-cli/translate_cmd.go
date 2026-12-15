@@ -163,7 +163,7 @@ func readImageFile(path string) ([]byte, error) {
 }
 
 func printTranslateHelp(w io.Writer) {
-	fmt.Fprintf(w, `用法：squirrel_translate_cli translate [选项] [文本]
+	fmt.Fprintf(w, `用法：sqt translate [选项] [文本]
 
 输入（四选一，图片与文本互斥）:
   位置参数 / --text <文本>           直接提供文本
@@ -190,8 +190,8 @@ func printTranslateHelp(w io.Writer) {
   异步：输出任务 JSON（id、status 等），使用 jobs get <id> 查询结果。
 
 示例:
-  squirrel_translate_cli translate --text "Hello world" --target 简体中文
-  squirrel_translate_cli translate --async --image shot.png
-  echo "good morning" | squirrel_translate_cli translate --stdin --mode phrase --save
+  sqt translate --text "Hello world" --target 简体中文
+  sqt translate --async --image shot.png
+  echo "good morning" | sqt translate --stdin --mode phrase --save
 `)
 }

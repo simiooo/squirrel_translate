@@ -348,7 +348,7 @@ func providerTest(args []string) error {
 }
 
 func printProviderHelp(w io.Writer) {
-	fmt.Fprintf(w, `用法：squirrel_translate_cli provider <子命令>
+	fmt.Fprintf(w, `用法：sqt provider <子命令>
 
 子命令:
   list                              列出服务商（标记当前、模型数量、API Key 状态）
@@ -370,7 +370,7 @@ func printProviderHelp(w io.Writer) {
 }
 
 func printProviderKeyHelp(w io.Writer) {
-	fmt.Fprintf(w, `用法：squirrel_translate_cli provider key <set|status|delete> <id>
+	fmt.Fprintf(w, `用法：sqt provider key <set|status|delete> <id>
 
   set <id> --key <key>              设置 API Key（明文参数会出现在命令历史中）
   set <id> --stdin                  从标准输入读取 API Key（推荐）

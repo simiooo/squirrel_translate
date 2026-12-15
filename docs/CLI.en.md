@@ -4,7 +4,7 @@
 
 For agents: [Agent prompt](AGENT_PROMPT.md) · [Install guide](AGENT_INSTALL.md) · [Usage guide](AGENT_USAGE.md) (Chinese)
 
-Squirrel Translate ships a standalone console program, `squirrel_translate_cli`, for agents and automation. It shares configuration, API keys, vocabulary and the `models.dev` catalog with the desktop app.
+Squirrel Translate ships a standalone console program, `sqt`, for agents and automation. It shares configuration, API keys, vocabulary and the `models.dev` catalog with the desktop app.
 
 - Every command prints JSON. Failures print `{"error":"..."}` to stderr with a non-zero exit code.
 - Translation supports synchronous and asynchronous modes; no streaming output is exposed.
@@ -14,13 +14,13 @@ Squirrel Translate ships a standalone console program, `squirrel_translate_cli`,
 
 ## Getting the binary
 
-Release archives include `squirrel_translate_cli.exe` next to `squirrel_translate.exe`. Build from source if needed:
+Release archives include `sqt.exe` next to `squirrel_translate.exe`. Build from source if needed:
 
 ```powershell
-go build -o squirrel_translate_cli.exe ./cmd/squirrel-cli
+go build -o sqt.exe ./cmd/squirrel-cli
 ```
 
-Use the full path if the install directory is not on `PATH`. Examples below use `squirrel_translate_cli`.
+Use the full path if the install directory is not on `PATH`. Examples below use `sqt`.
 
 Global options can appear anywhere:
 
@@ -34,14 +34,14 @@ Global options can appear anywhere:
 ## Configuration
 
 ```powershell
-squirrel_translate_cli config show
-squirrel_translate_cli config get timeout_seconds
-squirrel_translate_cli config set timeout_seconds 120
-squirrel_translate_cli config set include_context false
-squirrel_translate_cli config set appearance dark
-squirrel_translate_cli config set current_model deepseek/deepseek-v4-pro
-squirrel_translate_cli config fields
-squirrel_translate_cli config path
+sqt config show
+sqt config get timeout_seconds
+sqt config set timeout_seconds 120
+sqt config set include_context false
+sqt config set appearance dark
+sqt config set current_model deepseek/deepseek-v4-pro
+sqt config fields
+sqt config path
 ```
 
 Fields: `ui_language`, `primary_language`, `secondary_language`, `shortcut`, `screenshot_shortcut`, `timeout_seconds` (10–600), `include_context`, `auto_capture`, `remember_popup_position`, `structured_mode` (`prompt`/`json_object`/`json_schema`), `excluded_apps`, `appearance`, `current_model`.
@@ -51,25 +51,25 @@ Fields: `ui_language`, `primary_language`, `secondary_language`, `shortcut`, `sc
 ## Providers
 
 ```powershell
-squirrel_translate_cli provider list
-squirrel_translate_cli provider show deepseek
+sqt provider list
+sqt provider show deepseek
 
-squirrel_translate_cli catalog providers --search deepseek
-squirrel_translate_cli catalog models deepseek
-squirrel_translate_cli provider add deepseek --from-catalog --default-model
+sqt catalog providers --search deepseek
+sqt catalog models deepseek
+sqt provider add deepseek --from-catalog --default-model
 
-squirrel_translate_cli provider add my-provider --name "My Provider" --base-url https://api.example.com/v1
+sqt provider add my-provider --name "My Provider" --base-url https://api.example.com/v1
 
 # Prefer stdin for API keys so they do not end up in shell history
-Get-Content key.txt | squirrel_translate_cli provider key set my-provider --stdin
-squirrel_translate_cli provider update my-provider --api-key-stdin
+Get-Content key.txt | sqt provider key set my-provider --stdin
+sqt provider update my-provider --api-key-stdin
 
-squirrel_translate_cli provider key status my-provider
-squirrel_translate_cli provider key delete my-provider
-squirrel_translate_cli provider update my-provider --name "New Name" --base-url https://api.example.com/v1
-squirrel_translate_cli provider use my-provider
-squirrel_translate_cli provider remove my-provider
-squirrel_translate_cli provider test my-provider --model my-provider/gpt
+sqt provider key status my-provider
+sqt provider key delete my-provider
+sqt provider update my-provider --name "New Name" --base-url https://api.example.com/v1
+sqt provider use my-provider
+sqt provider remove my-provider
+sqt provider test my-provider --model my-provider/gpt
 ```
 
 - Adding/removing a provider keeps its models consistent. The last provider or last model cannot be removed.
@@ -80,20 +80,20 @@ squirrel_translate_cli provider test my-provider --model my-provider/gpt
 ## Models
 
 ```powershell
-squirrel_translate_cli model list
-squirrel_translate_cli model list --provider deepseek
-squirrel_translate_cli model show deepseek/deepseek-flash
+sqt model list
+sqt model list --provider deepseek
+sqt model show deepseek/deepseek-flash
 
 # Adding a model selects it as the current model
-squirrel_translate_cli model add deepseek --model-id deepseek-flash --name "DeepSeek Flash" --reasoning-effort low --temperature 0.2
+sqt model add deepseek --model-id deepseek-flash --name "DeepSeek Flash" --reasoning-effort low --temperature 0.2
 
 # Update only explicitly given fields; clear unsets optional numeric fields
-squirrel_translate_cli model update deepseek/deepseek-flash --reasoning-effort low --top-p clear
-squirrel_translate_cli model update deepseek/deepseek-flash --vision=false
+sqt model update deepseek/deepseek-flash --reasoning-effort low --top-p clear
+sqt model update deepseek/deepseek-flash --vision=false
 
-squirrel_translate_cli model use deepseek/deepseek-v4-pro
-squirrel_translate_cli model test deepseek/deepseek-flash
-squirrel_translate_cli model remove deepseek/deepseek-v4-pro
+sqt model use deepseek/deepseek-v4-pro
+sqt model test deepseek/deepseek-flash
+sqt model remove deepseek/deepseek-v4-pro
 ```
 
 Model parameter flags: `--reasoning-effort`, `--token-limit-field`, `--temperature`, `--top-p`, `--max-output-tokens`, `--presence-penalty`, `--frequency-penalty`, `--seed`, `--vision=true|false`, `--no-vision`. Use `clear` to omit a numeric parameter. The local model ID defaults to `<providerID>/<modelID>`; override with `--id`.
@@ -101,31 +101,31 @@ Model parameter flags: `--reasoning-effort`, `--token-limit-field`, `--temperatu
 `current` returns the active provider, model and whether an API key is configured:
 
 ```powershell
-squirrel_translate_cli current
+sqt current
 ```
 
 ## Translation
 
 ```powershell
 # Synchronous (default)
-squirrel_translate_cli translate --text "Hello world" --target 简体中文
+sqt translate --text "Hello world" --target 简体中文
 
 # Text from positional argument, stdin or a file
-squirrel_translate_cli translate --stdin --mode sentence < input.txt
-squirrel_translate_cli translate --file article.txt --target English
+sqt translate --stdin --mode sentence < input.txt
+sqt translate --file article.txt --target English
 
 # Word/phrase lookup saved to vocabulary
-squirrel_translate_cli translate --text "take off" --mode phrase --context "The plane will take off soon." --save --note "aviation"
+sqt translate --text "take off" --mode phrase --context "The plane will take off soon." --save --note "aviation"
 
 # Images (up to 9; PNG/JPEG/GIF/WebP)
-squirrel_translate_cli translate --image shot1.png --image shot2.png --target 简体中文
-squirrel_translate_cli translate --image shot.png --context-image wider.png
+sqt translate --image shot1.png --image shot2.png --target 简体中文
+sqt translate --image shot.png --context-image wider.png
 
 # Override the model for one request without changing the current model
-squirrel_translate_cli translate --text "Hello" --model deepseek/deepseek-v4-pro
+sqt translate --text "Hello" --model deepseek/deepseek-v4-pro
 
 # Offline demo (no network, no API key)
-squirrel_translate_cli translate --text "hello" --demo
+sqt translate --text "hello" --demo
 ```
 
 Main options:
@@ -164,15 +164,15 @@ Lexical results include `dictionary`; image results include `recognized_text`; `
 ## Async jobs
 
 ```powershell
-squirrel_translate_cli translate --async --text "Hello world" --target 简体中文
+sqt translate --async --text "Hello world" --target 简体中文
 # => {"id":"2df6...","status":"queued","created_at":"...","updated_at":"..."}
 
-squirrel_translate_cli jobs get <id>
-squirrel_translate_cli jobs wait <id> --timeout 120
-squirrel_translate_cli jobs list --status succeeded --limit 20
-squirrel_translate_cli jobs cancel <id>
-squirrel_translate_cli jobs prune --older-than 7d
-squirrel_translate_cli jobs prune --all
+sqt jobs get <id>
+sqt jobs wait <id> --timeout 120
+sqt jobs list --status succeeded --limit 20
+sqt jobs cancel <id>
+sqt jobs prune --older-than 7d
+sqt jobs prune --all
 ```
 
 Statuses: `queued`, `running`, `succeeded`, `failed`, `cancelled`. Job views contain `result` with the same shape as synchronous results. Submission snapshots configuration and input; workers read API keys from the OS credential store.
@@ -188,15 +188,15 @@ Statuses: `queued`, `running`, `succeeded`, `failed`, `cancelled`. Job views con
 ## Vocabulary
 
 ```powershell
-squirrel_translate_cli vocab list
-squirrel_translate_cli vocab list --search bank
-squirrel_translate_cli vocab show <entry-id>
-squirrel_translate_cli vocab add --job <job-id>
-squirrel_translate_cli vocab add --job <job-id> --note "finance"
-squirrel_translate_cli vocab note <entry-id> "new note"
-squirrel_translate_cli vocab remove <entry-id>
-squirrel_translate_cli vocab export --output vocab.json
-squirrel_translate_cli vocab export --output -
+sqt vocab list
+sqt vocab list --search bank
+sqt vocab show <entry-id>
+sqt vocab add --job <job-id>
+sqt vocab add --job <job-id> --note "finance"
+sqt vocab note <entry-id> "new note"
+sqt vocab remove <entry-id>
+sqt vocab export --output vocab.json
+sqt vocab export --output -
 ```
 
 Shares `vocabulary.json` with the desktop app. `vocab add --job` stores the dictionary result of a completed lexical job.

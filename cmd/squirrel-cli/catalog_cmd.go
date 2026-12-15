@@ -123,7 +123,7 @@ func matchQuery(query string, values ...string) bool {
 }
 
 func printCatalogHelp(w io.Writer) {
-	fmt.Fprintf(w, `用法：squirrel_translate_cli catalog <子命令>
+	fmt.Fprintf(w, `用法：sqt catalog <子命令>
 
 子命令:
   providers [--search 关键词] [--limit N]   列出 models.dev 目录中的服务商

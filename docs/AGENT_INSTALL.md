@@ -1,12 +1,12 @@
 # Agent 安装指南 · Squirrel Translate CLI
 
-本文件面向需要自动安装、升级、卸载或定位 **松鼠翻译命令行程序**（`squirrel_translate_cli.exe`）的 agent。
+本文件面向需要自动安装、升级、卸载或定位 **松鼠翻译命令行程序**（`sqt.exe`）的 agent。
 
 - 使用说明见同目录 [AGENT_USAGE.md](AGENT_USAGE.md)；完整命令参考见 [CLI.md](CLI.md)。
 - 仅支持 **Windows x64 / ARM64**，需要 Windows 上的 PowerShell 5.1 或更高版本（`powershell.exe`）。
 - 默认用户级安装，不需要管理员权限，不会修改系统 `PATH`。
 - 默认与桌面应用共用数据目录和凭据：数据目录为 `%APPDATA%\SquirrelTranslate`，API Key 保存在 Windows 凭据管理器，绝不写入配置或日志。
-- 包含 CLI 的发布包中，便携目录、ZIP 与 NSIS 安装包都包含 `squirrel_translate_cli.exe`（`v0.1.33` 早于 CLI 功能）。
+- 包含 CLI 的发布包中，便携目录、ZIP 与 NSIS 安装包都包含 `sqt.exe`；旧版 `v0.1.34` 使用 `squirrel_translate_cli.exe`，`v0.1.33` 及更早版本不含 CLI。
 
 ## 1. 先检查是否已安装
 
@@ -14,7 +14,8 @@
 
 ```powershell
 $cli = $null
-$cmd = Get-Command squirrel_translate_cli.exe -ErrorAction SilentlyContinue
+$cmd = Get-Command sqt.exe -ErrorAction SilentlyContinue
+if (-not $cmd) { $cmd = Get-Command squirrel_translate_cli.exe -ErrorAction SilentlyContinue }
 if ($cmd) { $cli = $cmd.Source }
 
 if (-not $cli) {
@@ -40,11 +41,14 @@ if (-not $cli) {
     }
 
     foreach ($dir in ($candidates | Select-Object -Unique)) {
-        $candidate = Join-Path $dir 'squirrel_translate_cli.exe'
-        if (Test-Path -LiteralPath $candidate -PathType Leaf) {
-            $cli = $candidate
-            break
+        foreach ($name in @('sqt.exe', 'squirrel_translate_cli.exe')) {
+            $candidate = Join-Path $dir $name
+            if (Test-Path -LiteralPath $candidate -PathType Leaf) {
+                $cli = $candidate
+                break
+            }
         }
+        if ($cli) { break }
     }
 }
 
@@ -106,7 +110,7 @@ powershell.exe -NoProfile -ExecutionPolicy Bypass -File $installer -Architecture
   ```powershell
   Start-Process -FilePath .\squirrel_translate-VERSION-windows-ARCH-setup.exe -ArgumentList '/S' -Wait
   ```
-- `squirrel_translate-VERSION-windows-ARCH.zip`：解压后直接使用，同目录包含 `squirrel_translate.exe` 和 `squirrel_translate_cli.exe`（`v0.1.33` 只有前者）。ZIP 不是“数据也放同目录”的便携模式，数据仍在 `%APPDATA%\SquirrelTranslate`。
+- `squirrel_translate-VERSION-windows-ARCH.zip`：解压后直接使用，同目录包含 `squirrel_translate.exe` 和 `sqt.exe`（`v0.1.34` 为 `squirrel_translate_cli.exe`，`v0.1.33` 及更早版本只有前者）。ZIP 不是“数据也放同目录”的便携模式，数据仍在 `%APPDATA%\SquirrelTranslate`。
 - `SHA256SUMS-ARCH.txt`：下载后应核对 ZIP 的 SHA256。
 - `install.ps1`：方式 A 的安装脚本，可配合 `-ArchivePath` / `-ChecksumsPath` 离线安装：
 
@@ -121,7 +125,7 @@ powershell.exe -NoProfile -ExecutionPolicy Bypass -File .\install.ps1 `
 
 ### 方式 C：国内镜像（Cloudflare R2）
 
-每次正式发布后，官方资产会自动同步到公共只读镜像；镜像中的版本目录文件与 GitHub Release 一致。从 `v0.1.34` 起发布包已包含 `squirrel_translate_cli.exe`；更早的 `v0.1.33` 不含 CLI：
+每次正式发布后，官方资产会自动同步到公共只读镜像；镜像中的版本目录文件与 GitHub Release 一致。从 `v0.1.35` 起 CLI 文件名为 `sqt.exe`；`v0.1.34` 为 `squirrel_translate_cli.exe`；`v0.1.33` 及更早版本不含 CLI：
 
 - 下载页：`https://pub-9142a064575c4952b3f623de991c130b.r2.dev/index.html`
 - 镜像根地址：`https://pub-9142a064575c4952b3f623de991c130b.r2.dev`
@@ -145,8 +149,8 @@ powershell.exe -NoProfile -ExecutionPolicy Bypass -File $installer -MirrorBase $
 安装完成后重新运行第 1 节的定位脚本，或直接检查默认安装目录：
 
 ```powershell
-$cli = Join-Path $env:LOCALAPPDATA 'Programs\squirrel_translate-portable\squirrel_translate_cli.exe'
-if (-not (Test-Path -LiteralPath $cli)) { throw 'squirrel_translate_cli.exe not found' }
+$cli = Join-Path $env:LOCALAPPDATA 'Programs\squirrel_translate-portable\sqt.exe'
+if (-not (Test-Path -LiteralPath $cli)) { throw 'sqt.exe not found' }
 & $cli version
 & $cli --help
 & $cli current
@@ -162,7 +166,7 @@ if (-not (Test-Path -LiteralPath $cli)) { throw 'squirrel_translate_cli.exe not 
 
 ### 升级
 
-先让用户从托盘退出桌面应用，并确认同目录的 CLI 进程已结束，再重新执行安装命令（默认安装最新正式版；也可用 `-Version X.Y.Z` 固定版本）。安装程序保留 `%APPDATA%\SquirrelTranslate` 下的设置、词汇表和系统凭据管理器中的 API Key。
+先让用户从托盘退出桌面应用，并确认同目录的 CLI 进程已结束，再重新执行安装命令（默认安装最新正式版；也可用 `-Version X.Y.Z` 固定版本）。安装程序保留 `%APPDATA%\SquirrelTranslate` 下的设置、词汇表和系统凭据管理器中的 API Key；从 `v0.1.34` 升级到新名称版本时会清理旧的 `squirrel_translate_cli.exe`。
 
 ### 卸载
 
@@ -172,7 +176,7 @@ if (-not (Test-Path -LiteralPath $cli)) { throw 'squirrel_translate_cli.exe not 
   # 自定义目录必须带同一路径
   powershell.exe -NoProfile -ExecutionPolicy Bypass -File $installer -Uninstall -InstallDirectory "$env:LOCALAPPDATA\Programs\MySquirrelTranslate"
   ```
-  若临时脚本 `$installer` 已不存在，先按上文方式 A 重新下载。卸载只删除安装器拥有的固定文件（含 `squirrel_translate_cli.exe`），保留用户设置、词汇表和凭据。应用或 CLI 运行中会拒绝卸载。
+  若临时脚本 `$installer` 已不存在，先按上文方式 A 重新下载。卸载只删除安装器拥有的固定文件（含 `sqt.exe` 与旧名称 `squirrel_translate_cli.exe`），保留用户设置、词汇表和凭据。应用或 CLI 运行中会拒绝卸载。
 - **NSIS 安装**：通过 Windows“设置 → 应用”或安装目录的 `Uninstall.exe` 卸载；`install.ps1 -Uninstall` 不会处理 NSIS 安装。
 - **便携 ZIP**：删除解压出的程序文件即可；不要删除 `%APPDATA%\SquirrelTranslate`，除非用户明确要求清除数据。
 
@@ -181,7 +185,7 @@ if (-not (Test-Path -LiteralPath $cli)) { throw 'squirrel_translate_cli.exe not 
 | 项目 | 路径 / 位置 |
 | --- | --- |
 | 默认脚本安装目录 | `%LOCALAPPDATA%\Programs\squirrel_translate-portable` |
-| CLI 可执行文件 | 安装目录或 ZIP 解压目录中的 `squirrel_translate_cli.exe` |
+| CLI 可执行文件 | 安装目录或 ZIP 解压目录中的 `sqt.exe`（旧版 `v0.1.34` 为 `squirrel_translate_cli.exe`） |
 | 默认数据目录 | `%APPDATA%\SquirrelTranslate`（可用 `--data-dir <目录>` 覆盖） |
 | R2 国内镜像 | `https://pub-9142a064575c4952b3f623de991c130b.r2.dev/index.html`；版本文件位于 `vX.Y.Z/` |
 | 配置文件 | `%APPDATA%\SquirrelTranslate\settings.json` |
