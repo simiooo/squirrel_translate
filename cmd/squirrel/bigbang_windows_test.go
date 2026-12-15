@@ -268,6 +268,54 @@ func TestSourceWordLongPressDragSelectsRangeWithDebounce(t *testing.T) {
 	}
 }
 
+func TestSourceSelectionUnderlineBridgesAdjacentWords(t *testing.T) {
+	s := &screenshotResult{
+		sourceText:     "one two three",
+		sourceComplete: true,
+		text:           "译文",
+		done:           true,
+		cancel:         func() {},
+	}
+	tt := ui.NewTester(s.view, 420, 260)
+	tt.Frame()
+	darkGapPixels := func() int {
+		one, ok := tt.Find("one")
+		if !ok {
+			t.Fatal("first source word not found")
+		}
+		two, ok := tt.Find("two")
+		if !ok {
+			t.Fatal("second source word not found")
+		}
+		gap := image.Rect(int(one.X+one.W)+1, int(one.Y), int(two.X)-1, int(one.Y+one.H))
+		img := tt.Image()
+		dark := 0
+		for y := gap.Min.Y; y < gap.Max.Y; y++ {
+			for x := gap.Min.X; x < gap.Max.X; x++ {
+				c := img.RGBAAt(x, y)
+				if int(c.R)+int(c.G)+int(c.B) < 600 {
+					dark++
+				}
+			}
+		}
+		return dark
+	}
+	if got := darkGapPixels(); got != 0 {
+		t.Fatalf("unselected word gap already contains ink: %d", got)
+	}
+	if err := tt.Click("one"); err != nil {
+		t.Fatal(err)
+	}
+	tt.Frame()
+	if err := tt.Click("two"); err != nil {
+		t.Fatal(err)
+	}
+	tt.Frame()
+	if got := darkGapPixels(); got == 0 {
+		t.Fatal("multi-word selection underline does not bridge the space between words")
+	}
+}
+
 func TestLookupPaneDocksRightAndStacksBelow(t *testing.T) {
 	for _, tc := range []struct {
 		name   string

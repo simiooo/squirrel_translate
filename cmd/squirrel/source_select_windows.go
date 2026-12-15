@@ -182,6 +182,32 @@ func (s *sourceState) sourceWordAtPointer() int {
 	return -1
 }
 
+// sourceGapSelected reports whether a separator token sits between two
+// selected words. Such a gap takes part in the selection so the underline
+// stays continuous across a multi-word phrase.
+func (s *sourceState) sourceGapSelected(index int) bool {
+	if index < 0 || index >= len(s.tokens) || s.tokens[index].Word {
+		return false
+	}
+	if strings.ContainsAny(s.tokens[index].Text, "\r\n") {
+		return false
+	}
+	left, right := -1, -1
+	for i := index - 1; i >= 0; i-- {
+		if s.tokens[i].Word {
+			left = i
+			break
+		}
+	}
+	for i := index + 1; i < len(s.tokens); i++ {
+		if s.tokens[i].Word {
+			right = i
+			break
+		}
+	}
+	return left >= 0 && right >= 0 && s.selected[left] && s.selected[right]
+}
+
 func (s *sourceState) sourceSelection() (string, int, int, bool) {
 	if len(s.selected) == 0 {
 		return "", 0, 0, false

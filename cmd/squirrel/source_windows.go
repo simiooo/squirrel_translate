@@ -154,7 +154,10 @@ func (s *sourceState) view(c *ui.Context, v sourceView) {
 			paragraph.Children(func() {
 				for i, token := range s.tokens {
 					if !token.Word || !v.interactive {
-						ui.Text(c, token.Text).TextColor(textColor)
+						label := ui.Text(c, token.Text).TextColor(textColor)
+						if v.interactive && s.sourceGapSelected(i) {
+							label.Underline().DecorationColor(colorToken(c, "Accent"))
+						}
 						continue
 					}
 					label := ui.Text(c, token.Text).Cursor(ui.CursorPointer)

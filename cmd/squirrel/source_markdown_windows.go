@@ -187,6 +187,9 @@ func (r *sourceMarkdownRenderer) token(c *ui.Context, index int, token segment.T
 		label.Underline()
 	}
 	if !token.Word || !r.view.interactive {
+		if r.view.interactive && r.state.sourceGapSelected(index) {
+			label.Underline().DecorationColor(colorToken(c, "Accent"))
+		}
 		return
 	}
 	label.Cursor(ui.CursorPointer)
