@@ -90,16 +90,31 @@ type Selection struct {
 	// ImagePNG is the user's selected image region. ContextImagePNG is an
 	// optional wider view of the same screen used only to help the model
 	// disambiguate the selected region.
-	ImagePNG        []byte  `json:"-"`
-	ContextImagePNG []byte  `json:"-"`
-	Context         string  `json:"context,omitempty"`
-	Locale          string  `json:"locale,omitempty"`
-	Source          string  `json:"source,omitempty"`
-	Owner           uintptr `json:"owner,omitempty"`
-	Bounds          Rect    `json:"bounds"`
+	ImagePNG        []byte `json:"-"`
+	ContextImagePNG []byte `json:"-"`
+	// Images holds multiple selected input images. When set, it is the
+	// primary image list; ImagePNG remains the single-image screenshot path.
+	Images  [][]byte `json:"-"`
+	Context string   `json:"context,omitempty"`
+	Locale  string   `json:"locale,omitempty"`
+	Source  string   `json:"source,omitempty"`
+	Owner   uintptr  `json:"owner,omitempty"`
+	Bounds  Rect     `json:"bounds"`
 }
 
-func HasImage(s Selection) bool { return len(s.ImagePNG) > 0 }
+func HasImage(s Selection) bool { return len(s.ImagePNG) > 0 || len(s.Images) > 0 }
+
+// InputImages returns the selected images in request order: the multi-image
+// list when present, otherwise the single screenshot image.
+func (s Selection) InputImages() [][]byte {
+	if len(s.Images) > 0 {
+		return s.Images
+	}
+	if len(s.ImagePNG) > 0 {
+		return [][]byte{s.ImagePNG}
+	}
+	return nil
+}
 
 // HasText reports whether a selection contains readable content. Providers
 // can return whitespace, zero-width spaces, a BOM or an object replacement

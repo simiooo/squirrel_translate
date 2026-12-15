@@ -25,6 +25,8 @@ type translation struct {
 	selection                                  core.Selection
 	modeChoice, mode, targetChoice, target     string
 	dictionary                                 *core.Dictionary
+	sourceText                                 string
+	sourceComplete                             bool
 	text, reasoning, err, notice, note         string
 	pinned, closed, done, includeContext, demo bool
 	answerStarted                              bool
@@ -231,9 +233,19 @@ func (s *translation) run() {
 	s.answerStarted = false
 	s.loading = thoughtLine{}
 	s.dictionary = nil
+	s.sourceText = ""
+	s.sourceComplete = false
 	s.body = ui.ListState{FollowEnd: true}
-	s.mode = core.ResolveMode(s.selection.Text, s.modeChoice)
-	s.target = core.Target(s.selection.Text, s.targetChoice, s.app.cfg)
+	if core.HasImage(s.selection) {
+		s.mode = "image"
+		s.target = s.targetChoice
+		if s.target == "" {
+			s.target = "自动"
+		}
+	} else {
+		s.mode = core.ResolveMode(s.selection.Text, s.modeChoice)
+		s.target = core.Target(s.selection.Text, s.targetChoice, s.app.cfg)
+	}
 	cfg := s.app.cfg.Clone()
 	cfg.IncludeContext = s.includeContext
 	req := llm.Request{Selection: s.selection, Mode: s.mode, Target: s.target, Config: cfg, Key: s.app.currentKey(cfg), Demo: s.demo}
@@ -263,6 +275,9 @@ func (s *translation) run() {
 			}
 			s.done = true
 			s.finishThinking()
+			if s.sourceText != "" {
+				s.sourceComplete = true
+			}
 			if err != nil {
 				if ctx.Err() != nil {
 					s.notice = tr("已停止，保留已生成内容")
@@ -283,6 +298,10 @@ func (s *translation) applyEvent(e llm.Event) {
 	case "text":
 		s.finishThinking()
 		s.text += e.Text
+	case "source":
+		s.sourceText += e.Text
+	case "source_end":
+		s.sourceComplete = true
 	case "dictionary":
 		s.finishThinking()
 		s.dictionary = e.Dictionary
@@ -359,9 +378,16 @@ func (s *translation) view(c *ui.Context) {
 		contentHeight := vh - headerHeight - footerHeight
 		s.sourceHover.content(c, vw, contentHeight, func() {
 			listTop := contentY
-			if s.mode == "sentence" && core.HasText(s.selection.Text) {
+			source := s.selection.Text
+			sourceInteractive := true
+			if core.HasImage(s.selection) {
+				source = s.sourceText
+				sourceInteractive = s.sourceComplete
+			}
+			showSource := s.mode == "sentence" || s.mode == "image"
+			if showSource && strings.TrimSpace(source) != "" {
 				sourceMax := min(200, max(24, vh*0.28))
-				s.sourceArea(c, inset, contentY, sourceMax)
+				s.sourceArea(c, inset, contentY, sourceMax, source, sourceInteractive)
 				listTop = space.ContentY
 			}
 			ui.List(c, &s.body, 1, func(i int) {
@@ -396,7 +422,7 @@ func (s *translation) view(c *ui.Context) {
 				}
 				return
 			}
-			if core.IsLexical(s.mode) {
+			if core.IsLexical(s.mode) || (s.mode == "image" && s.dictionary != nil) {
 				label, hint := s.collectionLabel()
 				icon := "star"
 				if label == tr("已收藏") {
@@ -413,8 +439,10 @@ func (s *translation) view(c *ui.Context) {
 				}
 			}
 			ui.Spacer(c)
-			if iconSelect(c, &s.modeChoice, core.Modes, "translate", tr("翻译类别"), tr("纠正单词、短语或句子识别")).Changed() {
-				s.run()
+			if !core.HasImage(s.selection) {
+				if iconSelect(c, &s.modeChoice, core.Modes, "translate", tr("翻译类别"), tr("纠正单词、短语或句子识别")).Changed() {
+					s.run()
+				}
 			}
 			copyLabel, copyIcon := tr("复制"), "copy"
 			if c.Now().Before(s.copiedUntil) {
@@ -429,7 +457,18 @@ func (s *translation) view(c *ui.Context) {
 	})
 }
 func (s *translation) result(c *ui.Context) {
-	if s.mode == "sentence" {
+	if s.dictionary != nil {
+		viewDictionary(c, s.dictionary, func(word, language string) {
+			if s.app != nil {
+				s.app.speechButton(c, s, word, language, s.window, func(message string) { s.notice = message }, metric("Type/Word"))
+			}
+		})
+		if s.note != "" {
+			ui.Text(c, s.note).Label(tr("已有备注")).FontSize(metric("Type/Body")).TextColor(c.Theme().TextMuted).Selectable()
+		}
+		return
+	}
+	if s.mode == "sentence" || s.mode == "image" {
 		root := ui.Column(c).Selectable().MinWidth(0)
 		root.ContextMenu(func(m *ui.Menu) {
 			if m.Item(tr("查询选词并收藏…")).Chosen() {
@@ -461,35 +500,28 @@ func (s *translation) result(c *ui.Context) {
 		})
 		return
 	}
-	if s.dictionary == nil {
-		if !s.done && s.answerStarted {
-			thinkingStatus(c, tr("正在生成释义"))
-		}
-		return
-	}
-	viewDictionary(c, s.dictionary, func(word, language string) {
-		if s.app != nil {
-			s.app.speechButton(c, s, word, language, s.window, func(message string) { s.notice = message }, metric("Type/Word"))
-		}
-	})
-	if s.note != "" {
-		ui.Text(c, s.note).Label(tr("已有备注")).FontSize(metric("Type/Body")).TextColor(c.Theme().TextMuted).Selectable()
+	if !s.done && s.answerStarted {
+		thinkingStatus(c, tr("正在生成释义"))
 	}
 }
 
 func (s *translation) sourceTarget() string {
-	if s.target != "" {
+	if s.target != "" && s.target != "自动" {
 		return s.target
+	}
+	text := s.selection.Text
+	if core.HasImage(s.selection) {
+		text = s.sourceText
 	}
 	cfg := core.DefaultConfig()
 	if s.app != nil {
 		cfg = s.app.cfg
 	}
-	return core.Target(s.selection.Text, s.targetChoice, cfg)
+	return core.Target(text, s.targetChoice, cfg)
 }
 
-func (s *translation) sourceArea(c *ui.Context, inset, top, maxHeight float32) {
-	if s.mode != "sentence" || strings.TrimSpace(s.selection.Text) == "" {
+func (s *translation) sourceArea(c *ui.Context, inset, top, maxHeight float32, source string, interactive bool) {
+	if strings.TrimSpace(source) == "" {
 		return
 	}
 	ui.Column(c).Shrink(0).Padding(top, inset, 0, inset).Children(func() {
@@ -498,14 +530,14 @@ func (s *translation) sourceArea(c *ui.Context, inset, top, maxHeight float32) {
 			s.sourceHover.view(c, sourceView{
 				app:         s.app,
 				window:      s.window,
-				text:        s.selection.Text,
+				text:        source,
 				reference:   s.text,
 				target:      s.sourceTarget(),
 				locale:      s.selection.Locale,
 				source:      s.selection.Source,
 				bounds:      s.selection.Bounds,
 				demo:        s.demo,
-				interactive: true,
+				interactive: interactive,
 				markdown:    !core.IsLexical(s.mode),
 			})
 		})
@@ -574,7 +606,11 @@ func (s *translation) collectionLabel() (string, string) {
 	if s.app != nil {
 		entries = s.app.entries
 	}
-	return dictionaryCollectionLabel(s.done, s.saveFailed, s.dictionary, s.target, entries)
+	target := s.target
+	if s.mode == "image" && s.dictionary != nil && s.app != nil {
+		target = core.Target(s.dictionary.Word, s.targetChoice, s.app.cfg)
+	}
+	return dictionaryCollectionLabel(s.done, s.saveFailed, s.dictionary, target, entries)
 }
 
 func dictionaryCollectionLabel(done, saveFailed bool, dictionary *core.Dictionary, target string, entries []core.Entry) (string, string) {
@@ -597,7 +633,7 @@ func dictionaryCollectionLabel(done, saveFailed bool, dictionary *core.Dictionar
 func (s *translation) saveWord() {
 	// The button and the action both guard against partial, cancelled or
 	// failed generations. Persist first; only then show a successful state.
-	if !core.IsLexical(s.mode) || !s.done {
+	if !s.done || (!core.IsLexical(s.mode) && s.mode != "image") {
 		return
 	}
 	defer func() {
@@ -618,7 +654,15 @@ func (s *translation) saveWord() {
 	if s.includeContext {
 		contextText = s.selection.Context
 	}
-	added, e := s.app.store.Save(core.Entry{Kind: s.mode, SourceLanguage: s.dictionary.SourceLanguage, TargetLanguage: s.target, Definition: *s.dictionary, Context: contextText, Source: source, Note: s.note})
+	kind, target := s.mode, s.target
+	if s.mode == "image" && s.dictionary != nil {
+		kind = "phrase"
+		if core.Classify(s.dictionary.Word) == "word" {
+			kind = "word"
+		}
+		target = core.Target(s.dictionary.Word, s.targetChoice, s.app.cfg)
+	}
+	added, e := s.app.store.Save(core.Entry{Kind: kind, SourceLanguage: s.dictionary.SourceLanguage, TargetLanguage: target, Definition: *s.dictionary, Context: contextText, Source: source, Note: s.note})
 	if e != nil {
 		s.notice = tr("收藏失败：") + e.Error()
 		return
@@ -645,7 +689,7 @@ func (s *translation) saveWord() {
 	}
 }
 func (s *translation) copyText() string {
-	if s.mode == "sentence" {
+	if s.mode == "sentence" || (s.mode == "image" && s.dictionary == nil) {
 		return s.text
 	}
 	return dictionaryCopyText(s.dictionary)

@@ -233,8 +233,7 @@ type application struct {
 	navInitialized                              bool
 	tab                                         int
 	input, mode, target, status, search, lookup string
-	inputImagePNG                               []byte
-	inputImagePreview                           *ui.Bitmap
+	inputImages                                 []inputImage
 	entries                                     []core.Entry
 	workspace                                   *translation
 	settingsTab                                 int

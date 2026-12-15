@@ -148,6 +148,49 @@ func TestVisionStreamSendsContextImageAndTaggedSource(t *testing.T) {
 	}
 }
 
+func TestVisionStreamSendsMultipleInputImagesInOrder(t *testing.T) {
+	first := []byte("first image")
+	second := []byte("second image")
+	var captured map[string]any
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if err := json.NewDecoder(r.Body).Decode(&captured); err != nil {
+			t.Error(err)
+		}
+		w.Header().Set("Content-Type", "text/event-stream")
+		sse(w, map[string]string{"content": "<source>one</source><translation>一</translation>"}, "")
+		sse(w, map[string]string{}, "stop")
+		fmt.Fprint(w, "data: [DONE]\n\n")
+	}))
+	defer server.Close()
+
+	err := Stream(context.Background(), Request{
+		Selection: core.Selection{Images: [][]byte{first, second}, Locale: "en-US"},
+		Mode:      "image",
+		Target:    "简体中文",
+		Config:    testConfig(server.URL),
+		Key:       "test-vision-key",
+	}, func(Event) {})
+	if err != nil {
+		t.Fatal(err)
+	}
+	msgs := captured["messages"].([]any)
+	system := msgs[0].(map[string]any)["content"].(string)
+	userParts := msgs[1].(map[string]any)["content"].([]any)
+	if len(userParts) != 3 {
+		t.Fatalf("expected text plus two selected images, got %d parts", len(userParts))
+	}
+	firstURL := userParts[1].(map[string]any)["image_url"].(map[string]any)["url"].(string)
+	secondURL := userParts[2].(map[string]any)["image_url"].(map[string]any)["url"].(string)
+	if firstURL != "data:image/png;base64,"+base64.StdEncoding.EncodeToString(first) ||
+		secondURL != "data:image/png;base64,"+base64.StdEncoding.EncodeToString(second) {
+		t.Fatalf("selected images were sent in the wrong order: %q then %q", firstURL, secondURL)
+	}
+	if !strings.Contains(system, "Images 1-2 are the selected images") ||
+		!strings.Contains(system, "<source>") {
+		t.Fatalf("prompt does not describe the selected image list: %q", system)
+	}
+}
+
 func TestClassifyImageOutputRecognizesSourceTags(t *testing.T) {
 	for _, input := range []string{"<source>", "  \uFEFF<SOURCE>\n"} {
 		kind, _, decided := classifyImageOutput([]byte(input))

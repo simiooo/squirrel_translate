@@ -576,13 +576,13 @@ func TestInputImageNormalizesAndCanBeRemoved(t *testing.T) {
 		t.Fatal(err)
 	}
 	a := &application{input: "old text"}
-	if err := a.setInputImage(data.Bytes()); err != nil {
+	if err := a.addInputImage(data.Bytes()); err != nil {
 		t.Fatal(err)
 	}
-	if a.input != "" || len(a.inputImagePNG) == 0 || a.inputImagePreview == nil {
-		t.Fatalf("image input did not replace text: input=%q png=%d preview=%v", a.input, len(a.inputImagePNG), a.inputImagePreview)
+	if a.input != "" || len(a.inputImages) != 1 || a.inputImages[0].preview == nil {
+		t.Fatalf("image input did not replace text: input=%q images=%d", a.input, len(a.inputImages))
 	}
-	decoded, err := png.Decode(bytes.NewReader(a.inputImagePNG))
+	decoded, err := png.Decode(bytes.NewReader(a.inputImages[0].png))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -595,21 +595,113 @@ func TestInputImageNormalizesAndCanBeRemoved(t *testing.T) {
 	}
 	fromFile := &application{}
 	fromFile.loadInputImageFiles([]string{path})
-	if len(fromFile.inputImagePNG) == 0 || fromFile.inputImagePreview == nil {
+	if len(fromFile.inputImages) != 1 || fromFile.inputImages[0].preview == nil {
 		t.Fatal("file input did not create an image attachment")
 	}
 	tt := ui.NewTester(a.view, 1040, 704)
+	if _, ok := tt.Find("移除图片"); ok {
+		t.Fatal("remove control is visible before the image is hovered")
+	}
+	item, ok := tt.Find(tr("图片") + " 1")
+	if !ok {
+		t.Fatal("image thumbnail is missing")
+	}
+	tt.Move(item.X+item.W/2, item.Y+item.H/2)
+	tt.Frame()
 	if _, ok := tt.Find("移除图片"); !ok {
-		t.Fatal("image preview remove control missing")
+		t.Fatal("image preview remove control missing on hover")
 	}
 	if err := tt.Click("移除图片"); err != nil {
 		t.Fatal(err)
 	}
-	if len(a.inputImagePNG) != 0 || a.inputImagePreview != nil {
+	tt.Frame()
+	if len(a.inputImages) != 0 {
 		t.Fatal("remove image left input state behind")
 	}
 	if _, _, err := normalizeInputImage([]byte("not an image")); err == nil {
 		t.Fatal("invalid image was accepted")
+	}
+}
+
+func testImagePNG(t *testing.T, width, height int, shade uint8) []byte {
+	t.Helper()
+	img := image.NewRGBA(image.Rect(0, 0, width, height))
+	for y := 0; y < height; y++ {
+		for x := 0; x < width; x++ {
+			i := img.PixOffset(x, y)
+			img.Pix[i+0] = shade
+			img.Pix[i+1] = uint8(40 + x*3)
+			img.Pix[i+2] = uint8(80 + y*4)
+			img.Pix[i+3] = 255
+		}
+	}
+	var data bytes.Buffer
+	if err := png.Encode(&data, img); err != nil {
+		t.Fatal(err)
+	}
+	return data.Bytes()
+}
+
+func TestInputImagesFormHoverableHorizontalStrip(t *testing.T) {
+	a := &application{cfg: core.DefaultConfig()}
+	for i := 0; i < 3 && i < maxInputImages; i++ {
+		if err := a.addInputImage(testImagePNG(t, 48, 32, uint8(50+i*40))); err != nil {
+			t.Fatal(err)
+		}
+	}
+	tt := ui.NewTester(a.view, 1040, 704)
+	var rects []ui.Rect
+	for i := 1; i <= len(a.inputImages); i++ {
+		rect, ok := tt.Find(fmt.Sprintf("%s %d", tr("图片"), i))
+		if !ok {
+			t.Fatalf("image thumbnail %d is missing", i)
+		}
+		rects = append(rects, rect)
+	}
+	if len(rects) != 3 || rects[0].X >= rects[1].X || rects[1].X >= rects[2].X || rects[0].Y != rects[1].Y {
+		t.Fatalf("image thumbnails are not laid out in one horizontal row: %+v", rects)
+	}
+	if _, ok := tt.Find("移除图片"); ok {
+		t.Fatal("remove control is visible before any thumbnail is hovered")
+	}
+	tt.Move(rects[1].X+rects[1].W/2, rects[1].Y+rects[1].H/2)
+	tt.Frame()
+	if _, ok := tt.Find("移除图片"); !ok {
+		t.Fatal("hovering a thumbnail did not reveal its remove control")
+	}
+	if err := tt.Click("移除图片"); err != nil {
+		t.Fatal(err)
+	}
+	tt.Frame()
+	if len(a.inputImages) != 2 {
+		t.Fatalf("removing one thumbnail left %d images", len(a.inputImages))
+	}
+}
+
+func TestInputImagesTranslateInsideWorkspace(t *testing.T) {
+	a := &application{cfg: core.DefaultConfig(), mode: "自动", target: "自动"}
+	for i := 0; i < 2; i++ {
+		if err := a.addInputImage(testImagePNG(t, 48, 32, uint8(60+i*60))); err != nil {
+			t.Fatal(err)
+		}
+	}
+	a.startWorkspace()
+	if a.workspace == nil {
+		t.Fatal("image translation did not create a workspace result")
+	}
+	if a.workspace.mode != "image" || len(a.workspace.selection.InputImages()) != 2 {
+		t.Fatalf("workspace image result = mode %q images %d", a.workspace.mode, len(a.workspace.selection.InputImages()))
+	}
+	if len(a.imageSessions) != 0 {
+		t.Fatalf("image translation opened %d floating result windows", len(a.imageSessions))
+	}
+	a.workspace.done = true
+	a.workspace.sourceText = "First image. Second image."
+	a.workspace.sourceComplete = true
+	a.workspace.text = "第一张图。第二张图。"
+	tt := ui.NewTester(a.view, 1040, 704)
+	if _, ok := tt.Find("第一张图。第二张图。"); !ok {
+		t.Fatal("image translation result was not rendered in the workspace result card")
 	}
 }
 

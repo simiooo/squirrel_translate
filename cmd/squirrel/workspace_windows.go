@@ -18,6 +18,11 @@ import (
 	"golang.org/x/image/draw"
 )
 
+type inputImage struct {
+	png     []byte
+	preview *ui.Bitmap
+}
+
 func (a *application) view(c *ui.Context) {
 	if !a.navInitialized {
 		a.navProgress = 1
@@ -155,6 +160,10 @@ func pageHeading(c *ui.Context, title string, actions func()) {
 func (a *application) home(c *ui.Context) {
 	width, _ := c.Size()
 	available := width - a.contentInsetX(c) - uiSpacing.Main.InsetX
+	cardWidth := available
+	if available >= metric("Layout/PaneBreakpoint") {
+		cardWidth = (available - uiSpacing.Main.HeaderGap) / 2
+	}
 	ui.Column(c).Grow(1).MinHeight(0).Padding(uiSpacing.Main.InsetY, uiSpacing.Main.InsetX, uiSpacing.Main.InsetY, a.contentInsetX(c)).Children(func() {
 		var panes ui.Element
 		if available < metric("Layout/PaneBreakpoint") {
@@ -164,7 +173,7 @@ func (a *application) home(c *ui.Context) {
 		}
 		panes.Children(func() {
 			ui.Column(c).Grow(1).Basis(0).MinWidth(0).MinHeight(0).Radius(metric("Radius/Card")).Background(c.Theme().Surface).Clip().Label(tr("翻译输入卡片")).Children(func() {
-				a.translationInput(c)
+				a.translationInput(c, cardWidth)
 			})
 			ui.Column(c).Grow(1).Basis(0).MinWidth(0).MinHeight(0).Radius(metric("Radius/Card")).Background(colorToken(c, "Panel")).Clip().Label(tr("译文卡片")).Children(func() {
 				ui.Row(c).Absolute().Top(workspaceHeaderTop()).Right(workspaceSideInset()).Gap(metric("Space/4")).AlignItems(ui.Center).Children(func() {
@@ -213,7 +222,7 @@ func (a *application) inputPlaceholder() string {
 	return strings.Join(parts, "\n")
 }
 
-func (a *application) translationInput(c *ui.Context) {
+func (a *application) translationInput(c *ui.Context, cardWidth float32) {
 	t := minimalTheme(c)
 	// The input and result share one header row, text inset and action footer.
 	// Keeping the three measures in one place prevents the two columns from
@@ -224,9 +233,10 @@ func (a *application) translationInput(c *ui.Context) {
 	}
 	dragOver := root.FileDragOver()
 	root.Children(func() {
+		hasImages := len(a.inputImages) > 0
 		top := workspaceContentTop()
-		if a.inputImagePreview != nil {
-			top = max(top, workspaceHeaderTop()+72)
+		if hasImages {
+			top = workspaceHeaderTop() + metric("Layout/InputImageSize") + metric("Space/12")
 		}
 		input := textArea(c, &a.input, a.inputPlaceholder()).Fill().
 			Padding(top, workspaceSideInset(), workspaceFooterHeight(), workspaceSideInset()).
@@ -240,30 +250,65 @@ func (a *application) translationInput(c *ui.Context) {
 			}
 			return false
 		})
-		if input.Changed() && len(a.inputImagePNG) > 0 && core.HasText(a.input) {
-			a.clearInputImage()
+		if input.Changed() && len(a.inputImages) > 0 && core.HasText(a.input) {
+			a.clearInputImages()
 		}
-		if a.inputImagePreview != nil {
-			ui.Row(c).Absolute().Left(workspaceSideInset()).Top(workspaceHeaderTop()).Padding(metric("Space/4")).Gap(metric("Space/4")).AlignItems(ui.Center).Radius(t.Radius).Background(t.Background.Alpha(.94)).Children(func() {
-				ui.Image(c, a.inputImagePreview).Size(metric("Layout/InputImageSize"), metric("Layout/InputImageSize")).Fit(ui.Contain)
-				if iconButton(c, "close", tr("移除图片")).Clicked() {
-					a.clearInputImage()
+		if hasImages {
+			stripWidth := max(1, cardWidth-2*workspaceSideInset()-uiSpacing.Controls.IconButtonSize-metric("Space/8"))
+			images := a.inputImages
+			remove := -1
+			ui.ScrollHorizontal(c).Absolute().Left(workspaceSideInset()).Top(workspaceHeaderTop()).
+				Width(stripWidth).Height(metric("Layout/InputImageSize")).Gap(metric("Space/8")).Children(func() {
+				for i, image := range images {
+					if a.inputImageThumb(c, i, image) {
+						remove = i
+					}
 				}
 			})
+			if remove >= 0 {
+				a.removeInputImage(remove)
+			}
 		}
-		if iconButton(c, "hand", tr("清空")).Absolute().Top(workspaceHeaderTop()).Right(workspaceSideInset()).Disabled(!core.HasText(a.input) && len(a.inputImagePNG) == 0).Clicked() {
+		if iconButton(c, "hand", tr("清空")).Absolute().Top(workspaceHeaderTop()).Right(workspaceSideInset()).Disabled(!core.HasText(a.input) && len(a.inputImages) == 0).Clicked() {
 			a.input = ""
-			a.clearInputImage()
+			a.clearInputImages()
 		}
 		ui.Row(c).Absolute().Right(workspaceSideInset()).Bottom(workspaceFooterBottom()).Gap(metric("Space/8")).AlignItems(ui.Center).Children(func() {
 			if iconButton(c, "image", tr("选择图片")).Clicked() {
 				a.openInputImageDialog()
 			}
-			if primaryIconButton(c, "arrow", tr("开始翻译")).Disabled(!core.HasText(a.input) && len(a.inputImagePNG) == 0).Clicked() {
+			if primaryIconButton(c, "arrow", tr("开始翻译")).Disabled(!core.HasText(a.input) && len(a.inputImages) == 0).Clicked() {
 				a.startWorkspace()
 			}
 		})
 	})
+}
+
+func (a *application) inputImageThumb(c *ui.Context, index int, image inputImage) bool {
+	thumb := metric("Layout/InputImageSize")
+	removed := false
+	item := ui.Box(c).Size(thumb, thumb).Radius(metric("Radius/Card")).Clip().
+		Label(tr("图片") + " " + fmt.Sprint(index+1))
+	item.Children(func() {
+		ui.Image(c, image.preview).Fill().Fit(ui.Cover)
+		if !item.Hovered() {
+			return
+		}
+		remove := ui.ButtonBase(c).Label(tr("移除图片")).Tooltip(tr("移除图片")).
+			Size(18, 18).Radius(9).Background(colorToken(c, "Panel").Alpha(.94))
+		color := colorToken(c, "Text")
+		if remove.Pressed() {
+			remove.Background(colorToken(c, "Pressed"))
+		} else if remove.Hovered() || remove.FocusVisible() {
+			remove.Background(colorToken(c, "Hover"))
+		}
+		remove.DrawOver(func(p *ui.Painter, r ui.Rect) { drawIcon(p, r, "close", color) })
+		remove.Absolute().Top(2).Right(2)
+		if remove.Clicked() {
+			removed = true
+		}
+	})
+	return removed
 }
 
 // Shared geometry for the embedded translation workspace. Header, content and
@@ -290,7 +335,7 @@ func (a *application) pasteInputImage(notify bool) bool {
 		}
 		return false
 	}
-	if err := a.setInputImage(data); err != nil {
+	if err := a.addInputImage(data); err != nil {
 		a.status = err.Error()
 		return true
 	}
@@ -300,9 +345,10 @@ func (a *application) pasteInputImage(notify bool) bool {
 func (a *application) openInputImageDialog() {
 	go func() {
 		paths, err := mygo.Dialog.Open(mygo.OpenDialogOptions{
-			Parent:  a.window,
-			Title:   tr("选择图片"),
-			Filters: []mygo.FileFilter{{Name: tr("图片"), Extensions: []string{"png", "jpg", "jpeg", "webp", "bmp", "gif"}}},
+			Parent:   a.window,
+			Title:    tr("选择图片"),
+			Multiple: true,
+			Filters:  []mygo.FileFilter{{Name: tr("图片"), Extensions: []string{"png", "jpg", "jpeg", "webp", "bmp", "gif"}}},
 		})
 		if err != nil || len(paths) == 0 || a.window == nil || a.window.IsDestroyed() {
 			return
@@ -312,6 +358,8 @@ func (a *application) openInputImageDialog() {
 }
 
 func (a *application) loadInputImageFiles(paths []string) {
+	added := 0
+	lastErr := error(nil)
 	for _, path := range paths {
 		info, err := os.Stat(path)
 		if err != nil || info.Size() > maxInputImageBytes {
@@ -321,41 +369,66 @@ func (a *application) loadInputImageFiles(paths []string) {
 		if err != nil {
 			continue
 		}
-		if err := a.setInputImage(data); err == nil {
-			return
+		if err := a.addInputImage(data); err != nil {
+			lastErr = err
+			continue
 		}
+		added++
 	}
-	a.status = tr("请选择有效的图片文件")
+	if added > 0 {
+		a.status = ""
+	} else if lastErr != nil {
+		a.status = lastErr.Error()
+	} else {
+		a.status = tr("请选择有效的图片文件")
+	}
 }
 
-func (a *application) setInputImage(data []byte) error {
+func (a *application) addInputImage(data []byte) error {
+	if len(a.inputImages) >= maxInputImages {
+		return fmt.Errorf("%s", tr("最多只能选择 9 张图片"))
+	}
 	pngBytes, preview, err := normalizeInputImage(data)
 	if err != nil {
 		return err
 	}
-	if a.workspace != nil {
-		a.stopSpeech(a.workspace)
-		a.workspace.closed = true
-		a.workspace.cancel()
-		a.workspace.sourceHover.release()
-		a.workspace = nil
-	}
+	a.stopWorkspace()
 	a.input = ""
-	a.inputImagePNG = pngBytes
-	a.inputImagePreview = preview
+	a.inputImages = append(a.inputImages, inputImage{png: pngBytes, preview: preview})
 	a.status = ""
 	return nil
 }
 
-func (a *application) clearInputImage() {
-	a.inputImagePNG = nil
-	a.inputImagePreview = nil
+func (a *application) removeInputImage(index int) {
+	if index < 0 || index >= len(a.inputImages) {
+		return
+	}
+	a.inputImages = append(a.inputImages[:index], a.inputImages[index+1:]...)
+	a.stopWorkspace()
+	a.status = ""
+}
+
+func (a *application) clearInputImages() {
+	a.inputImages = nil
+	a.stopWorkspace()
+}
+
+func (a *application) stopWorkspace() {
+	if a.workspace == nil {
+		return
+	}
+	a.stopSpeech(a.workspace)
+	a.workspace.closed = true
+	a.workspace.cancel()
+	a.workspace.sourceHover.release()
+	a.workspace = nil
 }
 
 const (
 	maxInputImageBytes  = 20 << 20
 	maxInputImageEdge   = 2560
 	maxInputImagePixels = 40_000_000
+	maxInputImages      = 9
 )
 
 func normalizeInputImage(data []byte) ([]byte, *ui.Bitmap, error) {
@@ -395,20 +468,23 @@ func normalizeInputImage(data []byte) ([]byte, *ui.Bitmap, error) {
 }
 
 func (a *application) startWorkspace() {
-	if len(a.inputImagePNG) > 0 {
-		x, y := native.Cursor()
-		a.openImageTranslation(a.inputImagePNG, nil, core.Rect{X: x, Y: y, Width: 1, Height: 1}, a.target, tr("图片输入"))
+	if len(a.inputImages) > 0 {
+		a.stopWorkspace()
+		images := make([][]byte, len(a.inputImages))
+		for i, image := range a.inputImages {
+			images[i] = image.png
+		}
+		s := &translation{app: a, window: a.window, embedded: true,
+			selection:  core.Selection{Images: images, Locale: native.Locale(), Source: tr("图片输入")},
+			modeChoice: a.mode, targetChoice: a.target, demo: a.demo, cancel: func() {}}
+		a.workspace = s
+		s.run()
 		return
 	}
 	if !core.HasText(a.input) {
 		return
 	}
-	if a.workspace != nil {
-		a.stopSpeech(a.workspace)
-		a.workspace.closed = true
-		a.workspace.cancel()
-		a.workspace.sourceHover.release()
-	}
+	a.stopWorkspace()
 	s := &translation{app: a, window: a.window, embedded: true, selection: core.Selection{Text: limitText(a.input, 12000), Locale: native.Locale(), Source: "手动输入"},
 		modeChoice: a.mode, targetChoice: a.target, includeContext: a.cfg.IncludeContext, demo: a.demo, cancel: func() {}}
 	a.workspace = s

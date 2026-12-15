@@ -264,12 +264,10 @@ func TestUIPreviews(t *testing.T) {
 			previewImage.Pix[i+3] = 255
 		}
 	}
-	a.inputImagePNG = []byte("preview")
-	a.inputImagePreview = ui.NewBitmap(previewImage)
+	a.inputImages = []inputImage{{png: []byte("preview"), preview: ui.NewBitmap(previewImage)}}
 	home.Frame()
 	save("ui-image-input", home)
-	a.inputImagePNG = nil
-	a.inputImagePreview = nil
+	a.inputImages = nil
 	a.input = "The real voyage of discovery consists not in seeking new landscapes, but in having new eyes."
 	a.workspace = &translation{app: a, embedded: true, mode: "sentence", modeChoice: "自动", targetChoice: "自动", target: "简体中文", done: true,
 		text: "真正的发现之旅，不在于寻找新的风景，而在于拥有新的眼光。"}
