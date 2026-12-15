@@ -290,8 +290,18 @@ func (l *wordLookup) view(c *ui.Context, width float32, close func()) {
 	t := minimalTheme(c)
 	contentWidth := max(1, width-2*metric("Space/16"))
 	ui.Column(c).Grow(1).MinWidth(0).MinHeight(0).Gap(metric("Space/8")).Padding(metric("Space/16")).Children(func() {
-		ui.Row(c).MinHeight(uiSpacing.Controls.IconButtonSize).AlignItems(ui.Center).Children(func() {
+		ui.Row(c).MinHeight(uiSpacing.Controls.IconButtonSize).AlignItems(ui.Center).Gap(metric("Space/4")).Children(func() {
 			ui.Text(c, tr("查词")).FontSize(metric("Type/Label")).TextColor(t.TextMuted).SingleLine()
+			if l.dictionary != nil && l.app != nil && l.app.store != nil {
+				label, hint := l.collectionLabel()
+				icon := "star"
+				if label == tr("已收藏") {
+					icon = "star-filled"
+				}
+				if iconButton(c, icon, tr("加入词汇表")).Tooltip(label + " · " + hint).Disabled(!l.done).Clicked() {
+					l.save()
+				}
+			}
 			ui.Spacer(c)
 			if iconButton(c, "close", tr("关闭查词")).Clicked() {
 				if close != nil {
@@ -331,22 +341,10 @@ func (l *wordLookup) view(c *ui.Context, width float32, close func()) {
 						}
 					})
 				}
-				if l.dictionary != nil && l.app != nil && l.app.store != nil {
-					ui.Row(c).Gap(metric("Space/8")).AlignItems(ui.Center).Children(func() {
-						label, hint := l.collectionLabel()
-						icon := "star"
-						if label == tr("已收藏") {
-							icon = "star-filled"
-						}
-						if iconButton(c, icon, tr("加入词汇表")).Tooltip(label + " · " + hint).Disabled(!l.done).Clicked() {
-							l.save()
-						}
-					})
-				}
 				if l.notice != "" {
 					ui.Text(c, l.notice).FontSize(metric("Type/Caption")).TextColor(statusColor(c, l.notice)).Selectable()
 				}
 			})
-		}).Grow(1).MinHeight(0)
+		}).Grow(1).MinHeight(0).Padding(0, metric("Scrollbar/Width")+metric("Space/8"), 0, 0)
 	})
 }

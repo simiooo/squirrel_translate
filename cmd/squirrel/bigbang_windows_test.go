@@ -56,8 +56,8 @@ func TestSourceWordHoverChangesItsAppearance(t *testing.T) {
 	if !ok || hovered != beforeBounds {
 		t.Fatalf("hover changed source geometry: before=%+v after=%+v", beforeBounds, hovered)
 	}
-	if kept := countColor(after, hovered, background); kept < int(hovered.W*hovered.H)/4 {
-		t.Fatal("hover painted the source word background instead of highlighting only its text")
+	if kept := countColor(after, hovered, background); kept >= int(hovered.W*hovered.H)/2 {
+		t.Fatal("hovering a source word did not paint its highlight background")
 	}
 }
 
@@ -396,6 +396,80 @@ func TestInputTranslationSourceHoverUsesPreviousContext(t *testing.T) {
 	}
 	if l.target != "简体中文" {
 		t.Fatalf("input lookup target = %q", l.target)
+	}
+}
+
+func TestInputTranslationSourceRendersMarkdownAndKeepsLookup(t *testing.T) {
+	s := &translation{
+		mode:          "sentence",
+		modeChoice:    "自动",
+		targetChoice:  "自动",
+		target:        "简体中文",
+		selection:     core.Selection{Text: "## Source heading\n\n- **bold** item", Locale: "zh-CN"},
+		text:          "译文",
+		done:          true,
+		answerStarted: true,
+		cancel:        func() {},
+	}
+	tt := ui.NewTester(s.view, 560, 500)
+	if tt.HasText(tr("悬停查词")) {
+		t.Fatal("source area still shows the lookup hint")
+	}
+	if tt.HasText("##") || tt.HasText("**") {
+		t.Fatal("source Markdown syntax was rendered raw")
+	}
+	if _, ok := tt.AccessByRole(ui.RoleHeading, "Source heading"); !ok {
+		t.Fatal("source Markdown heading was not rendered as a heading")
+	}
+	if err := tt.Click("bold"); err != nil {
+		t.Fatal(err)
+	}
+	tt.Frame()
+	if !s.sourceHover.open || s.sourceHover.lookup.selection.Text != "bold" {
+		t.Fatalf("lookup on a Markdown source word was lost: open=%v selection=%q",
+			s.sourceHover.open, s.sourceHover.lookup.selection.Text)
+	}
+}
+
+func TestLookupHeaderPlacesFavoriteButtonBesideTitle(t *testing.T) {
+	db, err := store.New(t.TempDir())
+	if err != nil {
+		t.Fatal(err)
+	}
+	l := &wordLookup{
+		app:       &application{cfg: core.DefaultConfig(), store: db},
+		done:      true,
+		target:    "简体中文",
+		source:    "截图翻译",
+		selection: core.Selection{Context: "Source context"},
+		dictionary: &core.Dictionary{
+			Word:           "bank",
+			Lemma:          "bank",
+			SourceLanguage: "en",
+			Senses:         []core.Sense{{PartOfSpeech: "n.", Meaning: "银行"}},
+		},
+	}
+	tt := ui.NewTester(func(c *ui.Context) { l.view(c, 320, func() {}) }, 320, 420)
+	title, ok := tt.Find(tr("查词"))
+	if !ok {
+		t.Fatal("lookup title missing")
+	}
+	favorite, ok := tt.Find(tr("加入词汇表"))
+	if !ok {
+		t.Fatal("lookup favorite button missing")
+	}
+	closeButton, ok := tt.Find(tr("关闭查词"))
+	if !ok {
+		t.Fatal("lookup close button missing")
+	}
+	if favorite.X < title.X+title.W-0.5 {
+		t.Fatalf("favorite button %+v is not to the right of the title %+v", favorite, title)
+	}
+	if favorite.Y >= title.Y+title.H || title.Y >= favorite.Y+favorite.H {
+		t.Fatalf("favorite button %+v is not on the title row %+v", favorite, title)
+	}
+	if closeButton.X <= favorite.X {
+		t.Fatalf("close button %+v is not to the right of the favorite button %+v", closeButton, favorite)
 	}
 }
 

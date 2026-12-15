@@ -376,7 +376,8 @@ func (s *translation) view(c *ui.Context) {
 				if s.err != "" {
 					failure(c, s.err)
 				}
-			}).Grow(1).MinHeight(space.BodyMinHeight).Padding(listTop, inset)
+			}).Grow(1).MinHeight(space.BodyMinHeight).Padding(listTop, inset).
+				PaddingRight(inset + metric("Space/8"))
 			if s.notice != "" {
 				ui.Text(c, s.notice).FontSize(metric("Type/Body")).Padding(space.FooterY, inset).MaxHeight(metric("Layout/NoticeMaxHeight")).TextColor(statusColor(c, s.notice))
 			}
@@ -492,7 +493,8 @@ func (s *translation) sourceArea(c *ui.Context, inset, top, maxHeight float32) {
 		return
 	}
 	ui.Column(c).Shrink(0).Padding(top, inset, 0, inset).Children(func() {
-		ui.Scroll(c).MaxHeight(maxHeight).MinHeight(0).Shrink(0).Children(func() {
+		ui.Scroll(c).MaxHeight(maxHeight).MinHeight(0).Shrink(0).
+			Padding(0, sourceScrollGutter(), 0, 0).Children(func() {
 			s.sourceHover.view(c, sourceView{
 				app:         s.app,
 				window:      s.window,
@@ -504,6 +506,7 @@ func (s *translation) sourceArea(c *ui.Context, inset, top, maxHeight float32) {
 				bounds:      s.selection.Bounds,
 				demo:        s.demo,
 				interactive: true,
+				markdown:    !core.IsLexical(s.mode),
 			})
 		})
 	})

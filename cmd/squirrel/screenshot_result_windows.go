@@ -588,7 +588,8 @@ func (s *screenshotResult) view(c *ui.Context) {
 					free := contentHeight - 2*space.ContentY - space.BodyMinHeight
 					sourceMax := min(200, max(24, free*0.5))
 					ui.Column(c).Shrink(0).Padding(space.ContentY, space.InsetX, 0, space.InsetX).Children(func() {
-						ui.Scroll(c).MaxHeight(sourceMax).MinHeight(0).Shrink(0).Children(func() {
+						ui.Scroll(c).MaxHeight(sourceMax).MinHeight(0).Shrink(0).
+							Padding(0, sourceScrollGutter(), 0, 0).Children(func() {
 							s.sourceHover.view(c, sourceView{
 								app:         s.app,
 								window:      s.window,
@@ -600,6 +601,7 @@ func (s *screenshotResult) view(c *ui.Context) {
 								bounds:      s.selection.Bounds,
 								demo:        s.demo,
 								interactive: s.sourceComplete,
+								markdown:    s.dictionary == nil,
 							})
 						})
 					})
@@ -665,7 +667,8 @@ func (s *screenshotResult) view(c *ui.Context) {
 					if s.notice != "" {
 						ui.Text(c, s.notice).FontSize(metric("Type/Body")).Margin(metric("Space/8"), 0, 0).TextColor(statusColor(c, s.notice))
 					}
-				}).Grow(1).MinHeight(space.BodyMinHeight).Padding(space.ContentY, space.InsetX)
+				}).Grow(1).MinHeight(space.BodyMinHeight).Padding(space.ContentY, space.InsetX).
+					PaddingRight(space.InsetX + metric("Space/8"))
 			})
 		})
 

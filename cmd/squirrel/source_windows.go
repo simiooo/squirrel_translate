@@ -4,11 +4,11 @@ package main
 
 import (
 	"strings"
-	"time"
 	"unicode/utf8"
 
 	"github.com/egoist/mygo"
 	"github.com/egoist/mygo/ui"
+	"github.com/egoist/mygo/ui/markdown"
 	"github.com/simiooo/squirrel_translate/internal/core"
 	"github.com/simiooo/squirrel_translate/internal/segment"
 )
@@ -22,6 +22,7 @@ type sourceState struct {
 	cacheText string
 	tokens    []segment.Token
 	lookup    wordLookup
+	md        markdown.Options
 }
 
 type sourceView struct {
@@ -35,6 +36,7 @@ type sourceView struct {
 	bounds      core.Rect
 	demo        bool
 	interactive bool
+	markdown    bool
 }
 
 func (s *sourceState) closeLookup() {
@@ -115,48 +117,31 @@ func (s *sourceState) view(c *ui.Context, v sourceView) {
 
 	textColor := colorToken(c, "Text")
 	muted := colorToken(c, "Muted")
+	renderedWords := make([]bool, len(s.tokens))
 	ui.Column(c).Gap(metric("Space/8")).MinWidth(0).Children(func() {
-		ui.Row(c).AlignItems(ui.Center).Gap(metric("Space/8")).Children(func() {
-			ui.Text(c, tr("原文")).FontSize(metric("Type/Label")).TextColor(muted).SingleLine()
-			if v.interactive && len(s.tokens) > 1 {
-				ui.Spacer(c)
-				ui.Text(c, tr("悬停查词")).FontSize(metric("Type/Caption")).TextColor(muted).SingleLine()
-			}
-		})
-
-		word := make([]bool, len(s.tokens))
-		paragraph := ui.RichText(c).FontSize(metric("Type/Reading")).TextColor(textColor).Selectable().MinWidth(0)
-		paragraph.Children(func() {
-			for i, token := range s.tokens {
-				if !token.Word || !v.interactive {
-					ui.Text(c, token.Text)
-					continue
-				}
-				label := ui.Text(c, token.Text).Cursor(ui.CursorPointer)
-				if label.Clicked() {
-					if s.open && s.token == i {
-						s.closeLookup()
-					} else {
-						s.open = true
-						s.token = i
-						s.lookup.start(v.app, v.window, token.Text, lookupContext(v.text, token, v.reference), v.target, v.locale, v.source, v.demo, v.bounds)
+		ui.Text(c, tr("原文")).FontSize(metric("Type/Label")).TextColor(muted).SingleLine()
+		if v.markdown {
+			s.renderMarkdownSource(c, v, renderedWords)
+		} else {
+			paragraph := ui.RichText(c).FontSize(metric("Type/Reading")).TextColor(textColor).Selectable().MinWidth(0)
+			paragraph.Children(func() {
+				for i, token := range s.tokens {
+					if !token.Word || !v.interactive {
+						ui.Text(c, token.Text).TextColor(textColor)
+						continue
 					}
+					label := ui.Text(c, token.Text).Cursor(ui.CursorPointer)
+					if label.Clicked() {
+						s.toggleWordLookup(v, i)
+					}
+					s.highlightSourceWord(c, label, i, textColor)
+					renderedWords[i] = true
 				}
-				hovered := label.Hovered()
-				active := s.open && s.token == i
-				ink := textColor
-				if hovered || active {
-					ink = colorToken(c, "Accent")
-				}
-				animation := ui.Animation{Duration: 140 * time.Millisecond, Ease: ui.EaseInOut}
-				label.TextColor(label.AnimateColor("word-ink", ink, animation))
-				word[i] = true
-			}
-		})
-
+			})
+		}
 		if s.open {
 			i := s.token
-			if i < 0 || i >= len(word) || !word[i] {
+			if i < 0 || i >= len(renderedWords) || !renderedWords[i] {
 				s.closeLookup()
 				return
 			}
