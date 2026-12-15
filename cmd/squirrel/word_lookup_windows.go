@@ -288,8 +288,10 @@ func (a *application) invalidateResultWindows() {
 
 func (l *wordLookup) view(c *ui.Context, width float32, close func()) {
 	t := minimalTheme(c)
-	contentWidth := max(1, width-2*metric("Space/16"))
-	ui.Column(c).Grow(1).MinWidth(0).MinHeight(0).Gap(metric("Space/8")).Padding(metric("Space/16")).Children(func() {
+	insetRight := uiSpacing.Translation.InsetX
+	contentWidth := max(1, width-metric("Space/16")-insetRight)
+	ui.Column(c).Grow(1).MinWidth(0).MinHeight(0).Gap(metric("Space/8")).
+		Padding(metric("Space/16"), insetRight, metric("Space/16"), metric("Space/16")).Children(func() {
 		ui.Row(c).MinHeight(uiSpacing.Controls.IconButtonSize).AlignItems(ui.Center).Gap(metric("Space/4")).Children(func() {
 			ui.Text(c, tr("查词")).FontSize(metric("Type/Label")).TextColor(t.TextMuted).SingleLine()
 			if l.dictionary != nil && l.app != nil && l.app.store != nil {
@@ -310,41 +312,47 @@ func (l *wordLookup) view(c *ui.Context, width float32, close func()) {
 				return
 			}
 		})
-		ui.List(c, &l.body, 1, func(int) {
-			ui.Column(c).Gap(metric("Space/8")).MinWidth(0).Children(func() {
-				if l.dictionary != nil {
-					var speak func(word, language string)
-					if l.app != nil && l.window != nil {
-						speak = func(word, language string) {
-							l.app.speechButton(c, l, word, language, l.window, func(message string) { l.notice = message }, metric("Type/Word"))
+		ui.Row(c).Grow(1).MinHeight(0).AlignItems(ui.Start).Children(func() {
+			ui.List(c, &l.body, 1, func(int) {
+				ui.Column(c).Gap(metric("Space/8")).MinWidth(0).Children(func() {
+					if l.dictionary != nil {
+						var speak func(word, language string)
+						if l.app != nil && l.window != nil {
+							speak = func(word, language string) {
+								l.app.speechButton(c, l, word, language, l.window, func(message string) { l.notice = message }, metric("Type/Word"))
+							}
 						}
+						viewDictionary(c, l.dictionary, speak)
+					} else {
+						ui.Text(c, l.selection.Text).FontSize(metric("Type/Word")).Bold().SingleLine().Selectable()
 					}
-					ui.Row(c).AlignItems(ui.Start).Gap(metric("Space/8")).Children(func() {
-						ui.Column(c).Grow(1).MinWidth(0).Children(func() {
-							viewDictionary(c, l.dictionary, speak)
+					if l.reasoning != "" && l.err == "" {
+						l.loading.view(c, l.reasoning, tr("正在查词"), contentWidth)
+					} else if !l.done && l.err == "" {
+						thinkingStatus(c, tr("正在查词"))
+					}
+					if l.err != "" {
+						ui.Column(c).Gap(metric("Space/8")).Children(func() {
+							failure(c, l.err)
+							if primaryIconButton(c, "refresh", tr("重试")).Clicked() {
+								l.retry()
+							}
 						})
-						l.copyButton(c)
-					})
-				} else {
-					ui.Text(c, l.selection.Text).FontSize(metric("Type/Word")).Bold().SingleLine().Selectable()
-				}
-				if l.reasoning != "" && l.err == "" {
-					l.loading.view(c, l.reasoning, tr("正在查词"), contentWidth)
-				} else if !l.done && l.err == "" {
-					thinkingStatus(c, tr("正在查词"))
-				}
-				if l.err != "" {
-					ui.Column(c).Gap(metric("Space/8")).Children(func() {
-						failure(c, l.err)
-						if primaryIconButton(c, "refresh", tr("重试")).Clicked() {
-							l.retry()
-						}
-					})
-				}
-				if l.notice != "" {
-					ui.Text(c, l.notice).FontSize(metric("Type/Caption")).TextColor(statusColor(c, l.notice)).Selectable()
-				}
-			})
-		}).Grow(1).MinHeight(0).Padding(0, metric("Scrollbar/Width")+metric("Space/8"), 0, 0)
+					}
+					if l.notice != "" {
+						ui.Text(c, l.notice).FontSize(metric("Type/Caption")).TextColor(statusColor(c, l.notice)).Selectable()
+					}
+				})
+			}).Grow(1).MinHeight(0).Padding(0, metric("Scrollbar/Width")+metric("Space/8"), 0, 0)
+			if l.dictionary != nil {
+				// Match the close button's right edge optically: the copy
+				// glyph is wider inside its button, so its 24 DIP button sits
+				// a few DIPs in from the 28 DIP column used by the close icon.
+				ui.Column(c).Width(uiSpacing.Controls.IconButtonSize).Shrink(0).
+					Padding(0, metric("Space/4"), 0, 0).Children(func() {
+					l.copyButton(c)
+				})
+			}
+		})
 	})
 }

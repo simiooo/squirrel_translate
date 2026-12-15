@@ -462,6 +462,10 @@ func TestLookupHeaderPlacesFavoriteButtonBesideTitle(t *testing.T) {
 	if !ok {
 		t.Fatal("lookup close button missing")
 	}
+	copyButton, ok := tt.Find(tr("复制"))
+	if !ok {
+		t.Fatal("lookup copy button missing")
+	}
 	if favorite.X < title.X+title.W-0.5 {
 		t.Fatalf("favorite button %+v is not to the right of the title %+v", favorite, title)
 	}
@@ -470,6 +474,10 @@ func TestLookupHeaderPlacesFavoriteButtonBesideTitle(t *testing.T) {
 	}
 	if closeButton.X <= favorite.X {
 		t.Fatalf("close button %+v is not to the right of the favorite button %+v", closeButton, favorite)
+	}
+	if diff := (closeButton.X + closeButton.W) - (copyButton.X + copyButton.W); diff < 0 || diff > 4.5 {
+		t.Fatalf("copy button right edge %g is not optically aligned with close button right edge %g",
+			copyButton.X+copyButton.W, closeButton.X+closeButton.W)
 	}
 }
 
