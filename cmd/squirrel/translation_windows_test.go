@@ -284,3 +284,23 @@ func TestTranslationOmitsNoteEditorAndPreservesExistingNote(t *testing.T) {
 		t.Fatal("existing note was lost")
 	}
 }
+
+func TestMarkdownWithLineBreaks(t *testing.T) {
+	in := "第一行\n第二行\n\n```go\na := 1\nb := 2\n```\n末行\n结尾"
+	want := "第一行  \n第二行  \n\n```go\na := 1\nb := 2\n```\n末行  \n结尾"
+	if got := markdownWithLineBreaks(in); got != want {
+		t.Fatalf("line-break conversion = %q, want %q", got, want)
+	}
+}
+
+func TestTranslationRendersLongTextLineBreaks(t *testing.T) {
+	s := &translation{mode: "sentence", targetChoice: "自动", target: "简体中文", done: true,
+		text: "第一行内容\n第二行内容\n第三行内容", cancel: func() {},
+		md: markdown.Options{ShareSelection: true, Reveal: &markdown.Reveal{Unit: markdown.AtOnce, Fade: -1}}}
+	tt := ui.NewTester(s.view, 360, 260)
+	r, ok := tt.Find("第一行内容\n第二行内容\n第三行内容")
+	rowH := metric("Type/Reading") * uiSpacing.Translation.BodyLineHeight
+	if !ok || r.H <= 2.5*rowH {
+		t.Fatalf("single newlines were collapsed instead of rendered as lines: %+v (found=%v)", r, ok)
+	}
+}

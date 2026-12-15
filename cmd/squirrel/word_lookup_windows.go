@@ -343,7 +343,7 @@ func (l *wordLookup) view(c *ui.Context, width float32, close func()) {
 						ui.Text(c, l.notice).FontSize(metric("Type/Caption")).TextColor(statusColor(c, l.notice)).Selectable()
 					}
 				})
-			}).Grow(1).MinHeight(0).Padding(0, metric("Scrollbar/Width")+metric("Space/8"), 0, 0)
+			}).AlignSelf(ui.Stretch).Grow(1).MinHeight(0).Padding(0, metric("Scrollbar/Width")+metric("Space/8"), 0, 0)
 			if l.dictionary != nil {
 				// Match the close button's right edge optically: the copy
 				// glyph is wider inside its button, so its 24 DIP button sits

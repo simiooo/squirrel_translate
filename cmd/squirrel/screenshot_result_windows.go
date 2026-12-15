@@ -634,9 +634,9 @@ func (s *screenshotResult) view(c *ui.Context) {
 								return
 							}
 							if s.done {
-								markdown.View(c, s.text, &s.md)
+								markdown.View(c, markdownWithLineBreaks(s.text), &s.md)
 							} else {
-								markdown.Stream(c, s.text, &s.md)
+								markdown.Stream(c, markdownWithLineBreaks(s.text), &s.md)
 							}
 						})
 					}

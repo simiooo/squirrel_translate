@@ -804,3 +804,42 @@ func TestLookupPaneFollowsNewDefinitions(t *testing.T) {
 		t.Fatal("lookup pane did not follow newly streamed definitions")
 	}
 }
+
+func TestLookupPaneAfterThinkingShowsDefinitionFromTop(t *testing.T) {
+	l := &wordLookup{
+		active:    true,
+		selection: core.Selection{Text: "Bunny"},
+		cancel:    func() {},
+		body:      ui.ListState{FollowEnd: true},
+	}
+	tt := ui.NewTester(func(c *ui.Context) {
+		l.view(c, 280, func() {})
+	}, 280, 260)
+	l.applyEvent(llm.Event{Kind: "reasoning", Text: "先判断原文的含义。\n结合上下文，保留原句的语气与表达。"})
+	tt.Frame()
+	tt.Advance(thoughtFade)
+	tt.Frame()
+	if _, ok := tt.Find("最新思考"); !ok {
+		t.Fatal("reasoning preview was not rendered")
+	}
+	// Thinking ends, the first complete definition and stream completion
+	// arrive before the next frame, as they do when updates coalesce.
+	l.applyEvent(llm.Event{Kind: "answer_start"})
+	l.applyEvent(llm.Event{Kind: "dictionary", Dictionary: &core.Dictionary{
+		Word:           "Bunny",
+		Lemma:          "bunny",
+		SourceLanguage: "en",
+		Pronunciation:  "/ˈbʌni/",
+		Senses:         []core.Sense{{PartOfSpeech: "noun · 当前语境", Meaning: "rabbit; bunny (diminutive of rabbit)"}},
+	}})
+	l.done = true
+	tt.Frame()
+	word, ok := tt.Find("Bunny")
+	if !ok || word.W <= 0 || word.H <= 0 {
+		t.Fatalf("definition started scrolled out of view after thinking: %+v (found=%v)", word, ok)
+	}
+	meaning, ok := tt.Find("rabbit; bunny (diminutive of rabbit)")
+	if !ok || meaning.W <= 0 || meaning.H <= 0 || meaning.Y <= word.Y || meaning.Y+meaning.H > 260 {
+		t.Fatalf("definition was displaced after thinking: word=%+v meaning=%+v (found=%v)", word, meaning, ok)
+	}
+}

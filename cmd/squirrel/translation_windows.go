@@ -491,9 +491,9 @@ func (s *translation) result(c *ui.Context) {
 			if s.text == "" {
 				return
 			} else if s.done {
-				markdown.View(c, s.text, &s.md)
+				markdown.View(c, markdownWithLineBreaks(s.text), &s.md)
 			} else {
-				markdown.Stream(c, s.text, &s.md)
+				markdown.Stream(c, markdownWithLineBreaks(s.text), &s.md)
 			}
 		})
 		return
@@ -501,6 +501,63 @@ func (s *translation) result(c *ui.Context) {
 	if !s.done && s.answerStarted {
 		thinkingStatus(c, tr("正在生成释义"))
 	}
+}
+
+// markdownWithLineBreaks turns single line endings outside code blocks into
+// Markdown hard breaks, so plain model output keeps its paragraph line
+// structure instead of joining lines into one paragraph.
+func markdownWithLineBreaks(src string) string {
+	if !strings.ContainsAny(src, "\r\n") {
+		return src
+	}
+	src = strings.ReplaceAll(src, "\r\n", "\n")
+	src = strings.ReplaceAll(src, "\r", "\n")
+	lines := strings.Split(src, "\n")
+	var b strings.Builder
+	b.Grow(len(src) + len(lines)*2)
+	var fenceChar byte
+	fenceLen := 0
+	mathBlock := false
+	for i, line := range lines {
+		trimmed := strings.TrimSpace(line)
+		if fenceChar != 0 {
+			b.WriteString(line)
+			if n := strings.Count(trimmed, string(fenceChar)); n >= fenceLen && strings.Trim(trimmed, string(fenceChar)) == "" {
+				fenceChar, fenceLen = 0, 0
+			}
+		} else if c, n := markdownFence(trimmed); n > 0 {
+			fenceChar, fenceLen = c, n
+			b.WriteString(line)
+		} else if trimmed == "$$" {
+			mathBlock = !mathBlock
+			b.WriteString(line)
+		} else if !mathBlock && trimmed != "" && i < len(lines)-1 && !strings.HasSuffix(line, "  ") && !strings.HasSuffix(line, "\\") &&
+			!strings.HasPrefix(line, "    ") && !strings.HasPrefix(line, "\t") {
+			b.WriteString(strings.TrimRight(line, " \t"))
+			b.WriteString("  ")
+		} else {
+			b.WriteString(line)
+		}
+		if i < len(lines)-1 {
+			b.WriteByte('\n')
+		}
+	}
+	return b.String()
+}
+
+func markdownFence(trimmed string) (byte, int) {
+	if len(trimmed) < 3 || trimmed[0] != '`' && trimmed[0] != '~' {
+		return 0, 0
+	}
+	c := trimmed[0]
+	n := 0
+	for n < len(trimmed) && trimmed[n] == c {
+		n++
+	}
+	if n < 3 {
+		return 0, 0
+	}
+	return c, n
 }
 
 func (s *translation) sourceTarget() string {

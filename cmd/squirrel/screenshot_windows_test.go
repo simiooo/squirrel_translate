@@ -391,3 +391,15 @@ func TestScreenshotResultAfterThinkingStartsAtTop(t *testing.T) {
 		t.Fatal("result list stayed scrolled to the end after thinking")
 	}
 }
+
+func TestScreenshotResultRendersLongTextLineBreaks(t *testing.T) {
+	s := &screenshotResult{done: true, cancel: func() {},
+		text: "第一行译文\n第二行译文\n第三行译文",
+		md:   markdown.Options{ShareSelection: true, Reveal: &markdown.Reveal{Unit: markdown.AtOnce, Fade: -1}}}
+	tt := ui.NewTester(s.view, 360, 200)
+	r, ok := tt.Find("第一行译文\n第二行译文\n第三行译文")
+	rowH := metric("Type/Reading") * uiSpacing.Translation.BodyLineHeight
+	if !ok || r.H <= 2.5*rowH {
+		t.Fatalf("single newlines were collapsed instead of rendered as lines: %+v (found=%v)", r, ok)
+	}
+}
