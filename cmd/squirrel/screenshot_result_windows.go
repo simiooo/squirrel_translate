@@ -157,25 +157,15 @@ func (a *application) openImageTranslation(pngBytes, contextPNG []byte, bounds c
 				s.window.Invalidate()
 			}
 		},
-		OnBoundsChanged: func(r core.Rect) {
-			if s.closed {
-				return
-			}
-			a.savePopupBounds("screenshot", r)
-		},
 	})
 	s.unsub = append(s.unsub,
 		w.OnFocus(func() { s.activated = true }),
 		w.OnClosed(s.release),
 	)
-	if a.cfg.RememberPopupPosition && a.windowState.ScreenshotPopup != nil {
-		native.PlaceRemembered(hwnd, *a.windowState.ScreenshotPopup, a.openPopupBounds(hwnd))
-	} else {
-		native.Place(hwnd, bounds, width, height)
-		if placed, ok := native.WindowBounds(hwnd); ok {
-			if occ := a.openPopupBounds(hwnd); len(occ) > 0 {
-				native.PlaceRemembered(hwnd, placed, occ)
-			}
+	native.PlaceCentered(hwnd, bounds, width, height)
+	if placed, ok := native.WindowBounds(hwnd); ok {
+		if occ := a.openPopupBounds(hwnd); len(occ) > 0 {
+			native.PlaceRemembered(hwnd, placed, occ)
 		}
 	}
 	w.Show()

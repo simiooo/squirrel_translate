@@ -450,8 +450,6 @@ func (a *application) savePopupBounds(kind string, r core.Rect) {
 	}
 	copy := r
 	switch kind {
-	case "screenshot":
-		a.windowState.ScreenshotPopup = &copy
 	case "translation":
 		a.windowState.TranslationPopup = &copy
 	default:
@@ -472,7 +470,7 @@ func (a *application) persistMainBounds() {
 			a.windowState.Main = &copy
 		}
 	}
-	if a.windowState.Main != nil || a.windowState.ScreenshotPopup != nil || a.windowState.TranslationPopup != nil {
+	if a.windowState.Main != nil || a.windowState.TranslationPopup != nil {
 		_ = a.store.SaveWindowState(a.windowState)
 	}
 }

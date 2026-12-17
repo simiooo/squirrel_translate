@@ -15,6 +15,17 @@ func Place(anchor, work Rect, width, height, gap int) Rect {
 	return Rect{x, y, width, height}
 }
 
+// PlaceCentered works like Place but centers the popup horizontally on the
+// anchor, keeping it visually attached to the selection instead of left-aligned
+// to the anchor's edge.
+func PlaceCentered(anchor, work Rect, width, height, gap int) Rect {
+	r := Place(anchor, work, width, height, gap)
+	x := anchor.X + (anchor.Width-r.Width)/2
+	x = max(work.X, min(x, work.X+work.Width-r.Width))
+	r.X = x
+	return r
+}
+
 // PlaceRemembered restores saved physical bounds clamped to work, cascading
 // away from any already-open windows occupying the same top-left slot so
 // multiple floating windows remain visible side by side.

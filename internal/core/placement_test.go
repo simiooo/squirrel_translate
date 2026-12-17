@@ -2,6 +2,22 @@ package core
 
 import "testing"
 
+func TestPlaceCenteredAnchorsPopupToSelection(t *testing.T) {
+	work := Rect{X: 0, Y: 0, Width: 2560, Height: 1400}
+	anchor := Rect{X: 1200, Y: 500, Width: 400, Height: 120}
+	if got := PlaceCentered(anchor, work, 620, 360, 8); got != (Rect{X: 1090, Y: 628, Width: 620, Height: 360}) {
+		t.Fatalf("hovering popup should center under the selection, got %+v", got)
+	}
+	right := Rect{X: 2440, Y: 500, Width: 100, Height: 40}
+	if got := PlaceCentered(right, work, 620, 360, 8); got.X != work.Width-620 {
+		t.Fatalf("right-edge popup did not clamp inside work area: %+v", got)
+	}
+	bottom := Rect{X: 800, Y: 1250, Width: 400, Height: 120}
+	if got := PlaceCentered(bottom, work, 620, 360, 8); got.Y != 1250-360-8 {
+		t.Fatalf("bottom-edge popup did not flip above the selection: %+v", got)
+	}
+}
+
 func TestPlaceRememberedClampsAndCascadesMultiWindow(t *testing.T) {
 	work := Rect{X: 0, Y: 0, Width: 1920, Height: 1040}
 

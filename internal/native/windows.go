@@ -151,6 +151,11 @@ func Place(h uintptr, anchor core.Rect, width, height int) {
 	r := core.Place(anchor, work, int(float64(width)*scale), int(float64(height)*scale), int(8*scale))
 	SetBounds(h, r)
 }
+func PlaceCentered(h uintptr, anchor core.Rect, width, height int) {
+	work, scale := WorkArea(anchor.X, anchor.Y)
+	r := core.PlaceCentered(anchor, work, int(float64(width)*scale), int(float64(height)*scale), int(8*scale))
+	SetBounds(h, r)
+}
 func SetBounds(h uintptr, r core.Rect) {
 	procPosition.Call(h, 0, uintptr(r.X), uintptr(r.Y), uintptr(r.Width), uintptr(r.Height), 0x0010|0x0004)
 }

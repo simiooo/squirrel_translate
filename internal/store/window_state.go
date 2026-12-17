@@ -13,7 +13,6 @@ import (
 // monitor work areas on restore.
 type WindowState struct {
 	Main             *core.Rect `json:"main,omitempty"`
-	ScreenshotPopup  *core.Rect `json:"screenshot_popup,omitempty"`
 	TranslationPopup *core.Rect `json:"translation_popup,omitempty"`
 }
 
