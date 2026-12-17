@@ -69,6 +69,9 @@ func (a *application) settingsRail(c *ui.Context) {
 			button := settingsRailButton(c, tab.icon, tr(tab.label), tr("设置：")+tr(tab.label), i == a.settingsTab)
 			if button.Clicked() {
 				a.settingsTab = i
+				if i != 2 {
+					a.endShortcutRecording()
+				}
 				if i == 0 {
 					a.resetModelSettings()
 				}
@@ -356,11 +359,11 @@ func (a *application) translationSettingsPane(c *ui.Context) {
 
 func (a *application) shortcutSettingsPane(c *ui.Context) {
 	settingsRow(c, "keyboard", tr("全局快捷键"), func() {
-		a.settingsAdaptiveTextField(c, &a.draft.Shortcut, "Ctrl+Alt+T", tr("全局快捷键"), 160, 300,
+		a.shortcutRecordField(c, shortcutRecordSelection, &a.draft.Shortcut, "Ctrl+Alt+T", tr("全局快捷键"), 160, 300,
 			tr("划词翻译"))
 	})
 	settingsRow(c, "screenshot", tr("截图翻译快捷键"), func() {
-		a.settingsAdaptiveTextField(c, &a.draft.ScreenshotShortcut, "Ctrl+Alt+S", tr("截图翻译快捷键"), 160, 300,
+		a.shortcutRecordField(c, shortcutRecordScreenshot, &a.draft.ScreenshotShortcut, "Ctrl+Alt+S", tr("截图翻译快捷键"), 160, 300,
 			tr("留空可禁用截图翻译快捷键"))
 	})
 	settingsToggleRow(c, "power", tr("是否开机启动"), func() {

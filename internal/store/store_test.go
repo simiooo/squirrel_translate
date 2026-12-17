@@ -65,6 +65,21 @@ func TestCorruptVocabularyIsNeverOverwritten(t *testing.T) {
 		t.Fatal("destroyed original file")
 	}
 }
+func TestDisabledScreenshotShortcutSurvivesReload(t *testing.T) {
+	s, _ := New(t.TempDir())
+	c := core.DefaultConfig()
+	c.ScreenshotShortcut = ""
+	if err := s.SaveConfig(c); err != nil {
+		t.Fatal(err)
+	}
+	got, err := s.LoadConfig()
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got.ScreenshotShortcut != "" {
+		t.Fatalf("disabled screenshot shortcut restored to %q", got.ScreenshotShortcut)
+	}
+}
 func TestIncompleteSenseCannotBeSaved(t *testing.T) {
 	s, _ := New(t.TempDir())
 	e := sample()

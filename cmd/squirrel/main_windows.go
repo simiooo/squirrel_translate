@@ -119,12 +119,8 @@ func main() {
 		default:
 			close(a.stop)
 		}
-		if a.cfg.Shortcut != "" {
-			mygo.GlobalShortcut.Unregister(a.cfg.Shortcut)
-		}
-		if a.cfg.ScreenshotShortcut != "" {
-			mygo.GlobalShortcut.Unregister(a.cfg.ScreenshotShortcut)
-		}
+		a.unregisterShortcut(a.cfg.Shortcut)
+		a.unregisterShortcut(a.cfg.ScreenshotShortcut)
 		a.closeToolbar()
 		a.closeScreenshot()
 		a.persistMainBounds()
@@ -234,6 +230,9 @@ type application struct {
 	entries                                     []core.Entry
 	workspace                                   *translation
 	settingsTab                                 int
+	shortcutRecording                           string
+	shortcutsSuspended                          bool
+	shortcutHooks                               *shortcutHooks
 	selectedEntry                               string
 	vocabDetail                                 bool
 	trayHintShown                               bool

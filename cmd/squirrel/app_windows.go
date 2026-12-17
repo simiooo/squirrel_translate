@@ -48,20 +48,16 @@ func (a *application) setupTray() {
 }
 func trayIcon() []byte { return appIconPNG }
 func (a *application) registerShortcuts(oldSelection, oldScreenshot string) {
-	if oldSelection != "" {
-		mygo.GlobalShortcut.Unregister(oldSelection)
-	}
-	if oldScreenshot != "" {
-		mygo.GlobalShortcut.Unregister(oldScreenshot)
-	}
+	a.unregisterShortcut(oldSelection)
+	a.unregisterShortcut(oldScreenshot)
 	var errs []string
 	if a.cfg.Shortcut != "" {
-		if e := mygo.GlobalShortcut.Register(a.cfg.Shortcut, func() { a.capture(true) }); e != nil {
+		if e := a.registerShortcut(a.cfg.Shortcut, func() { a.capture(true) }); e != nil {
 			errs = append(errs, tr("划词翻译")+": "+e.Error())
 		}
 	}
 	if a.cfg.ScreenshotShortcut != "" {
-		if e := mygo.GlobalShortcut.Register(a.cfg.ScreenshotShortcut, func() { a.startScreenshot() }); e != nil {
+		if e := a.registerShortcut(a.cfg.ScreenshotShortcut, func() { a.startScreenshot() }); e != nil {
 			errs = append(errs, tr("截图翻译")+": "+e.Error())
 		}
 	}
@@ -290,6 +286,7 @@ func formRow(c *ui.Context, label string, content func()) {
 	})
 }
 func (a *application) saveSettings() {
+	a.endShortcutRecording()
 	// The provider and model forms keep isolated drafts. Saving while a form is
 	// open must either apply that form or fail; never report success while the
 	// visible edits are still outside the configuration.
@@ -322,18 +319,18 @@ func (a *application) saveSettings() {
 	var registered []string
 	rollbackShortcuts := func() {
 		for _, sc := range registered {
-			mygo.GlobalShortcut.Unregister(sc)
+			a.unregisterShortcut(sc)
 		}
 	}
 	if oldSel != a.draft.Shortcut {
-		if e := mygo.GlobalShortcut.Register(a.draft.Shortcut, func() { a.capture(true) }); e != nil {
+		if e := a.registerShortcut(a.draft.Shortcut, func() { a.capture(true) }); e != nil {
 			a.status = tr("快捷键不可用：") + e.Error()
 			return
 		}
 		registered = append(registered, a.draft.Shortcut)
 	}
 	if oldShot != a.draft.ScreenshotShortcut && a.draft.ScreenshotShortcut != "" {
-		if e := mygo.GlobalShortcut.Register(a.draft.ScreenshotShortcut, func() { a.startScreenshot() }); e != nil {
+		if e := a.registerShortcut(a.draft.ScreenshotShortcut, func() { a.startScreenshot() }); e != nil {
 			rollbackShortcuts()
 			a.status = tr("快捷键不可用：") + e.Error()
 			return
@@ -379,11 +376,11 @@ func (a *application) saveSettings() {
 		}
 		return
 	}
-	if oldSel != a.draft.Shortcut && oldSel != "" {
-		mygo.GlobalShortcut.Unregister(oldSel)
+	if oldSel != a.draft.Shortcut {
+		a.unregisterShortcut(oldSel)
 	}
-	if oldShot != a.draft.ScreenshotShortcut && oldShot != "" {
-		mygo.GlobalShortcut.Unregister(oldShot)
+	if oldShot != a.draft.ScreenshotShortcut {
+		a.unregisterShortcut(oldShot)
 	}
 	a.cfg = a.draft.Clone()
 	if a.keys == nil {

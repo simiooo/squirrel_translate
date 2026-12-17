@@ -215,6 +215,7 @@
   "频率惩罚需要在 -2–2 之间": "Frequency penalty must be between -2 and 2",
   "思考等级无效": "Invalid reasoning effort",
   "请检查必填配置及超时范围（10–600 秒）：%w": "Check required settings and timeout (10–600 seconds): %w",
+  "请按下快捷键…": "Press shortcut…",
   "接口地址必须是 http(s) 基础地址，不含用户名、查询参数或锚点": "The endpoint must be an HTTP(S) base URL without credentials, query or fragment",
   "首选语言与第二语言需要不同": "Preferred and second languages must differ",
   "打开": "Open",

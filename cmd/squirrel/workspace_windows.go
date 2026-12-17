@@ -24,6 +24,9 @@ type inputImage struct {
 }
 
 func (a *application) view(c *ui.Context) {
+	if a.shortcutRecording != "" && (a.tab != 2 || a.settingsTab != 2) {
+		a.endShortcutRecording()
+	}
 	if !a.navInitialized {
 		a.navProgress = 1
 		a.navInitialized = true

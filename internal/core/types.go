@@ -21,7 +21,7 @@ type Config struct {
 	PrimaryLanguage       string     `json:"primary_language" validate:"required"`
 	SecondaryLanguage     string     `json:"secondary_language" validate:"required"`
 	Shortcut              string     `json:"shortcut" validate:"required"`
-	ScreenshotShortcut    string     `json:"screenshot_shortcut,omitempty"`
+	ScreenshotShortcut    string     `json:"screenshot_shortcut"`
 	TimeoutSeconds        int        `json:"timeout_seconds" validate:"min=10,max=600"`
 	IncludeContext        bool       `json:"include_context"`
 	AutoCapture           bool       `json:"auto_capture"`
