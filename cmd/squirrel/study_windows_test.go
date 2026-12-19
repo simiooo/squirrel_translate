@@ -189,6 +189,18 @@ func TestStudyHomeAndChoiceFeedbackFlow(t *testing.T) {
 	if next.Kind != service.ExerciseChoiceMeaning && next.Kind != service.ExerciseChoiceWord {
 		t.Fatalf("unexpected next exercise %+v", next)
 	}
+	if err := tt.Click(next.Options[next.Answer]); err != nil {
+		t.Fatal(err)
+	}
+	tt.Frame()
+	if err := tt.Click(tr("检查")); err != nil {
+		t.Fatal(err)
+	}
+	tt.Frame()
+	if !a.study.checked || !a.study.correct {
+		t.Fatalf("correct answer state checked=%v correct=%v", a.study.checked, a.study.correct)
+	}
+	saveStudyPreview(t, tt, "04b-choice-correct")
 }
 
 func TestStudyRecallAndCompletion(t *testing.T) {
