@@ -14,7 +14,7 @@ import (
 )
 
 const screenshotMaxEdge = 2560
-const screenshotContextMaxEdge = 2048
+const screenshotContextMaxEdge = 2560
 
 type screenshotOverlay struct {
 	app          *application
@@ -122,7 +122,8 @@ func (ov *screenshotOverlay) commit(viewW, viewH float32) {
 	pngBytes, clamped, err := native.CropScreenshotPNG(ov.raw, ov.screenBounds, region, screenshotMaxEdge)
 	var contextPNG []byte
 	if err == nil {
-		contextRegion := native.ExpandedCaptureRegion(clamped, ov.screenBounds)
+		monitor, _ := native.WorkArea(clamped.X+clamped.Width/2, clamped.Y+clamped.Height/2)
+		contextRegion := native.ExpandedCaptureRegion(clamped, ov.screenBounds, monitor)
 		if contextRegion != clamped {
 			if context, _, contextErr := native.CropScreenshotPNG(ov.raw, ov.screenBounds, contextRegion, screenshotContextMaxEdge); contextErr == nil {
 				contextPNG = context

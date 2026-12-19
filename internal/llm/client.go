@@ -46,8 +46,11 @@ func Stream(ctx context.Context, req Request, emit Emit) error {
 	if err != nil {
 		return err
 	}
-	if core.HasImage(req.Selection) && !model.Vision {
-		return fmt.Errorf("%s", i18n.T("当前模型不支持图片输入，请在模型设置中启用或切换模型"))
+	if core.HasImage(req.Selection) {
+		if !model.Vision {
+			return fmt.Errorf("%s", i18n.T("当前模型不支持图片输入，请在模型设置中启用或切换模型"))
+		}
+		req.Selection = fitVisionSelection(req.Selection)
 	}
 	ctx, cancel := context.WithTimeout(ctx, time.Duration(req.Config.TimeoutSeconds)*time.Second)
 	defer cancel()

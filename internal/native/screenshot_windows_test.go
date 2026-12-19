@@ -73,25 +73,37 @@ func TestCropScreenshotPNGCropsDownscalesAndRejectsTinyRegions(t *testing.T) {
 	}
 }
 
-func TestExpandedCaptureRegionAddsBoundedContext(t *testing.T) {
+func TestExpandedCaptureRegionUsesMonitorWorkArea(t *testing.T) {
 	screen := core.Rect{X: -1920, Y: 0, Width: 3840, Height: 1080}
+	leftMonitor := core.Rect{X: -1920, Y: 0, Width: 1920, Height: 1040}
 	region := core.Rect{X: -1000, Y: 400, Width: 200, Height: 40}
-	got := ExpandedCaptureRegion(region, screen)
-	if got.Width <= region.Width || got.Height <= region.Height {
-		t.Fatalf("context region did not expand the selection: %+v", got)
+	got := ExpandedCaptureRegion(region, screen, leftMonitor)
+	if got != leftMonitor {
+		t.Fatalf("context region did not expand to the monitor work area: %+v", got)
 	}
 	if got.X > region.X || got.Y > region.Y ||
 		got.X+got.Width < region.X+region.Width || got.Y+got.Height < region.Y+region.Height {
 		t.Fatalf("context region does not contain the selection: %+v", got)
 	}
 
-	// A selection touching every screen edge can only be as large as the screen.
+	// A selection crossing past the work area still stays inside the context.
+	taskbarSelection := core.Rect{X: -1200, Y: 1020, Width: 200, Height: 60}
+	got = ExpandedCaptureRegion(taskbarSelection, screen, leftMonitor)
+	if got.Y+got.Height < taskbarSelection.Y+taskbarSelection.Height {
+		t.Fatalf("context region clipped away the selection: %+v", got)
+	}
+
+	// A full-screen selection can only be as large as the screen.
 	edge := core.Rect{X: -1920, Y: 0, Width: 3840, Height: 1080}
-	if got := ExpandedCaptureRegion(edge, screen); got != screen {
+	if got := ExpandedCaptureRegion(edge, screen, core.Rect{}); got != screen {
 		t.Fatalf("full-screen selection expanded past the screen: %+v", got)
 	}
+	// An empty monitor bounds falls back to the screen bounds.
+	if got := ExpandedCaptureRegion(region, screen, core.Rect{}); got != screen {
+		t.Fatalf("missing monitor bounds did not fall back to the screen: %+v", got)
+	}
 	// Selections outside the screen are clamped rather than producing negative sizes.
-	if got := ExpandedCaptureRegion(core.Rect{X: 5000, Y: 5000, Width: 10, Height: 10}, screen); got.Width < 0 || got.Height < 0 {
+	if got := ExpandedCaptureRegion(core.Rect{X: 5000, Y: 5000, Width: 10, Height: 10}, screen, leftMonitor); got.Width < 0 || got.Height < 0 {
 		t.Fatalf("off-screen selection produced an invalid region: %+v", got)
 	}
 }

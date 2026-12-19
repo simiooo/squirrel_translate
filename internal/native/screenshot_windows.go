@@ -199,11 +199,11 @@ func MapOverlayRegion(x0, y0, x1, y1, viewW, viewH float32, screenBounds core.Re
 	}
 }
 
-// ExpandedCaptureRegion makes a wider context crop around the selected
-// region. The padding is proportional to the selection, with a minimum that
-// keeps nearby lines visible and a maximum that avoids paying for the whole
-// screen. The result always stays inside screenBounds and contains region.
-func ExpandedCaptureRegion(region, screenBounds core.Rect) core.Rect {
+// ExpandedCaptureRegion returns the wider context crop around the selected
+// region: the monitor's work area, clamped to screenBounds and always
+// containing the selection. Pass the monitor work area the selection sits on;
+// an empty monitor falls back to the virtual screen bounds.
+func ExpandedCaptureRegion(region, screenBounds, monitorBounds core.Rect) core.Rect {
 	if region.Width <= 0 || region.Height <= 0 || screenBounds.Width <= 0 || screenBounds.Height <= 0 {
 		return region
 	}
@@ -213,14 +213,22 @@ func ExpandedCaptureRegion(region, screenBounds core.Rect) core.Rect {
 	if x1 <= x0 || y1 <= y0 {
 		return region
 	}
-	width, height := x1-x0, y1-y0
-	padX := max(120, min(480, width/2))
-	padY := max(120, min(360, height/2))
+	context := screenBounds
+	if monitorBounds.Width > 0 && monitorBounds.Height > 0 {
+		mx0, my0 := max(monitorBounds.X, screenBounds.X), max(monitorBounds.Y, screenBounds.Y)
+		mx1 := min(monitorBounds.X+monitorBounds.Width, screenBounds.X+screenBounds.Width)
+		my1 := min(monitorBounds.Y+monitorBounds.Height, screenBounds.Y+screenBounds.Height)
+		if mx1 > mx0 && my1 > my0 {
+			context = core.Rect{X: mx0, Y: my0, Width: mx1 - mx0, Height: my1 - my0}
+		}
+	}
+	left, top := min(context.X, x0), min(context.Y, y0)
+	right, bottom := max(context.X+context.Width, x1), max(context.Y+context.Height, y1)
 	return core.Rect{
-		X:      max(screenBounds.X, x0-padX),
-		Y:      max(screenBounds.Y, y0-padY),
-		Width:  min(screenBounds.X+screenBounds.Width, x1+padX) - max(screenBounds.X, x0-padX),
-		Height: min(screenBounds.Y+screenBounds.Height, y1+padY) - max(screenBounds.Y, y0-padY),
+		X:      max(screenBounds.X, left),
+		Y:      max(screenBounds.Y, top),
+		Width:  min(screenBounds.X+screenBounds.Width, right) - max(screenBounds.X, left),
+		Height: min(screenBounds.Y+screenBounds.Height, bottom) - max(screenBounds.Y, top),
 	}
 }
 
