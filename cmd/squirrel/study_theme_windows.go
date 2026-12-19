@@ -73,21 +73,21 @@ var lightStudyPalette = studyPalette{
 	MintInk:    ui.Hex("#35530A"),
 	OnMint:     studyOnColor("#B5E61D", "#111014"),
 
-	Coral:       ui.Hex("#FF4D79"),
+	Coral:       ui.Hex("#DC2859"),
 	CoralSoft:   ui.Hex("#FFF0F5"),
 	CoralBorder: ui.Hex("#FFB6C8"),
 	CoralInk:    ui.Hex("#A1103D"),
-	OnCoral:     studyOnColor("#FF4D79", "#111014"),
+	OnCoral:     studyOnColor("#DC2859", "#111014"),
 
 	Amber:     ui.Hex("#FFB21E"),
 	AmberSoft: ui.Hex("#FFF6DC"),
 	AmberInk:  ui.Hex("#7C4B00"),
 	OnAmber:   studyOnColor("#FFB21E", "#111014"),
 
-	Sky:     ui.Hex("#009FB0"),
+	Sky:     ui.Hex("#007F8E"),
 	SkySoft: ui.Hex("#E4FAFC"),
 	SkyInk:  ui.Hex("#00525B"),
-	OnSky:   studyOnColor("#009FB0", "#111014"),
+	OnSky:   studyOnColor("#007F8E", "#111014"),
 
 	Card:       ui.Hex("#FFFDF8"),
 	CardBorder: ui.Hex("#E4DDEC"),
