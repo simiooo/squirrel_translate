@@ -160,15 +160,11 @@ func TestStudyHomeAndChoiceFeedbackFlow(t *testing.T) {
 		t.Fatal(err)
 	}
 	tt.Frame()
-	if a.study.selected != wrong {
-		t.Fatalf("selected = %d, want %d", a.study.selected, wrong)
+	if a.study.selected != wrong || !a.study.checked || a.study.correct {
+		t.Fatalf("wrong option should check immediately: selected=%d checked=%v correct=%v", a.study.selected, a.study.checked, a.study.correct)
 	}
-	if err := tt.Click(tr("检查")); err != nil {
-		t.Fatal(err)
-	}
-	tt.Frame()
-	if !a.study.checked || a.study.correct {
-		t.Fatalf("wrong answer state checked=%v correct=%v", a.study.checked, a.study.correct)
+	if tt.HasText(tr("检查")) {
+		t.Fatal("choice should not need a separate check button")
 	}
 	if !tt.HasText(tr("正确答案：") + ex.Options[ex.Answer]) {
 		t.Fatal("wrong-answer feedback missing correct option")
@@ -193,14 +189,110 @@ func TestStudyHomeAndChoiceFeedbackFlow(t *testing.T) {
 		t.Fatal(err)
 	}
 	tt.Frame()
-	if err := tt.Click(tr("检查")); err != nil {
-		t.Fatal(err)
-	}
-	tt.Frame()
 	if !a.study.checked || !a.study.correct {
 		t.Fatalf("correct answer state checked=%v correct=%v", a.study.checked, a.study.correct)
 	}
 	saveStudyPreview(t, tt, "04b-choice-correct")
+}
+
+func TestStudyKeyboardShortcuts(t *testing.T) {
+	a, _ := studyTestApplication(t, studyWords(), 2)
+	tt := ui.NewTester(a.view, 1040, 704)
+	if err := tt.Click(tr("开始学习")); err != nil {
+		t.Fatal(err)
+	}
+	tt.Frame()
+	tt.Key(0, ui.KeyE)
+	tt.Frame()
+	if !a.study.meaningShown {
+		t.Fatal("E should reveal the intro meaning")
+	}
+	tt.Key(0, ui.KeyE)
+	tt.Frame()
+	if a.study.meaningShown {
+		t.Fatal("E should hide the intro meaning again")
+	}
+	tt.Key(0, ui.KeyEnter)
+	tt.Frame()
+	ex := a.study.current()
+	if ex.Kind != service.ExerciseChoiceMeaning && ex.Kind != service.ExerciseChoiceWord {
+		t.Fatalf("Enter on intro should start the first choice, got %+v", ex)
+	}
+	tt.Key(0, ui.KeyA+ui.Key(ex.Answer))
+	tt.Frame()
+	if !a.study.checked || !a.study.correct {
+		t.Fatalf("answer letter should check immediately: checked=%v correct=%v", a.study.checked, a.study.correct)
+	}
+	tt.Key(0, ui.KeyEnter)
+	tt.Frame()
+	if a.study.answered != 2 {
+		t.Fatalf("Enter on feedback should continue: answered=%d", a.study.answered)
+	}
+	next := a.study.current()
+	if next.Kind != service.ExerciseChoiceMeaning && next.Kind != service.ExerciseChoiceWord {
+		t.Fatalf("expected second choice, got %+v", next)
+	}
+	tt.Key(0, ui.Key1+ui.Key(next.Answer))
+	tt.Frame()
+	if !a.study.checked || !a.study.correct {
+		t.Fatalf("number key should check immediately: checked=%v correct=%v", a.study.checked, a.study.correct)
+	}
+	tt.Key(0, ui.KeySpace)
+	tt.Frame()
+	if a.study.answered != 3 {
+		t.Fatalf("Space on feedback should continue: answered=%d", a.study.answered)
+	}
+	if a.study.current().Kind != service.ExerciseIntro {
+		t.Fatalf("expected next word intro, got %+v", a.study.current())
+	}
+	tt.Key(0, ui.KeyEscape)
+	tt.Frame()
+	if a.study.active {
+		t.Fatal("Escape should exit the study session")
+	}
+}
+
+func TestStudyRecallKeyboardShortcuts(t *testing.T) {
+	a, _ := studyTestApplication(t, map[string]string{"solo": "独自的"}, 1)
+	tt := ui.NewTester(a.view, 1040, 704)
+	if err := tt.Click(tr("开始学习")); err != nil {
+		t.Fatal(err)
+	}
+	tt.Frame()
+	tt.Key(0, ui.KeyEnter)
+	tt.Frame()
+	ex := a.study.current()
+	if ex.Kind != service.ExerciseRecall {
+		t.Fatalf("expected recall exercise, got %+v", ex)
+	}
+	if a.study.meaningShown {
+		t.Fatal("recall should start masked")
+	}
+	tt.Key(0, ui.KeySpace)
+	tt.Frame()
+	if !a.study.meaningShown || !tt.HasText(ex.Meaning) {
+		t.Fatal("Space should reveal the recall meaning")
+	}
+	good := -1
+	for i, preview := range ex.Previews {
+		if preview.Rating == "good" {
+			good = i
+			break
+		}
+	}
+	if good < 0 {
+		t.Fatalf("recall previews missing good rating: %+v", ex.Previews)
+	}
+	tt.Key(0, ui.Key1+ui.Key(good))
+	tt.Frame()
+	if !a.study.finished || !tt.HasText(tr("今日学习完成！")) {
+		t.Fatal("number key should rate recall and show the summary")
+	}
+	tt.Key(0, ui.KeyEnter)
+	tt.Frame()
+	if a.study.active || !tt.HasText(tr("今日任务完成")) {
+		t.Fatal("Enter on summary should return to the completed home")
+	}
 }
 
 func TestStudyRecallAndCompletion(t *testing.T) {
@@ -336,12 +428,8 @@ func finishStudyRound(t *testing.T, a *application, tt *ui.Tester) {
 				t.Fatal(err)
 			}
 			tt.Frame()
-			if err := tt.Click(tr("检查")); err != nil {
-				t.Fatal(err)
-			}
-			tt.Frame()
-			if !a.study.correct {
-				t.Fatalf("expected correct answer for %+v", ex)
+			if !a.study.checked || !a.study.correct {
+				t.Fatalf("expected immediate correct check for %+v", ex)
 			}
 			if err := tt.Click(tr("继续")); err != nil {
 				t.Fatal(err)

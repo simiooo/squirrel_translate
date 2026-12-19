@@ -34,6 +34,35 @@ type studyState struct {
 	startedAt    time.Time
 }
 
+type studyPhase int
+
+const (
+	studyPhaseIntro studyPhase = iota
+	studyPhaseChoose
+	studyPhaseFeedback
+	studyPhaseRecallReveal
+	studyPhaseRecallRate
+)
+
+func (s *studyState) phase(ex service.StudyExercise) studyPhase {
+	switch ex.Kind {
+	case service.ExerciseIntro:
+		return studyPhaseIntro
+	case service.ExerciseChoiceMeaning, service.ExerciseChoiceWord:
+		if s.checked {
+			return studyPhaseFeedback
+		}
+		return studyPhaseChoose
+	case service.ExerciseRecall:
+		if s.meaningShown {
+			return studyPhaseRecallRate
+		}
+		return studyPhaseRecallReveal
+	default:
+		return studyPhaseChoose
+	}
+}
+
 func (s *studyState) current() service.StudyExercise {
 	if len(s.queue) == 0 {
 		return service.StudyExercise{}
@@ -163,6 +192,71 @@ func (a *application) studyCheck(ex service.StudyExercise) {
 		a.study.queue = append(a.study.queue, ex)
 	}
 	a.refreshEntries()
+}
+
+func (a *application) studyChooseOption(ex service.StudyExercise, index int) {
+	if a.study.phase(ex) != studyPhaseChoose || index < 0 || index >= len(ex.Options) {
+		return
+	}
+	a.study.selected = index
+	a.studyCheck(ex)
+}
+
+func (a *application) studyKeys(c *ui.Context, ex service.StudyExercise) bool {
+	switch a.study.phase(ex) {
+	case studyPhaseIntro:
+		enter := c.Shortcut(0, ui.KeyEnter)
+		space := c.Shortcut(0, ui.KeySpace)
+		reveal := c.Shortcut(0, ui.KeyE)
+		if enter || space {
+			a.studyAdvance()
+			return true
+		}
+		if reveal {
+			a.study.meaningShown = !a.study.meaningShown
+			return true
+		}
+	case studyPhaseChoose:
+		hit := -1
+		for i := range ex.Options {
+			letter := c.Shortcut(0, ui.KeyA+ui.Key(i))
+			digit := c.Shortcut(0, ui.Key1+ui.Key(i))
+			if (letter || digit) && hit < 0 {
+				hit = i
+			}
+		}
+		if hit >= 0 {
+			a.studyChooseOption(ex, hit)
+			return true
+		}
+	case studyPhaseFeedback:
+		enter := c.Shortcut(0, ui.KeyEnter)
+		space := c.Shortcut(0, ui.KeySpace)
+		if enter || space {
+			a.studyAdvance()
+			return true
+		}
+	case studyPhaseRecallReveal:
+		space := c.Shortcut(0, ui.KeySpace)
+		enter := c.Shortcut(0, ui.KeyEnter)
+		reveal := c.Shortcut(0, ui.KeyE)
+		if space || enter || reveal {
+			a.study.meaningShown = true
+			return true
+		}
+	case studyPhaseRecallRate:
+		hit := ""
+		for i, preview := range ex.Previews {
+			if c.Shortcut(0, ui.Key1+ui.Key(i)) && hit == "" {
+				hit = preview.Rating
+			}
+		}
+		if hit != "" {
+			a.studyRateRecall(ex, hit)
+			return true
+		}
+	}
+	return false
 }
 
 func (a *application) studyRateRecall(ex service.StudyExercise, ratingName string) {
@@ -399,6 +493,10 @@ func studySpring(bounce float32) ui.Animation {
 }
 
 func studyPrimaryButton(c *ui.Context, label, icon string, disabled bool) ui.Element {
+	return studyPrimaryButtonKey(c, label, icon, "", disabled, false)
+}
+
+func studyPrimaryButtonKey(c *ui.Context, label, icon, shortcut string, disabled, keepFocus bool) ui.Element {
 	p := studyColors(c)
 	radius := studyRadius()
 	height := metric("Space/48")
@@ -436,6 +534,11 @@ func studyPrimaryButton(c *ui.Context, label, icon string, disabled bool) ui.Ele
 				iconBox.AnimatePose(ui.Pose{X: nudge}, ui.Snappy)
 			}
 			ui.Text(c, label).FontSize(metric("Type/Reading")).FontWeight(700).TextColor(color).SingleLine()
+			if shortcut != "" {
+				ui.Row(c).Padding(2, metric("Space/8")).Radius(studyChipRadius()).Background(color.Alpha(.18)).Children(func() {
+					ui.Text(c, shortcut).FontSize(metric("Type/Caption")).FontWeight(700).TextColor(color).SingleLine()
+				})
+			}
 		})
 	})
 	pose := ui.Pose{}
@@ -448,7 +551,23 @@ func studyPrimaryButton(c *ui.Context, label, icon string, disabled bool) ui.Ele
 			pose.Y = -1
 		}
 	}
-	return b.AnimatePose(pose, studySpring(.22))
+	b = b.AnimatePose(pose, studySpring(.22))
+	if keepFocus {
+		b = b.Focus(ui.FocusOptions{PreventScroll: true})
+	}
+	return b
+}
+
+func studyKeyHint(c *ui.Context, text string) ui.Element {
+	p := studyColors(c)
+	row := ui.Row(c).Justify(ui.Center).AlignItems(ui.Center).Gap(metric("Space/8")).MinHeight(metric("Space/48"))
+	row.Children(func() {
+		ui.Box(c).Size(metric("Space/16"), metric("Space/16")).Shrink(0).Draw(func(pnt *ui.Painter, r ui.Rect) {
+			drawIcon(pnt, r, "keyboard", p.InkMuted)
+		})
+		ui.Text(c, text).FontSize(metric("Type/Caption")).TextColor(p.InkMuted).TextAlign(ui.Center)
+	})
+	return row
 }
 
 func studyIconButton(c *ui.Context, icon, label string, size ...float32) ui.Element {
@@ -1113,9 +1232,37 @@ func (a *application) studySession(c *ui.Context) {
 	if contentW < 160 {
 		contentW = 160
 	}
-	if a.study.finished {
-		a.studySummary(c, contentW)
+	if c.Shortcut(0, ui.KeyEscape) {
+		a.exitStudy()
+		a.studyHome(c)
 		return
+	}
+	if a.study.finished {
+		if a.studySummaryKeys(c) {
+			if !a.study.active {
+				a.studyHome(c)
+				return
+			}
+			if a.study.finished {
+				a.studySummary(c, contentW)
+				return
+			}
+		} else {
+			a.studySummary(c, contentW)
+			return
+		}
+	} else {
+		ex := a.study.current()
+		if a.studyKeys(c, ex) {
+			if !a.study.active {
+				a.studyHome(c)
+				return
+			}
+			if a.study.finished {
+				a.studySummary(c, contentW)
+				return
+			}
+		}
 	}
 	p := studyColors(c)
 	ex := a.study.current()
@@ -1209,8 +1356,8 @@ func (a *application) studyChoice(c *ui.Context, ex service.StudyExercise, conte
 			option := ex.Options[index]
 			key := fmt.Sprintf("study-option-%s-%s-%d", ex.EntryID, ex.Kind, index)
 			b := studyOptionButton(c, key, index, option, a.study.selected == index, a.study.checked, index == ex.Answer, wideOptions)
-			if b.Clicked() && !a.study.checked {
-				a.study.selected = index
+			if b.Clicked() {
+				a.studyChooseOption(ex, index)
 			}
 			return b
 		}
@@ -1276,33 +1423,42 @@ func (a *application) studyRecall(c *ui.Context, ex service.StudyExercise) {
 
 func (a *application) studyFooter(c *ui.Context, ex service.StudyExercise) {
 	p := studyColors(c)
-	switch ex.Kind {
-	case service.ExerciseIntro:
-		btn := studyPrimaryButton(c, tr("开始练习"), "arrow", false)
+	switch a.study.phase(ex) {
+	case studyPhaseIntro:
+		btn := studyPrimaryButtonKey(c, tr("开始练习"), "arrow", "Enter", false, false)
 		if btn.Clicked() {
 			a.studyAdvance()
 		}
-	case service.ExerciseChoiceMeaning, service.ExerciseChoiceWord:
-		if a.study.checked {
-			btn := studyPrimaryButton(c, tr("继续"), "arrow", false)
-			if btn.Clicked() {
-				a.studyAdvance()
-			}
-		} else {
-			btn := studyPrimaryButton(c, tr("检查"), "check", a.study.selected < 0)
-			if btn.Clicked() && a.study.selected >= 0 {
-				a.studyCheck(ex)
-			}
+		studyKeyHint(c, tr("按 E 显示或隐藏释义"))
+	case studyPhaseChoose:
+		studyKeyHint(c, tr("按 A–D 或 1–4 选择答案"))
+	case studyPhaseFeedback:
+		btn := studyPrimaryButtonKey(c, tr("继续"), "arrow", "Enter", false, true)
+		if btn.Clicked() {
+			a.studyAdvance()
 		}
-	case service.ExerciseRecall:
-		if a.study.meaningShown {
-			ui.Text(c, tr("根据回忆的难易程度选择")).FontSize(metric("Type/Body")).
-				TextColor(p.InkMuted).TextAlign(ui.Center)
-		} else {
-			ui.Text(c, tr("点击眼睛查看释义")).FontSize(metric("Type/Body")).
-				TextColor(p.InkMuted).TextAlign(ui.Center)
-		}
+	case studyPhaseRecallReveal:
+		studyKeyHint(c, tr("按空格或 Enter 显示释义"))
+	case studyPhaseRecallRate:
+		ui.Text(c, tr("根据回忆的难易程度选择")).FontSize(metric("Type/Body")).
+			TextColor(p.InkMuted).TextAlign(ui.Center)
+		studyKeyHint(c, tr("按 1–4 评分"))
 	}
+}
+
+func (a *application) studySummaryKeys(c *ui.Context) bool {
+	enter := c.Shortcut(0, ui.KeyEnter)
+	space := c.Shortcut(0, ui.KeySpace)
+	if !enter && !space {
+		return false
+	}
+	a.study = studyState{selected: -1}
+	if a.overview.Total > 0 {
+		a.startStudy()
+	} else {
+		a.loadReview()
+	}
+	return true
 }
 
 func (a *application) studySummary(c *ui.Context, contentW float32) {
@@ -1394,7 +1550,7 @@ func (a *application) studySummary(c *ui.Context, contentW float32) {
 				if remaining := a.overview.Total; remaining > 0 {
 					ui.Text(c, fmt.Sprintf(tr("今日还剩 %d 个词，休息一下或继续下一轮都可以。"), remaining)).
 						FontSize(metric("Type/Body")).TextColor(p.InkMuted).TextAlign(ui.Center)
-					btn := studyPrimaryButton(c, tr("再来一轮"), "arrow", false)
+					btn := studyPrimaryButtonKey(c, tr("再来一轮"), "arrow", "Enter", false, false)
 					if btn.Clicked() {
 						a.study = studyState{selected: -1}
 						a.startStudy()
@@ -1406,7 +1562,7 @@ func (a *application) studySummary(c *ui.Context, contentW float32) {
 						}
 					})
 				} else {
-					btn := studyPrimaryButton(c, tr("返回学习首页"), "arrow", false)
+					btn := studyPrimaryButtonKey(c, tr("返回学习首页"), "arrow", "Enter", false, false)
 					if btn.Clicked() {
 						a.study = studyState{selected: -1}
 						a.loadReview()
