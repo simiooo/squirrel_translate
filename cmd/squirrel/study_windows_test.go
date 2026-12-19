@@ -3,6 +3,7 @@
 package main
 
 import (
+	"context"
 	"fmt"
 	"image/png"
 	"math"
@@ -580,4 +581,177 @@ func TestStudyCompactWidthRenders(t *testing.T) {
 		}
 	}
 	saveStudyPreview(t, tt, "09-choice-compact")
+}
+
+func testStudyCueCount(cues []studyCue, want studyCue) int {
+	count := 0
+	for _, cue := range cues {
+		if cue == want {
+			count++
+		}
+	}
+	return count
+}
+
+func TestStudySoundCues(t *testing.T) {
+	a, _ := studyTestApplication(t, studyWords(), 2)
+	var cues []studyCue
+	a.studySound = func(cue studyCue) { cues = append(cues, cue) }
+	tt := ui.NewTester(a.view, 1040, 704)
+	start, ok := tt.Find(tr("开始学习"))
+	if !ok {
+		t.Fatal("start button not found")
+	}
+	center := func(r ui.Rect) (float32, float32) { return r.X + r.W/2, r.Y + r.H/2 }
+	x, y := center(start)
+	tt.Move(x, y)
+	tt.Frame()
+	if got := testStudyCueCount(cues, studyCueHover); got != 1 {
+		t.Fatalf("hover over start button played %d ticks, want 1", got)
+	}
+	tt.Frame()
+	tt.Advance(50 * time.Millisecond)
+	tt.Frame()
+	if got := testStudyCueCount(cues, studyCueHover); got != 1 {
+		t.Fatalf("staying hovered replayed hover tick: %d", got)
+	}
+	tt.Move(1, 1)
+	tt.Frame()
+	tt.Move(x, y)
+	tt.Frame()
+	if got := testStudyCueCount(cues, studyCueHover); got != 2 {
+		t.Fatalf("re-entering start button played %d hover ticks, want 2", got)
+	}
+	if err := tt.Click(tr("开始学习")); err != nil {
+		t.Fatal(err)
+	}
+	tt.Frame()
+	if err := tt.Click(tr("开始练习")); err != nil {
+		t.Fatal(err)
+	}
+	tt.Frame()
+	ex := a.study.current()
+	if ex.Kind != service.ExerciseChoiceMeaning && ex.Kind != service.ExerciseChoiceWord {
+		t.Fatalf("expected choice exercise, got %+v", ex)
+	}
+	hoverBefore := testStudyCueCount(cues, studyCueHover)
+	optionRect, ok := tt.Find(ex.Options[0])
+	if !ok {
+		t.Fatalf("option %q not found", ex.Options[0])
+	}
+	tt.Move(center(optionRect))
+	tt.Frame()
+	if got := testStudyCueCount(cues, studyCueHover); got != hoverBefore+1 {
+		t.Fatalf("hover over option played %d new ticks, want 1", got-hoverBefore)
+	}
+	wrong := (ex.Answer + 1) % len(ex.Options)
+	if err := tt.Click(ex.Options[wrong]); err != nil {
+		t.Fatal(err)
+	}
+	tt.Frame()
+	if got := testStudyCueCount(cues, studyCueWrong); got != 1 {
+		t.Fatalf("wrong answer played %d wrong cues, want 1", got)
+	}
+	if err := tt.Click(tr("继续")); err != nil {
+		t.Fatal(err)
+	}
+	tt.Frame()
+	next := a.study.current()
+	if next.Kind != service.ExerciseChoiceMeaning && next.Kind != service.ExerciseChoiceWord {
+		t.Fatalf("expected second choice exercise, got %+v", next)
+	}
+	if err := tt.Click(next.Options[next.Answer]); err != nil {
+		t.Fatal(err)
+	}
+	tt.Frame()
+	if got := testStudyCueCount(cues, studyCueCorrect); got != 1 {
+		t.Fatalf("correct answer played %d correct cues, want 1", got)
+	}
+}
+
+func TestStudyCompletionSoundCue(t *testing.T) {
+	a, _ := studyTestApplication(t, map[string]string{"solo": "独自的"}, 1)
+	var cues []studyCue
+	a.studySound = func(cue studyCue) { cues = append(cues, cue) }
+	tt := ui.NewTester(a.view, 1040, 704)
+	if err := tt.Click(tr("开始学习")); err != nil {
+		t.Fatal(err)
+	}
+	tt.Frame()
+	tt.Key(0, ui.KeyEnter)
+	tt.Frame()
+	ex := a.study.current()
+	if ex.Kind != service.ExerciseRecall {
+		t.Fatalf("expected recall exercise, got %+v", ex)
+	}
+	tt.Key(0, ui.KeySpace)
+	tt.Frame()
+	good := -1
+	for i, preview := range ex.Previews {
+		if preview.Rating == "good" {
+			good = i
+			break
+		}
+	}
+	if good < 0 {
+		t.Fatalf("recall previews missing good rating: %+v", ex.Previews)
+	}
+	tt.Key(0, ui.Key1+ui.Key(good))
+	tt.Frame()
+	if !a.study.finished || testStudyCueCount(cues, studyCueComplete) != 1 {
+		t.Fatalf("finishing session should play one completion cue: finished=%v cues=%v", a.study.finished, cues)
+	}
+	tt.Frame()
+	if got := testStudyCueCount(cues, studyCueComplete); got != 1 {
+		t.Fatalf("summary redraw replayed completion cue: %d", got)
+	}
+}
+
+func TestStudyAudioShortcutAndTooltip(t *testing.T) {
+	a, _ := studyTestApplication(t, map[string]string{"solo": "独自的"}, 1)
+	oldSpeak := speechSpeak
+	started := make(chan struct{}, 1)
+	speechSpeak = func(ctx context.Context, word, language string) error {
+		select {
+		case started <- struct{}{}:
+		default:
+		}
+		<-ctx.Done()
+		return ctx.Err()
+	}
+	defer func() { speechSpeak = oldSpeak }()
+	tt := ui.NewTester(a.view, 1040, 704)
+	if err := tt.Click(tr("开始学习")); err != nil {
+		t.Fatal(err)
+	}
+	tt.Frame()
+	speaker, ok := tt.Find(tr("朗读单词"))
+	if !ok {
+		t.Fatal("study speech button not found")
+	}
+	tt.Move(speaker.X+speaker.W/2, speaker.Y+speaker.H/2)
+	tt.Advance(time.Second)
+	wantTip := tr("朗读单词") + " (R)"
+	if !tt.HasText(wantTip) {
+		t.Fatalf("speech tooltip missing shortcut %q; texts %q", wantTip, tt.Texts())
+	}
+	tt.Key(0, ui.KeyR)
+	tt.Frame()
+	select {
+	case <-started:
+	case <-time.After(2 * time.Second):
+		t.Fatal("R did not start speech playback")
+	}
+	owner := "study:" + a.study.current().EntryID
+	if a.speech.owner != owner {
+		t.Fatalf("R speech owner = %v, want %s", a.speech.owner, owner)
+	}
+	if _, ok := tt.Find(tr("停止朗读")); !ok {
+		t.Fatal("R should flip the speech button to stop")
+	}
+	tt.Key(0, ui.KeyR)
+	tt.Frame()
+	if a.speech.owner != nil {
+		t.Fatalf("second R should stop speech, owner = %v", a.speech.owner)
+	}
 }

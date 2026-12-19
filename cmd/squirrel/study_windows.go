@@ -204,6 +204,9 @@ func (a *application) studyCheck(ex service.StudyExercise) {
 	a.study.graded++
 	if correct {
 		a.study.correctCount++
+		a.playStudyCue(studyCueCorrect)
+	} else {
+		a.playStudyCue(studyCueWrong)
 	}
 	if !ex.New {
 		a.study.reviewed[ex.EntryID] = true
@@ -224,6 +227,12 @@ func (a *application) studyChooseOption(ex service.StudyExercise, index int) {
 }
 
 func (a *application) studyKeys(c *ui.Context, ex service.StudyExercise) bool {
+	if c.Shortcut(0, ui.KeyR) {
+		a.toggleSpeech("study:"+ex.EntryID, ex.Word, ex.SourceLanguage, a.window, func(message string) {
+			a.status = message
+		})
+		return true
+	}
 	switch a.study.phase(ex) {
 	case studyPhaseIntro:
 		enter := c.Shortcut(0, ui.KeyEnter)
@@ -293,6 +302,9 @@ func (a *application) studyRateRecall(ex service.StudyExercise, ratingName strin
 	a.study.graded++
 	if rating != review.Again {
 		a.study.correctCount++
+		a.playStudyCue(studyCueCorrect)
+	} else {
+		a.playStudyCue(studyCueWrong)
 	}
 	if !ex.New {
 		a.study.reviewed[ex.EntryID] = true
@@ -513,11 +525,41 @@ func studySpring(bounce float32) ui.Animation {
 	return ui.Animation{Spring: ui.SpringOptions{Duration: 420 * time.Millisecond, Bounce: float64(bounce)}}
 }
 
-func studyPrimaryButton(c *ui.Context, label, icon string, disabled bool) ui.Element {
-	return studyPrimaryButtonKey(c, label, icon, "", disabled, false)
+func (a *application) playStudyCue(cue studyCue) {
+	if a.studySound != nil {
+		a.studySound(cue)
+		return
+	}
+	if a.window == nil {
+		return
+	}
+	playStudyCue(cue)
 }
 
-func studyPrimaryButtonKey(c *ui.Context, label, icon, shortcut string, disabled, keepFocus bool) ui.Element {
+// studyHoverCue plays one quiet tick as the pointer enters an important study
+// control, not on every rebuilt frame while it stays there.
+func (a *application) studyHoverCue(el ui.Element, enabled bool) {
+	if a.studySound == nil && a.window == nil {
+		return
+	}
+	state := ui.Local(el, "study-hover", func() bool { return false })
+	if state == nil {
+		return
+	}
+	hovered := enabled && el.Hovered()
+	if hovered && !*state {
+		*state = true
+		a.playStudyCue(studyCueHover)
+	} else if !hovered && *state {
+		*state = false
+	}
+}
+
+func (a *application) studyPrimaryButton(c *ui.Context, label, icon string, disabled bool) ui.Element {
+	return a.studyPrimaryButtonKey(c, label, icon, "", disabled, false)
+}
+
+func (a *application) studyPrimaryButtonKey(c *ui.Context, label, icon, shortcut string, disabled, keepFocus bool) ui.Element {
 	p := studyColors(c)
 	radius := studyRadius()
 	height := metric("Space/48")
@@ -576,6 +618,7 @@ func studyPrimaryButtonKey(c *ui.Context, label, icon, shortcut string, disabled
 	if keepFocus {
 		b = b.Focus(ui.FocusOptions{PreventScroll: true})
 	}
+	a.studyHoverCue(b, !disabled)
 	return b
 }
 
@@ -641,7 +684,7 @@ func studyIconButton(c *ui.Context, icon, label string, size ...float32) ui.Elem
 	return b.AnimatePose(pose, ui.Snappy)
 }
 
-func studyChoiceCard(c *ui.Context, label, sublabel string, emphasis bool) ui.Element {
+func (a *application) studyChoiceCard(c *ui.Context, label, sublabel string, emphasis bool) ui.Element {
 	p := studyColors(c)
 	radius := studyRadius()
 	b := ui.ButtonBase(c).Label(label).MinHeight(metric("Space/48")).Radius(radius).
@@ -678,10 +721,12 @@ func studyChoiceCard(c *ui.Context, label, sublabel string, emphasis bool) ui.El
 	} else if b.Hovered() || b.FocusVisible() {
 		pose.Y = -2
 	}
-	return b.AnimatePose(pose, studySpring(.24))
+	b = b.AnimatePose(pose, studySpring(.24))
+	a.studyHoverCue(b, true)
+	return b
 }
 
-func studyOptionButton(c *ui.Context, key string, index int, option string, selected, checked, isAnswer, grid bool) ui.Element {
+func (a *application) studyOptionButton(c *ui.Context, key string, index int, option string, selected, checked, isAnswer, grid bool) ui.Element {
 	p := studyColors(c)
 	radius := studyRadius()
 	b := ui.ButtonBase(c).Key(key).Label(option).
@@ -781,7 +826,9 @@ func studyOptionButton(c *ui.Context, key string, index int, option string, sele
 		pose.Scale = min(pose.Scale, .97)
 		c.Invalidate()
 	}
-	return b.AnimatePose(pose, animation)
+	b = b.AnimatePose(pose, animation)
+	a.studyHoverCue(b, !checked)
+	return b
 }
 
 func studyStatCard(c *ui.Context, icon, value, label string, grow bool) ui.Element {
@@ -820,9 +867,9 @@ func (a *application) studyWordPrompt(c *ui.Context, ex service.StudyExercise) {
 	p := studyColors(c)
 	ui.Row(c).Gap(metric("Space/8")).AlignItems(ui.Center).Children(func() {
 		ui.Text(c, ex.Word).FontSize(metric("Type/Prompt")).Bold().TextColor(p.Ink).Selectable().Shrink(1).MinWidth(0)
-		a.speechButton(c, "study:"+ex.EntryID, ex.Word, ex.SourceLanguage, a.window, func(message string) {
+		a.speechButtonWithShortcut(c, "study:"+ex.EntryID, ex.Word, ex.SourceLanguage, a.window, func(message string) {
 			a.status = message
-		}, metric("Type/Prompt"))
+		}, "R", metric("Type/Prompt"))
 		if ex.Pronunciation != "" {
 			studyPillWithBorder(c, "", ex.Pronunciation, p.OnSky, p.Sky, p.Sky).
 				Label(tr("音标"))
@@ -1203,7 +1250,7 @@ func (a *application) studyHero(c *ui.Context, overview service.ReviewOverview, 
 		if showProgress {
 			studyProgressBlock(c, done, totalToday, progress)
 		}
-		btn := studyPrimaryButton(c, cta, icon, overview.Total == 0 && !ahead)
+		btn := a.studyPrimaryButton(c, cta, icon, overview.Total == 0 && !ahead)
 		if btn.Clicked() {
 			if overview.Total > 0 {
 				a.loadReview()
@@ -1268,6 +1315,7 @@ func (a *application) studyQueueRow(c *ui.Context, item service.ReviewItem, grid
 		pose.Y = -2
 	}
 	b.AnimatePose(pose, ui.Snappy)
+	a.studyHoverCue(b, true)
 	if b.Clicked() {
 		a.stopSpeech(a.selectedEntry)
 		a.selectedEntry = item.Entry.ID
@@ -1410,7 +1458,7 @@ func (a *application) studyChoice(c *ui.Context, ex service.StudyExercise, conte
 		optionButton := func(index int) ui.Element {
 			option := ex.Options[index]
 			key := fmt.Sprintf("study-option-%s-%s-%d", ex.EntryID, ex.Kind, index)
-			b := studyOptionButton(c, key, index, option, a.study.selected == index, a.study.checked, index == ex.Answer, wideOptions)
+			b := a.studyOptionButton(c, key, index, option, a.study.selected == index, a.study.checked, index == ex.Answer, wideOptions)
 			if b.Clicked() {
 				a.studyChooseOption(ex, index)
 			}
@@ -1467,7 +1515,7 @@ func (a *application) studyRecall(c *ui.Context, ex service.StudyExercise) {
 		}
 		wrap.Children(func() {
 			for _, preview := range ex.Previews {
-				button := studyChoiceCard(c, studyRatingLabel(preview.Rating), studyIntervalLabel(preview.IntervalDays), preview.Rating == "good")
+				button := a.studyChoiceCard(c, studyRatingLabel(preview.Rating), studyIntervalLabel(preview.IntervalDays), preview.Rating == "good")
 				if button.Clicked() {
 					a.studyRateRecall(ex, preview.Rating)
 				}
@@ -1480,7 +1528,7 @@ func (a *application) studyFooter(c *ui.Context, ex service.StudyExercise) {
 	p := studyColors(c)
 	switch a.study.phase(ex) {
 	case studyPhaseIntro:
-		btn := studyPrimaryButtonKey(c, tr("开始练习"), "arrow", "Enter", false, false)
+		btn := a.studyPrimaryButtonKey(c, tr("开始练习"), "arrow", "Enter", false, false)
 		if btn.Clicked() {
 			a.studyAdvance()
 		}
@@ -1488,7 +1536,7 @@ func (a *application) studyFooter(c *ui.Context, ex service.StudyExercise) {
 	case studyPhaseChoose:
 		studyKeyHint(c, tr("按 A–D 或 1–4 选择答案"))
 	case studyPhaseFeedback:
-		btn := studyPrimaryButtonKey(c, tr("继续"), "arrow", "Enter", false, true)
+		btn := a.studyPrimaryButtonKey(c, tr("继续"), "arrow", "Enter", false, true)
 		if btn.Clicked() {
 			a.studyAdvance()
 		}
@@ -1526,7 +1574,13 @@ func (a *application) studySummary(c *ui.Context, contentW float32) {
 		accuracy = int(math.Round(float64(s.correctCount) * 100 / float64(s.graded)))
 	}
 	confetti := []ui.Color{p.Primary, p.Amber, p.Mint, p.Sky, p.Coral}
-	ui.Scroll(c).Grow(1).MinHeight(0).Children(func() {
+	scroll := ui.Scroll(c).Grow(1).MinHeight(0)
+	celebrated := ui.Local(scroll, "complete-sound", func() bool { return false })
+	if celebrated != nil && !*celebrated {
+		*celebrated = true
+		a.playStudyCue(studyCueComplete)
+	}
+	scroll.Children(func() {
 		ui.Row(c).Justify(ui.Center).Children(func() {
 			ui.Column(c).Width(contentW).Padding(metric("Space/24"), 0).Gap(metric("Space/16")).Children(func() {
 				celebrate := ui.Box(c).Grow(1).Width(contentW).Height(148)
@@ -1607,7 +1661,7 @@ func (a *application) studySummary(c *ui.Context, contentW float32) {
 				if remaining := a.overview.Total; remaining > 0 {
 					ui.Text(c, fmt.Sprintf(tr("今日还剩 %d 个词，休息一下或继续下一轮都可以。"), remaining)).
 						FontSize(metric("Type/Body")).TextColor(p.InkMuted).TextAlign(ui.Center)
-					btn := studyPrimaryButtonKey(c, tr("再来一轮"), "arrow", "Enter", false, false)
+					btn := a.studyPrimaryButtonKey(c, tr("再来一轮"), "arrow", "Enter", false, false)
 					if btn.Clicked() {
 						a.study = studyState{selected: -1}
 						a.startStudy()
@@ -1622,13 +1676,13 @@ func (a *application) studySummary(c *ui.Context, contentW float32) {
 					if a.studyAheadAvailable() {
 						ui.Text(c, fmt.Sprintf(tr("还有 %d 个新词未学，可以提前学习。"), a.overview.NewTotal)).
 							FontSize(metric("Type/Body")).TextColor(p.InkMuted).TextAlign(ui.Center)
-						btn := studyPrimaryButtonKey(c, tr("提前学习新词"), "bolt", "Enter", false, false)
+						btn := a.studyPrimaryButtonKey(c, tr("提前学习新词"), "bolt", "Enter", false, false)
 						if btn.Clicked() {
 							a.study = studyState{selected: -1}
 							a.startStudyAhead()
 						}
 					} else {
-						btn := studyPrimaryButtonKey(c, tr("返回学习首页"), "arrow", "Enter", false, false)
+						btn := a.studyPrimaryButtonKey(c, tr("返回学习首页"), "arrow", "Enter", false, false)
 						if btn.Clicked() {
 							a.study = studyState{selected: -1}
 							a.loadReview()

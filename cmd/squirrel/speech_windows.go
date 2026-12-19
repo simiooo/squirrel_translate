@@ -19,6 +19,8 @@ type speechUI struct {
 	generation uint64
 }
 
+var speechSpeak = speech.Speak
+
 func (a *application) stopSpeech(owner any) {
 	if owner != nil && a.speech.owner != owner {
 		return
@@ -47,6 +49,10 @@ func (a *application) invalidateSpeech() {
 }
 
 func (a *application) speechButton(c *ui.Context, owner any, word, language string, window *mygo.Window, report func(string), wordSize ...float32) {
+	a.speechButtonWithShortcut(c, owner, word, language, window, report, "", wordSize...)
+}
+
+func (a *application) speechButtonWithShortcut(c *ui.Context, owner any, word, language string, window *mygo.Window, report func(string), shortcut string, wordSize ...float32) {
 	label, icon := tr("朗读单词"), "speaker"
 	if a.speech.owner == owner {
 		label, icon = tr("停止朗读"), "stop"
@@ -59,7 +65,18 @@ func (a *application) speechButton(c *ui.Context, owner any, word, language stri
 		bottom := float32(6) // speaker path ends 6 DIPs below the icon center.
 		offsetY = (metrics.Ascent-metrics.Descent)/2 - bottom
 	}
-	if !iconButton(c, icon, label).Translate(0, offsetY).Disabled(language == "" || word == "").Clicked() {
+	button := iconButton(c, icon, label)
+	if shortcut != "" {
+		button = button.Tooltip(label + " (" + shortcut + ")")
+	}
+	if !button.Translate(0, offsetY).Disabled(language == "" || word == "").Clicked() {
+		return
+	}
+	a.toggleSpeech(owner, word, language, window, report)
+}
+
+func (a *application) toggleSpeech(owner any, word, language string, window *mygo.Window, report func(string)) {
+	if language == "" || word == "" {
 		return
 	}
 	playing := a.speech.owner == owner
@@ -73,12 +90,18 @@ func (a *application) speechButton(c *ui.Context, owner any, word, language stri
 	a.invalidateSpeech()
 	go func() {
 		defer cancel()
-		err := speech.Speak(ctx, word, language)
+		err := speechSpeak(ctx, word, language)
+		if window == nil {
+			return
+		}
 		window.Update(func() {
 			if a.speech.generation != generation {
 				return
 			}
 			a.stopSpeech(nil)
+			if report == nil {
+				return
+			}
 			if errors.Is(err, speech.ErrVoiceUnavailable) {
 				report(tr("未安装该语言的系统语音，请在 Windows 设置中添加语音。"))
 			} else if err != nil && !errors.Is(err, context.Canceled) {

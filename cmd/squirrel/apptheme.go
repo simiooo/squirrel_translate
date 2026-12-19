@@ -151,14 +151,41 @@ func appColors(spec appThemeSpec, tokens theme.Tokens) (map[string]string, error
 	// AccentText stays legible on the light accent.
 	accent, accentHover, accentPressed := primary[5], primary[6], primary[7]
 	activeText := tokens.ColorText
-	successForeground := success[7]
-	dangerForeground := errors[7]
-	warningForeground := warning[8]
 	surface := tokens.ColorBgContainer
 	panel := tokens.ColorBgLayout
 	panelBorder, border := tokens.ColorBorder, tokens.ColorBorder
 	rule := tokens.ColorBorderSecondary
 	selectionText := tokens.ColorText
+	if spec.dark {
+		accent, accentHover, accentPressed = primary[8], primary[9], primary[7]
+		panel = tokens.ColorBgElevated
+	}
+	accentText, err := theme.BestContrastAgainst(
+		[]string{accent, accentHover, accentPressed},
+		tokens.ColorBgBase, "#FFFFFF", "#000000",
+	)
+	if err != nil {
+		return nil, err
+	}
+	textBackgrounds := []string{tokens.ColorBgBase, tokens.ColorBgContainer, tokens.ColorBgLayout}
+	preferredStep := 7
+	if spec.dark {
+		preferredStep = 8
+	}
+	successForeground, err := readablePaletteStep(success, preferredStep,
+		append(append([]string{}, textBackgrounds...), tokens.ColorSuccessBg), 4.5)
+	if err != nil {
+		return nil, err
+	}
+	dangerForeground, err := readablePaletteStep(errors, preferredStep,
+		append(append([]string{}, textBackgrounds...), tokens.ColorErrorBg, tokens.ColorErrorBgActive), 4.5)
+	if err != nil {
+		return nil, err
+	}
+	warningForeground, err := readablePaletteStep(warning, 8, textBackgrounds, 4.5)
+	if err != nil {
+		return nil, err
+	}
 	overlayInk := tokens.Seed.ColorOverlay
 	hover, err := theme.StateOverlay(overlayInk, theme.OverlayHover)
 	if err != nil {
@@ -173,12 +200,6 @@ func appColors(spec appThemeSpec, tokens theme.Tokens) (map[string]string, error
 	// active vocabulary card keeps the same subtle layer instead of darkening
 	// further while hovered.
 	active, activeHover := hover, hover
-	if spec.dark {
-		accent, accentHover, accentPressed = primary[8], primary[9], primary[7]
-		successForeground = success[8]
-		dangerForeground = errors[8]
-		panel = tokens.ColorBgElevated
-	}
 
 	raw := map[string]string{
 		"Surface":        surface,
@@ -214,7 +235,7 @@ func appColors(spec appThemeSpec, tokens theme.Tokens) (map[string]string, error
 		"Warning":       warningForeground,
 		"Shadow":        tokens.ColorBgMask,
 		"Scrim":         tokens.ColorBgMask,
-		"AccentText":    tokens.ColorBgBase,
+		"AccentText":    accentText,
 		"TextSelection": tokens.ColorFill,
 		"Scrollbar":     tokens.ColorTextQuaternary,
 	}
@@ -232,6 +253,38 @@ func appColors(spec appThemeSpec, tokens theme.Tokens) (map[string]string, error
 		}
 	}
 	return colors, nil
+}
+
+// readablePaletteStep keeps the preferred Ant Design palette step when it
+// already meets the minimum contrast, otherwise walks outward to the nearest
+// step that does, falling back to the highest-contrast step.
+func readablePaletteStep(palette [10]string, preferred int, backgrounds []string, minimum float64) (string, error) {
+	ratio, err := theme.MinContrast(palette[preferred], backgrounds)
+	if err != nil {
+		return "", err
+	}
+	if ratio >= minimum {
+		return palette[preferred], nil
+	}
+	for distance := 1; distance < len(palette); distance++ {
+		for _, index := range []int{preferred - distance, preferred + distance} {
+			if index < 0 || index >= len(palette) {
+				continue
+			}
+			ratio, err := theme.MinContrast(palette[index], backgrounds)
+			if err != nil {
+				return "", err
+			}
+			if ratio >= minimum {
+				return palette[index], nil
+			}
+		}
+	}
+	best, err := theme.BestContrastAgainst(backgrounds, palette[:]...)
+	if err != nil {
+		return "", err
+	}
+	return best, nil
 }
 
 func appMetrics(spec appThemeSpec, tokens theme.Tokens) map[string]float32 {

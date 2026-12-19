@@ -250,7 +250,11 @@ func TestAppThemeTextContrast(t *testing.T) {
 			check("Success", "SuccessSubtle", surface, 4.5)
 			check("Danger", "DangerHover", surface, 4.5)
 			check("Danger", "DangerPressed", surface, 4.5)
-			check("Warning", "Surface", surface, 4.5)
+			for _, bg := range []string{"Canvas", "Surface", "Panel"} {
+				check("Success", bg, colors[bg], 4.5)
+				check("Danger", bg, colors[bg], 4.5)
+				check("Warning", bg, colors[bg], 4.5)
+			}
 			for _, bg := range []string{"Canvas", "Surface", "Panel", "Hover", "Pressed", "Selection", "Active"} {
 				check("Accent", bg, surface, 4.5)
 			}

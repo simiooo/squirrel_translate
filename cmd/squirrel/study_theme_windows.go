@@ -2,7 +2,10 @@
 
 package main
 
-import "github.com/egoist/mygo/ui"
+import (
+	"github.com/egoist/mygo/ui"
+	"github.com/simiooo/squirrel_translate/internal/theme"
+)
 
 // studyPalette gives the learning surface a brighter, game-like color set
 // while the rest of the app keeps its calm monochrome workspace tokens.
@@ -46,11 +49,21 @@ type studyPalette struct {
 	Track      ui.Color
 }
 
+// studyOnColor picks the neutral ink or white foreground that keeps the
+// strongest WCAG contrast against the bright game surface underneath it.
+func studyOnColor(background, ink string) ui.Color {
+	best, err := theme.BestContrastAgainst([]string{background}, ink, "#FFFFFF")
+	if err != nil {
+		return ui.Hex(ink)
+	}
+	return ui.Hex(best)
+}
+
 var lightStudyPalette = studyPalette{
 	Primary:        ui.Hex("#2547FF"),
 	PrimaryHover:   ui.Hex("#1C38E8"),
 	PrimaryPressed: ui.Hex("#1429C4"),
-	OnPrimary:      ui.Hex("#FFFFFF"),
+	OnPrimary:      studyOnColor("#2547FF", "#111014"),
 	PrimarySoft:    ui.Hex("#EEF1FF"),
 	PrimaryBorder:  ui.Hex("#B7C2FF"),
 
@@ -58,23 +71,23 @@ var lightStudyPalette = studyPalette{
 	MintSoft:   ui.Hex("#F3FAD4"),
 	MintBorder: ui.Hex("#D2EE70"),
 	MintInk:    ui.Hex("#35530A"),
-	OnMint:     ui.Hex("#11170A"),
+	OnMint:     studyOnColor("#B5E61D", "#111014"),
 
 	Coral:       ui.Hex("#FF4D79"),
 	CoralSoft:   ui.Hex("#FFF0F5"),
 	CoralBorder: ui.Hex("#FFB6C8"),
 	CoralInk:    ui.Hex("#A1103D"),
-	OnCoral:     ui.Hex("#26070F"),
+	OnCoral:     studyOnColor("#FF4D79", "#111014"),
 
 	Amber:     ui.Hex("#FFB21E"),
 	AmberSoft: ui.Hex("#FFF6DC"),
 	AmberInk:  ui.Hex("#7C4B00"),
-	OnAmber:   ui.Hex("#241700"),
+	OnAmber:   studyOnColor("#FFB21E", "#111014"),
 
 	Sky:     ui.Hex("#009FB0"),
 	SkySoft: ui.Hex("#E4FAFC"),
 	SkyInk:  ui.Hex("#00525B"),
-	OnSky:   ui.Hex("#03242A"),
+	OnSky:   studyOnColor("#009FB0", "#111014"),
 
 	Card:       ui.Hex("#FFFDF8"),
 	CardBorder: ui.Hex("#E4DDEC"),
@@ -89,7 +102,7 @@ var darkStudyPalette = studyPalette{
 	Primary:        ui.Hex("#7C8CFF"),
 	PrimaryHover:   ui.Hex("#95A3FF"),
 	PrimaryPressed: ui.Hex("#6373F5"),
-	OnPrimary:      ui.Hex("#0B0914"),
+	OnPrimary:      studyOnColor("#7C8CFF", "#0D0B12"),
 	PrimarySoft:    ui.Hex("#1B1D3A"),
 	PrimaryBorder:  ui.Hex("#3D47A8"),
 
@@ -97,23 +110,23 @@ var darkStudyPalette = studyPalette{
 	MintSoft:   ui.Hex("#1D2A11"),
 	MintBorder: ui.Hex("#5B7D24"),
 	MintInk:    ui.Hex("#D7F88F"),
-	OnMint:     ui.Hex("#111705"),
+	OnMint:     studyOnColor("#C6F04A", "#0D0B12"),
 
 	Coral:       ui.Hex("#FF6B8D"),
 	CoralSoft:   ui.Hex("#34131E"),
 	CoralBorder: ui.Hex("#8F334B"),
 	CoralInk:    ui.Hex("#FFB8C8"),
-	OnCoral:     ui.Hex("#1D0710"),
+	OnCoral:     studyOnColor("#FF6B8D", "#0D0B12"),
 
 	Amber:     ui.Hex("#FFC65A"),
 	AmberSoft: ui.Hex("#2E2211"),
 	AmberInk:  ui.Hex("#FFDD9A"),
-	OnAmber:   ui.Hex("#1A1103"),
+	OnAmber:   studyOnColor("#FFC65A", "#0D0B12"),
 
 	Sky:     ui.Hex("#35C8D8"),
 	SkySoft: ui.Hex("#0D2830"),
 	SkyInk:  ui.Hex("#9CEAF4"),
-	OnSky:   ui.Hex("#042025"),
+	OnSky:   studyOnColor("#35C8D8", "#0D0B12"),
 
 	Card:       ui.Hex("#17141F"),
 	CardBorder: ui.Hex("#353044"),
