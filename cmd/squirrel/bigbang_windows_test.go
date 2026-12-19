@@ -805,6 +805,68 @@ func TestLookupPaneFollowsNewDefinitions(t *testing.T) {
 	}
 }
 
+func lookupScratchDefinition() *core.Dictionary {
+	return &core.Dictionary{
+		Word:           "comprehensive",
+		Lemma:          "comprehensive",
+		SourceLanguage: "en",
+		Pronunciation:  "/ˌkɒmprɪˈhensɪv/",
+		Senses: []core.Sense{
+			{PartOfSpeech: "adj.", Meaning: "包括所有或几乎所有的方面；全面的；综合的", Usage: "常用于描述计划、报告、研究或教育。"},
+			{PartOfSpeech: "adj.", Meaning: "有理解力的；领悟力强的", Usage: "较正式用法。"},
+			{PartOfSpeech: "adj.", Meaning: "广泛的；包罗万象的", Usage: "示例用法。"},
+		},
+		Collocations: []string{"comprehensive reform", "comprehensive coverage"},
+	}
+}
+
+func TestStackedLookupPaneUsesRemainingHeightAndShowsDefinitionFromTop(t *testing.T) {
+	s := &screenshotResult{
+		sourceText:     "The comprehensive plan covers every detail.",
+		sourceComplete: true,
+		text:           "综合方案涵盖每个细节。",
+		done:           true,
+		targetChoice:   "自动",
+		cancel:         func() {},
+	}
+	tt := ui.NewTester(s.view, 500, 500)
+	clickSourceWord(t, tt, "comprehensive")
+	s.sourceHover.lookup.dictionary = lookupScratchDefinition()
+	s.sourceHover.lookup.done = true
+	tt.Frame()
+	word, ok := tt.Find("comprehensive")
+	if !ok || word.H <= 0 || word.Y <= 0 || word.Y+word.H > 500 {
+		t.Fatalf("definition head was pushed out of view: %+v (found=%v)", word, ok)
+	}
+	last, ok := tt.Find("搭配：comprehensive reform · comprehensive coverage")
+	if !ok || last.H <= 0 || last.Y+last.H > 500 {
+		t.Fatalf("stacked lookup pane did not use the remaining height: %+v (found=%v)", last, ok)
+	}
+}
+
+func TestLookupPaneReturnsToTopWhenCompletedAfterFollowingEnd(t *testing.T) {
+	l := &wordLookup{
+		active:    true,
+		selection: core.Selection{Text: "comprehensive"},
+		cancel:    func() {},
+		body:      ui.ListState{FollowEnd: true},
+	}
+	tt := ui.NewTester(func(c *ui.Context) {
+		l.view(c, 280, func() {})
+	}, 280, 240)
+	l.applyEvent(llm.Event{Kind: "dictionary", Dictionary: lookupScratchDefinition()})
+	tt.Frame()
+	if !l.body.AtEnd() {
+		t.Fatal("streaming lookup did not follow the newest definitions")
+	}
+	l.done = true
+	tt.Frame()
+	word, ok := tt.Find("comprehensive")
+	if !ok || word.H <= 0 || word.Y <= 0 || word.Y+word.H > 240 {
+		t.Fatalf("completed lookup stayed scrolled past its head: %+v (found=%v)", word, ok)
+	}
+}
+
 func TestLookupPaneAfterThinkingShowsDefinitionFromTop(t *testing.T) {
 	l := &wordLookup{
 		active:    true,

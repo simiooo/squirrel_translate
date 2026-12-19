@@ -287,6 +287,13 @@ func (a *application) invalidateResultWindows() {
 }
 
 func (l *wordLookup) view(c *ui.Context, width float32, close func()) {
+	// While definitions stream the list follows the newest content. Once the
+	// lookup completes, return to the head so the word and first sense are not
+	// left scrolled above the viewport.
+	if l.done && l.body.FollowEnd {
+		l.body.FollowEnd = false
+		l.body.ScrollTo(0, ui.Start)
+	}
 	t := minimalTheme(c)
 	insetRight := uiSpacing.Translation.InsetX
 	contentWidth := max(1, width-metric("Space/16")-insetRight)

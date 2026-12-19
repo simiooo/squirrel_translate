@@ -48,6 +48,22 @@ func TestScreenshotOverlayHintUsesCenteredSurfaceCard(t *testing.T) {
 	}
 }
 
+func TestScreenshotPopupWidthGrowsForLongContent(t *testing.T) {
+	work := core.Rect{Width: 1920, Height: 1080}
+	narrow, _, _, _ := screenshotPopupSize(work, 1, core.Rect{Width: 300, Height: 80})
+	if narrow < screenshotPopupWidthMin {
+		t.Fatalf("popup width %d is narrower than the minimum %d", narrow, screenshotPopupWidthMin)
+	}
+	wide, _, _, _ := screenshotPopupSize(work, 1, core.Rect{Width: 900, Height: 200})
+	if wide != screenshotPopupWidthMax {
+		t.Fatalf("wide popup width = %d, want %d", wide, screenshotPopupWidthMax)
+	}
+	small, _, _, _ := screenshotPopupSize(core.Rect{Width: 500, Height: 600}, 1, core.Rect{Width: 900, Height: 200})
+	if small > int(500*0.92) {
+		t.Fatalf("popup width %d exceeds the work area", small)
+	}
+}
+
 func TestScreenshotResultKeepsCompactControlsAboveText(t *testing.T) {
 	s := &screenshotResult{
 		text:   "第一段截图译文，用于验证固定紧凑操作栏与文本选择互不干扰。",

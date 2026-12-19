@@ -18,6 +18,11 @@ import (
 
 const screenshotActionSize = 28
 
+const (
+	screenshotPopupWidthMin = 480
+	screenshotPopupWidthMax = 760
+)
+
 // screenshotResult is a frameless floating translation result window designed
 // for screenshot translations:
 //   - No permanent header or footer chrome; translated text fills the card.
@@ -108,10 +113,7 @@ func (a *application) openImageTranslation(pngBytes, contextPNG []byte, bounds c
 	s.md.Reveal = &markdown.Reveal{Unit: markdown.AtOnce, Fade: -1}
 
 	work, scale := native.WorkArea(bounds.X, bounds.Y)
-	maxH := min(680, int(float64(work.Height)/scale*0.8))
-	maxW := min(620, int(float64(work.Width)/scale*0.92))
-	width := min(max(360, int(float64(bounds.Width)/scale)), maxW)
-	height := min(max(200, min(320, int(float64(bounds.Height)/scale)+96)), maxH)
+	width, height, maxW, maxH := screenshotPopupSize(work, scale, bounds)
 
 	w := mygo.NewWindow(mygo.WindowOptions{
 		Title:     source + " · " + productName(),
@@ -173,6 +175,14 @@ func (a *application) openImageTranslation(pngBytes, contextPNG []byte, bounds c
 	s.activated = true
 	s.run()
 	return s
+}
+
+func screenshotPopupSize(work core.Rect, scale float64, bounds core.Rect) (width, height, maxW, maxH int) {
+	maxH = min(680, int(float64(work.Height)/scale*0.8))
+	maxW = min(screenshotPopupWidthMax, int(float64(work.Width)/scale*0.92))
+	width = min(max(screenshotPopupWidthMin, int(float64(bounds.Width)/scale)), maxW)
+	height = min(max(200, min(320, int(float64(bounds.Height)/scale)+96)), maxH)
+	return width, height, maxW, maxH
 }
 
 func (s *screenshotResult) allowWindowDrag(dipX, dipY float32) bool {

@@ -96,14 +96,13 @@ func (s *sourceState) content(c *ui.Context, width, height float32, main func())
 		return
 	}
 	ui.Column(c).Grow(1).MinHeight(0).Children(func() {
-		// On narrow windows the lookup follows the content instead of being
-		// pinned to the bottom of the window. The primary column hugs short
-		// content and shrinks into its own scroll area when it is taller than
-		// the remaining space; the unused height stays below the stack rather
-		// than as a gap between the content and the lookup.
+		// On narrow windows the lookup follows the content and takes the
+		// remaining height instead of leaving a blank band below the stack.
+		// The primary column hugs short content and shrinks into its own
+		// scroll area when it is taller than the space the lookup leaves.
 		ui.Column(c).MinWidth(0).MinHeight(0).Clip().Children(main)
 		ui.Divider(c)
-		pane := ui.Column(c).Height(lookupStackHeight(height)).Shrink(0).MinHeight(0)
+		pane := ui.Column(c).Basis(lookupStackHeight(height)).Grow(1).Shrink(0).MinHeight(0)
 		pane.Children(func() { s.lookupPane(c, width) })
 	})
 }
