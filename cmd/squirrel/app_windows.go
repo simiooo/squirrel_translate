@@ -22,8 +22,9 @@ func (a *application) setupTray() {
 		{Label: tr("打开") + " " + productName(), Click: func(*mygo.MenuItem, *mygo.Window) { a.window.Show() }},
 		{Label: tr("翻译剪贴板"), Click: func(*mygo.MenuItem, *mygo.Window) { a.fromClipboard() }},
 		{Label: tr("词汇表"), Click: func(*mygo.MenuItem, *mygo.Window) { a.tab = 1; a.window.Show() }},
+		{Label: tr("今日学习"), Click: func(*mygo.MenuItem, *mygo.Window) { a.tab = 2; a.reviewDirty = true; a.window.Show() }},
 		{Label: tr("模型设置"), Click: func(*mygo.MenuItem, *mygo.Window) {
-			a.tab = 2
+			a.tab = 3
 			a.settingsTab = 0
 			a.resetModelSettings()
 			a.window.Show()
@@ -413,6 +414,7 @@ func (a *application) saveSettings() {
 		a.tray.SetToolTip(productName() + " · " + a.cfg.Shortcut)
 	}
 	a.status = tr("设置已保存")
+	a.reviewDirty = true
 	if !a.cfg.AutoCapture {
 		a.closeToolbar()
 	}

@@ -12,7 +12,7 @@ import (
 
 func modelSettingsTestApp(cfg core.Config) *application {
 	return &application{
-		cfg: cfg, draft: cfg.Clone(), tab: 2, settingsTab: 0,
+		cfg: cfg, draft: cfg.Clone(), tab: 3, settingsTab: 0,
 		mode: "自动", target: "自动", timeoutDraft: "90",
 		keys: map[string]string{}, keyDrafts: map[string]*string{},
 	}

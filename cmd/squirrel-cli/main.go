@@ -113,6 +113,8 @@ func dispatch(args []string) error {
 		return runJobs(rest)
 	case "vocab":
 		return runVocab(rest)
+	case "review":
+		return runReview(rest)
 	default:
 		return fmt.Errorf("未知命令：%s（运行 sqt --help 查看用法）", command)
 	}
@@ -134,6 +136,8 @@ func showHelp(topic string) error {
 		printJobsHelp(os.Stdout)
 	case "vocab":
 		printVocabHelp(os.Stdout)
+	case "review":
+		printReviewHelp(os.Stdout)
 	default:
 		printRootHelp(os.Stdout)
 	}
@@ -164,6 +168,7 @@ func printRootHelp(w *os.File) {
   jobs get|list|wait|cancel|prune     查询与管理异步翻译任务
   vocab list|show|add|note|remove|export
                                       管理本地词汇表
+  review list|rate                    查看今日学习队列并记录 FSRS 复习评分
   version                             显示版本
 
 通用约定:

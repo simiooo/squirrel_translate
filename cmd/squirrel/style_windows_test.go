@@ -280,7 +280,7 @@ func TestUIPreviews(t *testing.T) {
 	home.SetDark(false)
 	save("ui-workspace-narrow", home)
 	a.workspace = nil
-	a.tab = 2
+	a.tab = 3
 	save("ui-settings", ui.NewTester(a.view, 1040, 704))
 	settings125 := ui.NewTester(a.view, 1040, 704)
 	settings125.SetScale(1.25)

@@ -14,21 +14,32 @@ import (
 var Validate = validator.New(validator.WithRequiredStructEnabled())
 
 type Config struct {
-	UILanguage            string     `json:"ui_language,omitempty" validate:"omitempty,oneof=system zh-CN en"`
-	Providers             []Provider `json:"providers,omitempty"`
-	Models                []Model    `json:"models,omitempty"`
-	CurrentModelID        string     `json:"current_model,omitempty" validate:"required,max=200"`
-	PrimaryLanguage       string     `json:"primary_language" validate:"required"`
-	SecondaryLanguage     string     `json:"secondary_language" validate:"required"`
-	Shortcut              string     `json:"shortcut" validate:"required"`
-	ScreenshotShortcut    string     `json:"screenshot_shortcut"`
-	TimeoutSeconds        int        `json:"timeout_seconds" validate:"min=10,max=600"`
-	IncludeContext        bool       `json:"include_context"`
-	AutoCapture           bool       `json:"auto_capture"`
-	StructuredMode        string     `json:"structured_mode" validate:"oneof=prompt json_object json_schema"`
-	ExcludedApps          string     `json:"excluded_apps"`
-	Appearance            string     `json:"appearance,omitempty" validate:"omitempty,oneof=跟随系统 浅色 深色"`
-	RememberPopupPosition bool       `json:"remember_popup_position"`
+	UILanguage            string       `json:"ui_language,omitempty" validate:"omitempty,oneof=system zh-CN en"`
+	Providers             []Provider   `json:"providers,omitempty"`
+	Models                []Model      `json:"models,omitempty"`
+	CurrentModelID        string       `json:"current_model,omitempty" validate:"required,max=200"`
+	PrimaryLanguage       string       `json:"primary_language" validate:"required"`
+	SecondaryLanguage     string       `json:"secondary_language" validate:"required"`
+	Shortcut              string       `json:"shortcut" validate:"required"`
+	ScreenshotShortcut    string       `json:"screenshot_shortcut"`
+	TimeoutSeconds        int          `json:"timeout_seconds" validate:"min=10,max=600"`
+	IncludeContext        bool         `json:"include_context"`
+	AutoCapture           bool         `json:"auto_capture"`
+	StructuredMode        string       `json:"structured_mode" validate:"oneof=prompt json_object json_schema"`
+	ExcludedApps          string       `json:"excluded_apps"`
+	Appearance            string       `json:"appearance,omitempty" validate:"omitempty,oneof=跟随系统 浅色 深色"`
+	RememberPopupPosition bool         `json:"remember_popup_position"`
+	Review                ReviewConfig `json:"review"`
+}
+
+// ReviewConfig controls the daily learn-and-review queue.
+type ReviewConfig struct {
+	NewPerDay   int `json:"new_per_day"`
+	SessionSize int `json:"session_size"`
+}
+
+func DefaultReviewConfig() ReviewConfig {
+	return ReviewConfig{NewPerDay: 5, SessionSize: 20}
 }
 
 func DefaultConfig() Config {
@@ -37,7 +48,7 @@ func DefaultConfig() Config {
 		{ID: "deepseek/deepseek-flash", ProviderID: provider.ID, ModelID: "deepseek-flash", Name: "DeepSeek Flash", Vision: true, ModelParameters: DefaultModelParameters()},
 		{ID: "deepseek/deepseek-v4-pro", ProviderID: provider.ID, ModelID: "deepseek-v4-pro", Name: "DeepSeek V4 Pro", ModelParameters: DefaultModelParameters()},
 	}
-	return Config{Providers: []Provider{provider}, Models: models, CurrentModelID: models[0].ID, PrimaryLanguage: "简体中文", SecondaryLanguage: "English", Shortcut: "Ctrl+Alt+T", ScreenshotShortcut: "Ctrl+Alt+S", TimeoutSeconds: 90, IncludeContext: true, AutoCapture: true, StructuredMode: "prompt", Appearance: "跟随系统", RememberPopupPosition: true}
+	return Config{Providers: []Provider{provider}, Models: models, CurrentModelID: models[0].ID, PrimaryLanguage: "简体中文", SecondaryLanguage: "English", Shortcut: "Ctrl+Alt+T", ScreenshotShortcut: "Ctrl+Alt+S", TimeoutSeconds: 90, IncludeContext: true, AutoCapture: true, StructuredMode: "prompt", Appearance: "跟随系统", RememberPopupPosition: true, Review: DefaultReviewConfig()}
 }
 
 var ReasoningEfforts = []string{"default", "none", "minimal", "low", "medium", "high", "xhigh", "max"}
@@ -61,6 +72,12 @@ func (c Config) Check() error {
 	}
 	if ss := strings.TrimSpace(c.ScreenshotShortcut); ss != "" && strings.EqualFold(ss, strings.TrimSpace(c.Shortcut)) {
 		return fmt.Errorf("%s", i18n.T("划词翻译与截图翻译快捷键不能相同"))
+	}
+	if c.Review.NewPerDay < 0 || c.Review.NewPerDay > 50 {
+		return fmt.Errorf("%s", i18n.T("每日新词数量需要在 0–50 之间"))
+	}
+	if c.Review.SessionSize < 0 || c.Review.SessionSize > 200 {
+		return fmt.Errorf("%s", i18n.T("每轮学习数量需要在 0–200 之间"))
 	}
 	return nil
 }
@@ -290,17 +307,30 @@ type Dictionary struct {
 }
 
 type Entry struct {
-	ID             string     `json:"id"`
-	Word           string     `json:"word"`
-	Kind           string     `json:"kind,omitempty"`
-	SourceLanguage string     `json:"source_language"`
-	TargetLanguage string     `json:"target_language"`
-	Definition     Dictionary `json:"definition"`
-	Context        string     `json:"context,omitempty"`
-	Source         string     `json:"source,omitempty"`
-	Note           string     `json:"note,omitempty"`
-	AddedAt        time.Time  `json:"added_at"`
-	UpdatedAt      time.Time  `json:"updated_at"`
+	ID             string       `json:"id"`
+	Word           string       `json:"word"`
+	Kind           string       `json:"kind,omitempty"`
+	SourceLanguage string       `json:"source_language"`
+	TargetLanguage string       `json:"target_language"`
+	Definition     Dictionary   `json:"definition"`
+	Context        string       `json:"context,omitempty"`
+	Source         string       `json:"source,omitempty"`
+	Note           string       `json:"note,omitempty"`
+	AddedAt        time.Time    `json:"added_at"`
+	UpdatedAt      time.Time    `json:"updated_at"`
+	Review         *ReviewState `json:"review,omitempty"`
+}
+
+// ReviewState stores the FSRS memory state of a vocabulary entry.
+type ReviewState struct {
+	Stability    float64   `json:"stability"`
+	Difficulty   float64   `json:"difficulty"`
+	Due          time.Time `json:"due"`
+	LastReview   time.Time `json:"last_review"`
+	IntroducedAt time.Time `json:"introduced_at"`
+	Reps         int       `json:"reps"`
+	Lapses       int       `json:"lapses"`
+	IntervalDays int       `json:"interval_days,omitempty"`
 }
 
 // Version-1 files saved before categories remain readable.

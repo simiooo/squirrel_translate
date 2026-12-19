@@ -90,7 +90,7 @@ func (a *application) initUpdates(cleanup string) {
 }
 
 func (a *application) showUpdates() {
-	a.tab = 2
+	a.tab = 3
 	a.settingsTab = 4
 	a.window.Show()
 	a.window.Invalidate()

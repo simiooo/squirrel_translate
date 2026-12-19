@@ -44,7 +44,7 @@ sqt config fields
 sqt config path
 ```
 
-Fields: `ui_language`, `primary_language`, `secondary_language`, `shortcut`, `screenshot_shortcut`, `timeout_seconds` (10–600), `include_context`, `auto_capture`, `remember_popup_position`, `structured_mode` (`prompt`/`json_object`/`json_schema`), `excluded_apps`, `appearance`, `current_model`.
+Fields: `ui_language`, `primary_language`, `secondary_language`, `shortcut`, `screenshot_shortcut`, `timeout_seconds` (10–600), `include_context`, `auto_capture`, `remember_popup_position`, `structured_mode` (`prompt`/`json_object`/`json_schema`), `excluded_apps`, `appearance`, `review_new_per_day` (0–50, daily new-word allowance, default 5), `review_session_size` (0–200, maximum words per study session, 0 means unlimited, default 20), `current_model`.
 
 `model use` is equivalent to `config set current_model`. `config show` never includes API keys.
 
@@ -200,6 +200,21 @@ sqt vocab export --output -
 ```
 
 Shares `vocabulary.json` with the desktop app. `vocab add --job` stores the dictionary result of a completed lexical job.
+
+## Study and review
+
+```powershell
+sqt review list
+sqt review rate <entry-id> good
+sqt config set review_new_per_day 5
+sqt config set review_session_size 20
+```
+
+- `review list` returns today's study queue: due words first, then new words within the daily allowance in oldest-first order. Each item includes FSRS-5 previews for all four ratings (`again` / `hard` / `good` / `easy`) with the next interval and due date.
+- `review rate <entry-id> <again|hard|good|easy>` records a rating and returns the new due date, stability, difficulty and queue summary. The Chinese labels `重来`, `困难`, `记得`, and `简单` are also accepted.
+- Review state lives in the `review` field of each vocabulary entry and is shared with the desktop Study page. The output also includes `streak` and `learned`.
+- Due dates use local calendar days with a one-day minimum interval; `review_new_per_day` controls the daily new-word allowance.
+- `review list` always returns today's full queue. Each desktop study session covers at most `review_session_size` words (0 finishes the whole daily queue at once); after a session the remaining queue is kept so you can start another round at any time until today's queue is empty.
 
 ## Concurrency and consistency
 

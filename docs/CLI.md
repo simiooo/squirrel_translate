@@ -44,7 +44,7 @@ sqt config fields
 sqt config path
 ```
 
-支持的配置字段：`ui_language`、`primary_language`、`secondary_language`、`shortcut`、`screenshot_shortcut`、`timeout_seconds`（10–600）、`include_context`、`auto_capture`、`remember_popup_position`、`structured_mode`（`prompt`/`json_object`/`json_schema`）、`excluded_apps`、`appearance`、`current_model`。
+支持的配置字段：`ui_language`、`primary_language`、`secondary_language`、`shortcut`、`screenshot_shortcut`、`timeout_seconds`（10–600）、`include_context`、`auto_capture`、`remember_popup_position`、`structured_mode`（`prompt`/`json_object`/`json_schema`）、`excluded_apps`、`appearance`、`review_new_per_day`（0–50，每日新词额度，默认 5）、`review_session_size`（0–200，每轮学习词数上限，0 表示不限，默认 20）、`current_model`。
 
 `model use` 与 `config set current_model` 等价；`config show` 不包含 API Key。
 
@@ -205,6 +205,21 @@ sqt vocab export --output -
 ```
 
 与桌面应用共用 `vocabulary.json`；`vocab add --job` 会把已完成任务的词/短语词典结果写入词汇表。
+
+## 学习与复习
+
+```powershell
+sqt review list
+sqt review rate <词条ID> good
+sqt config set review_new_per_day 5
+sqt config set review_session_size 20
+```
+
+- `review list` 返回今日学习队列：已到期词在前，其后是每日额度内的新词（按最早收藏顺序）；每个词包含 FSRS-5 四档评分预览（`again` / `hard` / `good` / `easy` 的下次间隔天数与到期日）。
+- `review rate <词条ID> <again|hard|good|easy>` 记录评分并返回新的到期日、稳定度、难度与队列摘要；也接受中文评分名 `重来`、`困难`、`记得`、`简单`。
+- 复习状态保存在词汇条目的 `review` 字段中，与桌面应用「学习」页共用；连续学习天数 `streak`、已学单词数 `learned` 也在 `review list` 输出中。
+- 到期日按本地日历日计算（最小间隔 1 天）；每日新词额度由 `review_new_per_day` 控制。
+- `review list` 始终返回今日完整队列；桌面应用每轮最多处理 `review_session_size` 个词（0 表示一次完成当日队列），一轮结束后剩余队列保留，可随时开始下一轮，直到今日队列清空。
 
 ## 并发与数据一致性
 

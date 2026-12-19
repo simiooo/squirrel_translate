@@ -24,8 +24,11 @@ type inputImage struct {
 }
 
 func (a *application) view(c *ui.Context) {
-	if a.shortcutRecording != "" && (a.tab != 2 || a.settingsTab != 2) {
+	if a.shortcutRecording != "" && (a.tab != 3 || a.settingsTab != 2) {
 		a.endShortcutRecording()
+	}
+	if a.tab == 2 && !a.study.active && a.reviewDirty {
+		a.loadReview()
 	}
 	if !a.navInitialized {
 		a.navProgress = 1
@@ -41,9 +44,11 @@ func (a *application) view(c *ui.Context) {
 			case 1:
 				a.vocabulary(c)
 			case 2:
+				a.studyPage(c)
+			case 3:
 				a.settings(c)
 			}
-			if r := a.updates.release; r != nil && !(a.tab == 2 && a.settingsTab == 4) {
+			if r := a.updates.release; r != nil && !(a.tab == 3 && a.settingsTab == 4) {
 				ui.Row(c).Padding(metric("Space/8"), uiSpacing.Main.InsetX, metric("Space/8"), a.contentInsetX(c)).Gap(metric("Space/8")).AlignItems(ui.Center).Children(func() {
 					ui.Text(c, fmt.Sprintf(tr("发现新版本 %s"), r.Version())).FontSize(metric("Type/Body"))
 					if textButton(c, tr("查看更新")).Clicked() {
@@ -86,7 +91,7 @@ func (a *application) titleBar(c *ui.Context) {
 			a.navCollapsed = !a.navCollapsed
 		}
 		if iconButton(c, "settings", tr("设置")).Clicked() {
-			a.tab = 2
+			a.tab = 3
 			if a.settingsTab == 0 {
 				a.resetModelSettings()
 			}
@@ -134,8 +139,8 @@ func (a *application) floatingNavigation(c *ui.Context) {
 	nav.Width(fullWidth*progress).Translate(-(1-progress)*fullWidth, 0).Opacity(progress).
 		Padding(metric("Space/4")).Gap(uiSpacing.Main.NavGap).AlignItems(ui.Center).
 		Radius(metric("Radius/Card")).Background(t.Surface.Alpha(.96)).Shadow(0, 4, 16, 0, colorToken(c, "Shadow").Alpha(.10)).Children(func() {
-		for i, label := range []string{tr("翻译"), tr("词汇表")} {
-			icon := []string{"translate", "book"}[i]
+		for i, label := range []string{tr("翻译"), tr("词汇表"), tr("学习")} {
+			icon := []string{"translate", "book", "graduation-cap"}[i]
 			b := ui.ButtonBase(c).Label(tr("导航：")+label).Tooltip(tr(label)).Size(size, size).Radius(metric("Radius/Control"))
 			color := actionAppearance(c, b, neutralAction)
 			if a.tab == i {
@@ -144,6 +149,9 @@ func (a *application) floatingNavigation(c *ui.Context) {
 			b.DrawOver(func(p *ui.Painter, r ui.Rect) { drawIcon(p, r, icon, color) })
 			if b.Clicked() {
 				a.tab = i
+				if i == 2 {
+					a.reviewDirty = true
+				}
 				a.status = ""
 			}
 		}

@@ -23,7 +23,7 @@ func TestUpdateSettingsReachableAndPreferenceSaved(t *testing.T) {
 	defer i18n.Set("zh-CN", "")
 	for _, lang := range []string{"zh-CN", "en"} {
 		i18n.Set(lang, "")
-		a := &application{store: st, cfg: core.DefaultConfig(), tab: 2, settingsTab: 4, updates: updateUI{release: &update.Release{Tag: "v1.2.0", Notes: strings.Repeat("Release note\n", 100)}}}
+		a := &application{store: st, cfg: core.DefaultConfig(), tab: 3, settingsTab: 4, updates: updateUI{release: &update.Release{Tag: "v1.2.0", Notes: strings.Repeat("Release note\n", 100)}}}
 		for _, size := range [][2]int{{1040, 704}, {640, 480}} {
 			tt := ui.NewTester(a.view, size[0], size[1])
 			for _, label := range []string{tr("检查更新"), tr("下载更新并重启"), tr("是否自动检查更新（仅提示）")} {

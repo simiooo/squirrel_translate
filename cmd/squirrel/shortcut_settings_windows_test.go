@@ -60,7 +60,7 @@ func TestShortcutSettingsRecordCombinations(t *testing.T) {
 	cfg := core.DefaultConfig()
 	fake := &fakeShortcuts{}
 	a := &application{
-		cfg: cfg, draft: cfg.Clone(), tab: 2, settingsTab: 2, timeoutDraft: "90",
+		cfg: cfg, draft: cfg.Clone(), tab: 3, settingsTab: 2, timeoutDraft: "90",
 		shortcutHooks: &shortcutHooks{register: fake.register, unregister: fake.unregister},
 	}
 	a.registerShortcuts("", "")

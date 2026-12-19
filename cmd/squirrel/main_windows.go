@@ -19,6 +19,7 @@ import (
 	"github.com/simiooo/squirrel_translate/internal/i18n"
 	"github.com/simiooo/squirrel_translate/internal/modelsdev"
 	"github.com/simiooo/squirrel_translate/internal/native"
+	"github.com/simiooo/squirrel_translate/internal/service"
 	"github.com/simiooo/squirrel_translate/internal/store"
 	"github.com/simiooo/squirrel_translate/internal/update"
 	"golang.org/x/sys/windows"
@@ -92,7 +93,7 @@ func main() {
 			cfg.SecondaryLanguage = "简体中文"
 		}
 	}
-	a := &application{store: st, cfg: cfg, draft: cfg.Clone(), catalog: catalog, demo: *demo, mode: "自动", target: "自动", sessions: map[uint64]*translation{}, imageSessions: map[uint64]*screenshotResult{}, stop: make(chan struct{})}
+	a := &application{store: st, svc: service.New(st), cfg: cfg, draft: cfg.Clone(), catalog: catalog, demo: *demo, mode: "自动", target: "自动", sessions: map[uint64]*translation{}, imageSessions: map[uint64]*screenshotResult{}, stop: make(chan struct{})}
 	a.windowState, _ = st.LoadWindowState()
 	a.timeoutDraft = fmt.Sprint(cfg.TimeoutSeconds)
 	a.parameters = parameterDraft(currentModelParameters(cfg))
@@ -178,6 +179,7 @@ func main() {
 		if e != nil {
 			a.status = e.Error()
 		}
+		a.loadReview()
 		a.loadProviderKeys(a.cfg)
 		if a.catalog.Stale(time.Now()) {
 			a.refreshModelsDev(false)
@@ -201,6 +203,7 @@ type application struct {
 	window                                      *mygo.Window
 	tray                                        *mygo.Tray
 	store                                       *store.Store
+	svc                                         *service.Service
 	cfg, draft                                  core.Config
 	catalog                                     modelsdev.Catalog
 	catalogBusy                                 bool
@@ -245,4 +248,7 @@ type application struct {
 	toolSelection                               core.Selection
 	stop                                        chan struct{}
 	updates                                     updateUI
+	overview                                    service.ReviewOverview
+	reviewDirty                                 bool
+	study                                       studyState
 }

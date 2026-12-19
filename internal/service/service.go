@@ -31,6 +31,12 @@ func DefaultDir() (string, error) {
 	return filepath.Join(base, "SquirrelTranslate"), nil
 }
 
+// New builds a service on an existing store so the desktop application and the
+// CLI share one kernel.
+func New(st *store.Store) *Service {
+	return &Service{Store: st, Keys: credentials.System()}
+}
+
 func Open(dir string) (*Service, error) {
 	dir = strings.TrimSpace(dir)
 	if dir == "" {

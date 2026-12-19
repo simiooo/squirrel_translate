@@ -116,7 +116,7 @@ func TestModelSettingsSwitchProviderAndModel(t *testing.T) {
 }
 
 func TestSettingsParameterFieldsUseResponsiveTwoColumnGrid(t *testing.T) {
-	a := &application{cfg: core.DefaultConfig(), draft: core.DefaultConfig(), tab: 2, mode: "自动", target: "自动", timeoutDraft: "90"}
+	a := &application{cfg: core.DefaultConfig(), draft: core.DefaultConfig(), tab: 3, mode: "自动", target: "自动", timeoutDraft: "90"}
 	a.editModel(a.draft.CurrentModelID)
 	a.modelForm.more = true
 	for _, size := range [][2]int{{1040, 704}, {640, 480}} {
@@ -151,7 +151,7 @@ func settingsControlRect(tt *ui.Tester, name string) (ui.Rect, bool) {
 }
 
 func TestSettingsFieldsShareOneLeftEdge(t *testing.T) {
-	a := &application{cfg: core.DefaultConfig(), draft: core.DefaultConfig(), tab: 2, mode: "自动", target: "自动"}
+	a := &application{cfg: core.DefaultConfig(), draft: core.DefaultConfig(), tab: 3, mode: "自动", target: "自动"}
 	leftEdge := func(tt *ui.Tester, names ...string) {
 		t.Helper()
 		first := float32(-1)
@@ -202,7 +202,7 @@ func TestSettingsAdaptiveFieldWidthStaysBounded(t *testing.T) {
 }
 
 func TestSettingsSelectorsStayCompactAndPickerListUsesWindowHeight(t *testing.T) {
-	a := &application{cfg: core.DefaultConfig(), draft: core.DefaultConfig(), tab: 2, mode: "自动", target: "自动"}
+	a := &application{cfg: core.DefaultConfig(), draft: core.DefaultConfig(), tab: 3, mode: "自动", target: "自动"}
 	tt := ui.NewTester(a.view, 1040, 704)
 	for _, test := range []struct {
 		label string
@@ -239,7 +239,7 @@ func TestSettingsRowsShowVisibleLabels(t *testing.T) {
 		}
 		return labels
 	}
-	a := &application{cfg: core.DefaultConfig(), draft: core.DefaultConfig(), tab: 2, settingsTab: 1, mode: "自动", target: "自动"}
+	a := &application{cfg: core.DefaultConfig(), draft: core.DefaultConfig(), tab: 3, settingsTab: 1, mode: "自动", target: "自动"}
 	translations := visible(ui.NewTester(a.view, 1040, 704))
 	for _, label := range []string{tr("首选语言"), tr("第二语言"), tr("是否自动划词"), tr("是否附带上下文")} {
 		if !translations[label] {
@@ -282,7 +282,7 @@ func TestSettingsSwitchesUseYesNoLabelsAndStayBesideThem(t *testing.T) {
 			t.Fatalf("toggle %q is %.1f DIP from its label; want beside the label", textLabel, gap)
 		}
 	}
-	a := &application{cfg: core.DefaultConfig(), draft: core.DefaultConfig(), tab: 2, settingsTab: 1, mode: "自动", target: "自动", timeoutDraft: "90"}
+	a := &application{cfg: core.DefaultConfig(), draft: core.DefaultConfig(), tab: 3, settingsTab: 1, mode: "自动", target: "自动", timeoutDraft: "90"}
 	tt := ui.NewTester(a.view, 1040, 704)
 	for _, tc := range []struct {
 		tab    int
@@ -332,12 +332,19 @@ func TestWorkspaceNavigationCollapsesWithAnimation(t *testing.T) {
 	}
 	first, _ := tt.Find("导航：翻译")
 	second, _ := tt.Find("导航：词汇表")
+	third, ok := tt.Find("导航：学习")
+	if !ok {
+		t.Fatal("study navigation item missing")
+	}
 	inset := metric("Space/4")
-	if nav.W != 2*inset+uiSpacing.Controls.IconButtonSize || nav.H != 2*inset+2*uiSpacing.Controls.IconButtonSize+uiSpacing.Main.NavGap {
+	const navCount = 3
+	wantHeight := 2*inset + navCount*uiSpacing.Controls.IconButtonSize + (navCount-1)*uiSpacing.Main.NavGap
+	if nav.W != 2*inset+uiSpacing.Controls.IconButtonSize || nav.H != wantHeight {
 		t.Fatalf("navigation container is not square-padded: %+v", nav)
 	}
-	if first.X-nav.X != inset || second.X-nav.X != inset || first.Y-nav.Y != inset || second.Y-first.Y-first.H != uiSpacing.Main.NavGap {
-		t.Fatalf("navigation spacing is uneven: nav=%+v first=%+v second=%+v", nav, first, second)
+	if first.X-nav.X != inset || second.X-nav.X != inset || third.X-nav.X != inset || first.Y-nav.Y != inset ||
+		second.Y-first.Y-first.H != uiSpacing.Main.NavGap || third.Y-second.Y-second.H != uiSpacing.Main.NavGap {
+		t.Fatalf("navigation spacing is uneven: nav=%+v first=%+v second=%+v third=%+v", nav, first, second, third)
 	}
 	expandedInset := a.contentInsetX(nil)
 	if err := tt.Click("收起导航"); err != nil {

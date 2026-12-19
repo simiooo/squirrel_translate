@@ -21,6 +21,8 @@ var configFieldSetters = map[string]func(*core.Config, string) error{
 	"auto_capture":            setBoolField(func(c *core.Config, v bool) *bool { return &c.AutoCapture }),
 	"remember_popup_position": setBoolField(func(c *core.Config, v bool) *bool { return &c.RememberPopupPosition }),
 	"appearance":              setAppearanceField,
+	"review_new_per_day":      setIntField(func(c *core.Config, v int) *int { return &c.Review.NewPerDay }),
+	"review_session_size":     setIntField(func(c *core.Config, v int) *int { return &c.Review.SessionSize }),
 	"current_model":           setCurrentModelField,
 }
 
@@ -30,7 +32,7 @@ func ConfigFields() []string {
 		"ui_language", "primary_language", "secondary_language", "shortcut",
 		"screenshot_shortcut", "timeout_seconds", "include_context", "auto_capture",
 		"structured_mode", "excluded_apps", "appearance", "remember_popup_position",
-		"current_model",
+		"review_new_per_day", "review_session_size", "current_model",
 	}
 }
 
@@ -119,6 +121,10 @@ func getConfigField(c core.Config, field string) (any, error) {
 		return c.Appearance, nil
 	case "remember_popup_position":
 		return c.RememberPopupPosition, nil
+	case "review_new_per_day":
+		return c.Review.NewPerDay, nil
+	case "review_session_size":
+		return c.Review.SessionSize, nil
 	case "current_model":
 		return c.CurrentModelID, nil
 	}

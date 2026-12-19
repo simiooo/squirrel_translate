@@ -72,6 +72,7 @@ func (s *Store) loadConfig() (core.Config, error) {
 	}
 	_, hasProviders := fields["providers"]
 	_, hasModels := fields["models"]
+	_, hasReview := fields["review"]
 	var stored struct {
 		core.Config
 		legacyConfig
@@ -79,6 +80,16 @@ func (s *Store) loadConfig() (core.Config, error) {
 	stored.Config = c
 	e = json.Unmarshal(b, &stored)
 	c = stored.Config
+	if !hasReview {
+		c.Review = core.DefaultReviewConfig()
+	} else if raw, ok := fields["review"]; ok {
+		var reviewFields map[string]json.RawMessage
+		if json.Unmarshal(raw, &reviewFields) == nil {
+			if _, ok := reviewFields["session_size"]; !ok {
+				c.Review.SessionSize = core.DefaultReviewConfig().SessionSize
+			}
+		}
+	}
 	if !hasProviders && !hasModels && (strings.TrimSpace(stored.Endpoint) != "" || strings.TrimSpace(stored.Model) != "") {
 		c = migrateLegacyConfig(c, stored.legacyConfig)
 	}
@@ -286,6 +297,7 @@ func (s *Store) Save(e core.Entry) (bool, error) {
 		for i, old := range entries {
 			if old.ID == e.ID {
 				e.AddedAt = old.AddedAt
+				e.Review = old.Review
 				if e.Note == "" {
 					e.Note = old.Note
 				}
@@ -332,6 +344,33 @@ func (s *Store) UpdateNote(id, note string) error {
 		}
 		return s.write("vocabulary.json", vocabulary{1, es})
 	})
+}
+
+// UpdateEntry mutates one vocabulary entry atomically under the vocabulary
+// lock and returns the stored result.
+func (s *Store) UpdateEntry(id string, mutate func(*core.Entry) error) (core.Entry, error) {
+	var result core.Entry
+	err := s.withLock("vocabulary.json", func() error {
+		entries, err := s.read()
+		if err != nil {
+			return err
+		}
+		for i := range entries {
+			if entries[i].ID != id {
+				continue
+			}
+			next := entries[i]
+			if err := mutate(&next); err != nil {
+				return err
+			}
+			next.UpdatedAt = time.Now()
+			entries[i] = next
+			result = next
+			return s.write("vocabulary.json", vocabulary{1, entries})
+		}
+		return fmt.Errorf(i18n.T("词汇条目不存在：%s"), id)
+	})
+	return result, err
 }
 
 func (s *Store) Export(path string) error {

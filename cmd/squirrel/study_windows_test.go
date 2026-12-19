@@ -1,0 +1,350 @@
+//go:build windows
+
+package main
+
+import (
+	"fmt"
+	"image/png"
+	"os"
+	"path/filepath"
+	"testing"
+	"time"
+
+	"github.com/egoist/mygo/ui"
+	"github.com/simiooo/squirrel_translate/internal/core"
+	"github.com/simiooo/squirrel_translate/internal/service"
+	"github.com/simiooo/squirrel_translate/internal/store"
+)
+
+func studyTestApplication(t *testing.T, words map[string]string, newPerDay int) (*application, *store.Store) {
+	t.Helper()
+	dir := t.TempDir()
+	st, err := store.New(dir)
+	if err != nil {
+		t.Fatal(err)
+	}
+	cfg := core.DefaultConfig()
+	cfg.Review.NewPerDay = newPerDay
+	if err := st.SaveConfig(cfg); err != nil {
+		t.Fatal(err)
+	}
+	base := time.Now().Add(-24 * time.Hour)
+	index := 0
+	for word, meaning := range words {
+		entry := core.Entry{
+			Kind: "word", SourceLanguage: "en", TargetLanguage: "简体中文",
+			Definition: core.Dictionary{
+				Word: word, Lemma: word, SourceLanguage: "en", Pronunciation: "/" + word + "/",
+				Senses: []core.Sense{{PartOfSpeech: "noun", Meaning: meaning,
+					Examples: []core.Example{{Text: "This example uses " + word + ".", Translation: "这个例句使用了 " + word + "。"}}}},
+			},
+		}
+		if _, err := st.Save(entry); err != nil {
+			t.Fatal(err)
+		}
+		entries, err := st.List()
+		if err != nil {
+			t.Fatal(err)
+		}
+		for _, saved := range entries {
+			if saved.Word != word {
+				continue
+			}
+			if _, err := st.UpdateEntry(saved.ID, func(e *core.Entry) error {
+				e.AddedAt = base.Add(-time.Duration(index) * time.Hour)
+				return nil
+			}); err != nil {
+				t.Fatal(err)
+			}
+		}
+		index++
+	}
+	svc := service.New(st)
+	a := &application{store: st, svc: svc, cfg: cfg, draft: cfg.Clone(), tab: 2}
+	a.loadReview()
+	return a, st
+}
+
+func studyWords() map[string]string {
+	return map[string]string{
+		"alpha":   "阿尔法",
+		"beta":    "贝塔",
+		"gamma":   "伽马",
+		"delta":   "德尔塔",
+		"epsilon": "艾普西龙",
+		"zeta":    "泽塔",
+	}
+}
+
+func saveStudyPreview(t *testing.T, tt *ui.Tester, name string) {
+	t.Helper()
+	out := os.Getenv("STUDY_PREVIEW_DIR")
+	if out == "" {
+		return
+	}
+	if err := os.MkdirAll(out, 0700); err != nil {
+		t.Fatal(err)
+	}
+	f, err := os.Create(filepath.Join(out, name+".png"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer f.Close()
+	if err := png.Encode(f, tt.Image()); err != nil {
+		t.Fatal(err)
+	}
+}
+
+func TestStudyHomeAndChoiceFeedbackFlow(t *testing.T) {
+	a, _ := studyTestApplication(t, studyWords(), 2)
+	tt := ui.NewTester(a.view, 1040, 704)
+	for _, text := range []string{tr("每日学习"), tr("开始学习"), tr("待复习"), tr("今日新词"), tr("今日单词（2）")} {
+		if !tt.HasText(text) {
+			t.Fatalf("study home missing %q", text)
+		}
+	}
+	saveStudyPreview(t, tt, "01-home")
+	if err := tt.Click(tr("开始学习")); err != nil {
+		t.Fatal(err)
+	}
+	tt.Frame()
+	if !a.study.active || len(a.study.queue) != 6 {
+		t.Fatalf("session queue = %d active=%v, want 6 exercises (intro + two choices per new word)", len(a.study.queue), a.study.active)
+	}
+	ex := a.study.current()
+	if ex.Kind != service.ExerciseIntro || !tt.HasText(tr("新单词")) || !tt.HasText(tr("开始练习")) {
+		t.Fatalf("intro exercise not rendered: %+v", ex)
+	}
+	saveStudyPreview(t, tt, "02-intro")
+	if err := tt.Click(tr("开始练习")); err != nil {
+		t.Fatal(err)
+	}
+	tt.Frame()
+	ex = a.study.current()
+	if ex.Kind != service.ExerciseChoiceMeaning || len(ex.Options) != 4 {
+		t.Fatalf("expected choice-meaning exercise, got %+v", ex)
+	}
+	if !tt.HasText(tr("选择正确的释义")) {
+		t.Fatal("choice prompt missing")
+	}
+	saveStudyPreview(t, tt, "03-choice")
+	wrong := (ex.Answer + 1) % len(ex.Options)
+	if err := tt.Click(ex.Options[wrong]); err != nil {
+		t.Fatal(err)
+	}
+	tt.Frame()
+	if a.study.selected != wrong {
+		t.Fatalf("selected = %d, want %d", a.study.selected, wrong)
+	}
+	if err := tt.Click(tr("检查")); err != nil {
+		t.Fatal(err)
+	}
+	tt.Frame()
+	if !a.study.checked || a.study.correct {
+		t.Fatalf("wrong answer state checked=%v correct=%v", a.study.checked, a.study.correct)
+	}
+	if !tt.HasText(tr("正确答案：") + ex.Options[ex.Answer]) {
+		t.Fatal("wrong-answer feedback missing correct option")
+	}
+	if a.study.retries[ex.EntryID] != 1 || len(a.study.queue) != 6 {
+		t.Fatalf("retry not queued: retries=%v queue=%d", a.study.retries, len(a.study.queue))
+	}
+	saveStudyPreview(t, tt, "04-choice-wrong")
+	if err := tt.Click(tr("继续")); err != nil {
+		t.Fatal(err)
+	}
+	tt.Frame()
+	if a.study.answered != 2 || a.study.graded != 1 || a.study.correctCount != 0 {
+		t.Fatalf("stats after wrong answer: %+v", a.study)
+	}
+	// Next exercise: the second question for the same new word.
+	next := a.study.current()
+	if next.Kind != service.ExerciseChoiceMeaning && next.Kind != service.ExerciseChoiceWord {
+		t.Fatalf("unexpected next exercise %+v", next)
+	}
+}
+
+func TestStudyRecallAndCompletion(t *testing.T) {
+	a, _ := studyTestApplication(t, map[string]string{"solo": "独自的"}, 1)
+	tt := ui.NewTester(a.view, 1040, 704)
+	if err := tt.Click(tr("开始学习")); err != nil {
+		t.Fatal(err)
+	}
+	tt.Frame()
+	if err := tt.Click(tr("开始练习")); err != nil {
+		t.Fatal(err)
+	}
+	tt.Frame()
+	ex := a.study.current()
+	if ex.Kind != service.ExerciseRecall {
+		t.Fatalf("expected recall fallback without distractors, got %+v", ex)
+	}
+	if err := tt.Click(tr("显示答案")); err != nil {
+		t.Fatal(err)
+	}
+	tt.Frame()
+	for _, label := range []string{tr("重来"), tr("困难"), tr("记得"), tr("简单")} {
+		if !tt.HasText(label) {
+			t.Fatalf("recall rating %q missing", label)
+		}
+	}
+	saveStudyPreview(t, tt, "05-recall")
+	if err := tt.Click(tr("记得")); err != nil {
+		t.Fatal(err)
+	}
+	tt.Frame()
+	if !a.study.finished {
+		t.Fatal("session should finish after rating the last exercise")
+	}
+	if !tt.HasText(tr("今日学习完成！")) {
+		t.Fatal("completion summary missing")
+	}
+	if a.overview.Learned != 1 || a.overview.Streak != 1 {
+		t.Fatalf("overview after completion: learned=%d streak=%d", a.overview.Learned, a.overview.Streak)
+	}
+	saveStudyPreview(t, tt, "06-summary")
+	if err := tt.Click(tr("返回学习首页")); err != nil {
+		t.Fatal(err)
+	}
+	tt.Frame()
+	if a.study.active {
+		t.Fatal("study session should be closed after returning home")
+	}
+	if !tt.HasText(tr("今日任务完成")) || !tt.HasText(tr("今日学习已完成")) {
+		t.Fatal("completed home state missing")
+	}
+	saveStudyPreview(t, tt, "07-home-complete")
+}
+
+func TestStudyHomeEmptyVocabulary(t *testing.T) {
+	a, _ := studyTestApplication(t, map[string]string{}, 2)
+	tt := ui.NewTester(a.view, 1040, 704)
+	if !tt.HasText(tr("还没有可学习的单词")) || !tt.HasText(tr("暂无学习内容")) {
+		t.Fatal("empty vocabulary state missing")
+	}
+}
+
+func TestStudySplitsDayIntoRounds(t *testing.T) {
+	a, st := studyTestApplication(t, studyWords(), 2)
+	cfg := a.cfg
+	cfg.Review.SessionSize = 1
+	if err := st.SaveConfig(cfg); err != nil {
+		t.Fatal(err)
+	}
+	a.cfg = cfg
+	a.draft = cfg.Clone()
+	a.loadReview()
+	tt := ui.NewTester(a.view, 1040, 704)
+	if !tt.HasText(fmt.Sprintf(tr("本轮 %d 个词（待复习 %d · 新词 %d）· 每轮最多 %d 个 · 约 %d 分钟"), 1, 0, 1, 1, 2)) {
+		t.Fatal("home should preview the next round's size")
+	}
+	if err := tt.Click(tr("开始学习")); err != nil {
+		t.Fatal(err)
+	}
+	tt.Frame()
+	if len(a.study.queue) != 3 {
+		t.Fatalf("first round exercises = %d, want intro + two choices for one word", len(a.study.queue))
+	}
+	finishStudyRound(t, a, tt)
+	if !a.study.finished {
+		t.Fatal("first round should be finished")
+	}
+	if !tt.HasText(fmt.Sprintf(tr("今日还剩 %d 个词，休息一下或继续下一轮都可以。"), 1)) {
+		t.Fatal("summary should mention the remaining queue")
+	}
+	if !tt.HasText(tr("再来一轮")) {
+		t.Fatal("summary should offer another round")
+	}
+	saveStudyPreview(t, tt, "10-summary-next-round")
+	if err := tt.Click(tr("再来一轮")); err != nil {
+		t.Fatal(err)
+	}
+	tt.Frame()
+	if !a.study.active || len(a.study.queue) != 3 {
+		t.Fatalf("second round active=%v queue=%d, want remaining word only", a.study.active, len(a.study.queue))
+	}
+	finishStudyRound(t, a, tt)
+	if !a.study.finished || a.overview.Total != 0 {
+		t.Fatalf("second round finished=%v remaining=%d", a.study.finished, a.overview.Total)
+	}
+	if tt.HasText(tr("再来一轮")) {
+		t.Fatal("summary should not offer another round when today's queue is empty")
+	}
+	if !tt.HasText(tr("返回学习首页")) || !tt.HasText(tr("查看词汇表")) {
+		t.Fatal("final summary should offer home and vocabulary buttons")
+	}
+}
+
+func finishStudyRound(t *testing.T, a *application, tt *ui.Tester) {
+	t.Helper()
+	for !a.study.finished {
+		ex := a.study.current()
+		if ex.Kind == service.ExerciseIntro {
+			if err := tt.Click(tr("开始练习")); err != nil {
+				t.Fatal(err)
+			}
+		} else {
+			if ex.Kind != service.ExerciseChoiceMeaning && ex.Kind != service.ExerciseChoiceWord {
+				t.Fatalf("unexpected exercise in a distractor-rich round: %+v", ex)
+			}
+			if err := tt.Click(ex.Options[ex.Answer]); err != nil {
+				t.Fatal(err)
+			}
+			tt.Frame()
+			if err := tt.Click(tr("检查")); err != nil {
+				t.Fatal(err)
+			}
+			tt.Frame()
+			if !a.study.correct {
+				t.Fatalf("expected correct answer for %+v", ex)
+			}
+			if err := tt.Click(tr("继续")); err != nil {
+				t.Fatal(err)
+			}
+		}
+		tt.Frame()
+	}
+}
+
+func TestStudySettingsPaneShowsRoundControls(t *testing.T) {
+	a, _ := studyTestApplication(t, studyWords(), 2)
+	a.tab = 3
+	a.settingsTab = 5
+	tt := ui.NewTester(a.view, 1040, 704)
+	for _, text := range []string{
+		tr("每日新词数量"), tr("每轮学习数量"), "20",
+		tr("学习计划按 FSRS 间隔重复算法安排：到期词优先，新词按每日额度从最早收藏的词开始。每轮学习数量控制一次学习包含多少个词，选「全部」则一次完成当日队列；一天可以分成多轮，做完一轮后可以从剩余队列继续下一轮。"),
+	} {
+		if !tt.HasText(text) {
+			t.Fatalf("study settings missing %q", text)
+		}
+	}
+	saveStudyPreview(t, tt, "11-study-settings")
+}
+
+func TestStudyCompactWidthRenders(t *testing.T) {
+	a, _ := studyTestApplication(t, studyWords(), 2)
+	tt := ui.NewTester(a.view, 680, 560)
+	if !tt.HasText(tr("开始学习")) {
+		t.Fatal("compact study home missing start button")
+	}
+	saveStudyPreview(t, tt, "08-home-compact")
+	if err := tt.Click(tr("开始学习")); err != nil {
+		t.Fatal(err)
+	}
+	tt.Frame()
+	if err := tt.Click(tr("开始练习")); err != nil {
+		t.Fatal(err)
+	}
+	tt.Frame()
+	ex := a.study.current()
+	if ex.Kind != service.ExerciseChoiceMeaning && ex.Kind != service.ExerciseChoiceWord {
+		t.Fatalf("expected choice exercise, got %+v", ex)
+	}
+	for _, option := range ex.Options {
+		if _, ok := tt.Find(option); !ok {
+			t.Fatalf("option %q not visible at compact width", option)
+		}
+	}
+	saveStudyPreview(t, tt, "09-choice-compact")
+}

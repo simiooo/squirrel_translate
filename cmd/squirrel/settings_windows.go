@@ -3,6 +3,8 @@
 package main
 
 import (
+	"fmt"
+	"strconv"
 	"strings"
 	"unicode/utf8"
 
@@ -48,6 +50,12 @@ func (a *application) settings(c *ui.Context) {
 								settingsCrumb{Label: tr("设置")}, settingsCrumb{Label: tr("更新"), Current: true})
 							a.updateSettings(c)
 						})
+					case 5:
+						ui.Column(c).Gap(uiSpacing.Main.InlineGap).Children(func() {
+							settingsBreadcrumbBar(c, nil,
+								settingsCrumb{Label: tr("设置")}, settingsCrumb{Label: tr("学习"), Current: true})
+							a.studySettingsPane(c)
+						})
 					}
 				})
 			})
@@ -64,6 +72,7 @@ func (a *application) settingsRail(c *ui.Context) {
 			{"keyboard", "快捷键"},
 			{"palette", "外观"},
 			{"download", "更新"},
+			{"graduation-cap", "学习"},
 		}
 		for i, tab := range tabs {
 			button := settingsRailButton(c, tab.icon, tr(tab.label), tr("设置：")+tr(tab.label), i == a.settingsTab)
@@ -389,4 +398,41 @@ func (a *application) appearanceSettingsPane(c *ui.Context) {
 	settingsToggleRow(c, "window", tr("是否记住浮窗位置与尺寸"), func() {
 		settingsIconToggle(c, &a.draft.RememberPopupPosition, "window", tr("是否记住浮窗位置与尺寸"), uiSpacing.Controls.IconButtonSize)
 	})
+}
+
+func (a *application) studySettingsPane(c *ui.Context) {
+	newOptions := []string{"0", "1", "2", "3", "5", "8", "10", "15", "20"}
+	newValue := fmt.Sprint(a.draft.Review.NewPerDay)
+	settingsRow(c, "graduation-cap", tr("每日新词数量"), func() {
+		settingsAdaptiveSelect(c, &newValue, newOptions, nil, 120, 160).
+			Label(tr("每日新词数量")).Tooltip(tr("每日新词数量"))
+		if n, err := strconv.Atoi(newValue); err == nil {
+			a.draft.Review.NewPerDay = n
+		}
+	})
+	sessionOptions := []string{"10", "20", "30", "50", "100", "0"}
+	sessionValue := strconv.Itoa(a.draft.Review.SessionSize)
+	if sessionValue != "0" && !containsString(sessionOptions, sessionValue) {
+		sessionOptions = append([]string{sessionValue}, sessionOptions...)
+	}
+	sessionLabels := map[string]string{"0": tr("全部")}
+	settingsRow(c, "layers", tr("每轮学习数量"), func() {
+		settingsAdaptiveSelect(c, &sessionValue, sessionOptions, sessionLabels, 120, 160).
+			Label(tr("每轮学习数量")).Tooltip(tr("每轮学习数量"))
+		if n, err := strconv.Atoi(sessionValue); err == nil {
+			a.draft.Review.SessionSize = n
+		}
+	})
+	settingsDivider(c)
+	ui.Text(c, tr("学习计划按 FSRS 间隔重复算法安排：到期词优先，新词按每日额度从最早收藏的词开始。每轮学习数量控制一次学习包含多少个词，选「全部」则一次完成当日队列；一天可以分成多轮，做完一轮后可以从剩余队列继续下一轮。")).
+		FontSize(metric("Type/Body")).TextColor(colorToken(c, "Muted"))
+}
+
+func containsString(list []string, value string) bool {
+	for _, item := range list {
+		if item == value {
+			return true
+		}
+	}
+	return false
 }
