@@ -23,7 +23,7 @@ type studyState struct {
 	answered     int
 	selected     int
 	checked      bool
-	revealed     bool
+	meaningShown bool
 	correct      bool
 	graded       int
 	correctCount int
@@ -124,7 +124,7 @@ func (a *application) studyAdvance() {
 	}
 	s.selected = -1
 	s.checked = false
-	s.revealed = false
+	s.meaningShown = false
 	s.correct = false
 	s.lastInterval = 0
 	if len(s.queue) == 0 {
@@ -253,19 +253,38 @@ func studyProgressBar(c *ui.Context, progress float32) ui.Element {
 	if progress > 1 {
 		progress = 1
 	}
+	bar := ui.Box(c).Grow(1).Height(metric("Space/8"))
+	shown := bar.AnimateTo("study-progress", progress, ui.Animation{
+		Duration: 320 * time.Millisecond, Ease: ui.EaseOut,
+	})
 	track := colorToken(c, "Rule")
 	fill := c.Theme().Accent
-	return ui.Box(c).Grow(1).Height(metric("Space/8")).Draw(func(p *ui.Painter, r ui.Rect) {
+	bar.Draw(func(p *ui.Painter, r ui.Rect) {
 		radius := r.H / 2
 		p.Fill(r, track, radius)
-		if progress > 0 {
-			w := r.W * progress
+		if shown > 0 {
+			w := r.W * shown
 			if w < r.H {
 				w = r.H
 			}
 			p.Fill(ui.Rect{X: r.X, Y: r.Y, W: w, H: r.H}, fill, radius)
 		}
 	})
+	return bar
+}
+
+// studyEnter plays a one-shot entrance pose the first time an element is
+// built. The first frame shows the starting pose and schedules the next
+// frame, so the pose settles with spring or easing motion.
+func studyEnter(c *ui.Context, element ui.Element, from ui.Pose, animation ui.Animation) ui.Element {
+	entered := ui.Local(element, "entered", func() bool { return false })
+	p := ui.Pose{}
+	if entered != nil && !*entered {
+		*entered = true
+		p = from
+		c.Invalidate()
+	}
+	return element.AnimatePose(p, animation)
 }
 
 func studyPrimaryButton(c *ui.Context, label, icon string, disabled bool) ui.Element {
@@ -278,16 +297,17 @@ func studyPrimaryButton(c *ui.Context, label, icon string, disabled bool) ui.Ele
 		b = b.Disabled(true).Border(1, colorToken(c, "PanelBorder"))
 		color = colorToken(c, "Muted")
 	}
+	fill := c.Theme().Accent
+	switch {
+	case disabled:
+		fill = colorToken(c, "Panel")
+	case b.Pressed():
+		fill = colorToken(c, "AccentPressed")
+	case b.Hovered():
+		fill = colorToken(c, "AccentHover")
+	}
+	fill = b.AnimateColor("fill", fill, ui.Animation{Duration: 140 * time.Millisecond, Ease: ui.EaseOut})
 	b.Draw(func(p *ui.Painter, r ui.Rect) {
-		fill := c.Theme().Accent
-		switch {
-		case disabled:
-			fill = colorToken(c, "Panel")
-		case b.Pressed():
-			fill = colorToken(c, "AccentPressed")
-		case b.Hovered():
-			fill = colorToken(c, "AccentHover")
-		}
 		p.Fill(r, fill, radius)
 	})
 	b.Children(func() {
@@ -300,7 +320,16 @@ func studyPrimaryButton(c *ui.Context, label, icon string, disabled bool) ui.Ele
 			ui.Text(c, label).FontSize(metric("Type/Reading")).FontWeight(600).TextColor(color).SingleLine()
 		})
 	})
-	return b
+	pose := ui.Pose{}
+	if !disabled {
+		switch {
+		case b.Pressed():
+			pose.Scale = .97
+		case b.Hovered() || b.FocusVisible():
+			pose.Y = -1
+		}
+	}
+	return b.AnimatePose(pose, ui.Snappy)
 }
 
 func studyChoiceCard(c *ui.Context, label, sublabel string, emphasis bool) ui.Element {
@@ -310,15 +339,15 @@ func studyChoiceCard(c *ui.Context, label, sublabel string, emphasis bool) ui.El
 	if emphasis {
 		border = c.Theme().Accent
 	}
+	bg := colorToken(c, "Surface")
 	if b.Pressed() {
-		b.Background(colorToken(c, "Pressed"))
+		bg = colorToken(c, "Pressed")
 	} else if b.Hovered() || b.FocusVisible() {
-		b.Background(colorToken(c, "Hover"))
+		bg = colorToken(c, "Hover")
 		border = c.Theme().Accent
-	} else {
-		b.Background(colorToken(c, "Surface"))
 	}
-	b.Border(1, border)
+	anim := ui.Animation{Duration: 150 * time.Millisecond, Ease: ui.EaseOut}
+	b.Background(b.AnimateColor("rating-bg", bg, anim)).Border(1, b.AnimateColor("rating-border", border, anim))
 	b.Children(func() {
 		ui.Column(c).Grow(1).AlignItems(ui.Center).Gap(metric("Space/2")).Children(func() {
 			ui.Text(c, label).FontSize(metric("Type/Body")).FontWeight(600).TextColor(colorToken(c, "Text")).SingleLine()
@@ -327,13 +356,22 @@ func studyChoiceCard(c *ui.Context, label, sublabel string, emphasis bool) ui.El
 			}
 		})
 	})
-	return b
+	pose := ui.Pose{}
+	if b.Pressed() {
+		pose.Scale = .97
+	} else if b.Hovered() || b.FocusVisible() {
+		pose.Y = -2
+	}
+	return b.AnimatePose(pose, ui.Snappy)
 }
 
-func studyOptionButton(c *ui.Context, index int, option string, selected, checked, isAnswer bool) ui.Element {
-	b := ui.ButtonBase(c).Key(fmt.Sprintf("study-option-%d", index)).Label(option).
+func studyOptionButton(c *ui.Context, key string, index int, option string, selected, checked, isAnswer, grid bool) ui.Element {
+	b := ui.ButtonBase(c).Key(key).Label(option).
 		MinHeight(metric("Space/48")).Radius(metric("Radius/Card")).Padding(metric("Space/12"), metric("Space/16")).
 		Justify(ui.Start).AlignItems(ui.Center).FocusRingOffset(2)
+	if grid {
+		b.Grow(1).Basis(0).MinWidth(0)
+	}
 	bg, border := colorToken(c, "Surface"), colorToken(c, "PanelBorder")
 	textColor, markerColor := colorToken(c, "Text"), colorToken(c, "Muted")
 	switch {
@@ -354,15 +392,46 @@ func studyOptionButton(c *ui.Context, index int, option string, selected, checke
 	if b.Pressed() {
 		bg = colorToken(c, "Pressed")
 	}
+	colors := ui.Animation{Duration: 170 * time.Millisecond, Ease: ui.EaseOut}
+	bg = b.AnimateColor("option-bg", bg, colors)
+	border = b.AnimateColor("option-border", border, colors)
+	textColor = b.AnimateColor("option-text", textColor, colors)
+	markerColor = b.AnimateColor("option-marker", markerColor, colors)
 	b.Background(bg).Border(1, border)
 	b.Children(func() {
 		ui.Row(c).Grow(1).MinWidth(0).Gap(metric("Space/12")).AlignItems(ui.Center).Children(func() {
 			ui.Text(c, string(rune('A'+index))).FontSize(metric("Type/Label")).FontWeight(700).
 				TextColor(markerColor).Width(metric("Space/16")).Shrink(0).SingleLine()
 			ui.Text(c, option).FontSize(metric("Type/Reading")).FontWeight(400).TextColor(textColor).Grow(1).MinWidth(0)
+			if checked && (isAnswer || selected) {
+				icon := "check"
+				if !isAnswer {
+					icon = "close"
+				}
+				badge := ui.Box(c).Size(metric("Icon/Size"), metric("Icon/Size")).Shrink(0).
+					Draw(func(p *ui.Painter, r ui.Rect) { drawIcon(p, r, icon, markerColor) })
+				studyEnter(c, badge, ui.Pose{Scale: .5, Rotate: -12}, ui.Bouncy)
+			}
 		})
 	})
-	return b
+	pose := ui.Pose{}
+	if b.Pressed() {
+		pose.Scale = .985
+	} else if (b.Hovered() || b.FocusVisible()) && !checked {
+		pose.Y = -1
+	}
+	animation := ui.Snappy
+	if checked && (isAnswer || selected) {
+		popped := ui.Local(b, "result-pop", func() bool { return false })
+		if popped != nil && !*popped {
+			*popped = true
+			pose.Y = 2
+			pose.Scale = .96
+			c.Invalidate()
+		}
+		animation = ui.Bouncy
+	}
+	return b.AnimatePose(pose, animation)
 }
 
 func studyStatCard(c *ui.Context, icon, value, label string, grow bool) ui.Element {
@@ -395,37 +464,75 @@ func (a *application) studyWordPrompt(c *ui.Context, ex service.StudyExercise) {
 	}
 }
 
-func studyAnswerCard(c *ui.Context, ex service.StudyExercise) {
-	ui.Column(c).Gap(metric("Space/8")).Padding(metric("Space/16")).Radius(metric("Radius/Card")).
-		Background(colorToken(c, "Panel")).Border(1, colorToken(c, "PanelBorder")).Children(func() {
-		if ex.PartOfSpeech != "" {
-			ui.Text(c, tr(ex.PartOfSpeech)).FontSize(metric("Type/Label")).FontWeight(600).
+func (a *application) studyAnswerCard(c *ui.Context, ex service.StudyExercise) {
+	shown := a.study.meaningShown
+	card := ui.Column(c).Gap(metric("Space/8")).Padding(metric("Space/16")).Radius(metric("Radius/Card")).
+		Background(colorToken(c, "Panel")).Border(1, colorToken(c, "PanelBorder"))
+	card.Children(func() {
+		ui.Row(c).Gap(metric("Space/8")).AlignItems(ui.Center).Children(func() {
+			ui.Text(c, tr("释义")).FontSize(metric("Type/Label")).FontWeight(600).
 				TextColor(colorToken(c, "Muted")).SingleLine()
-		}
-		if ex.Meaning != "" {
-			ui.Text(c, ex.Meaning).FontSize(metric("Type/Reading")).FontWeight(500).Selectable()
-		}
-		if ex.Example != "" {
-			ui.Column(c).Gap(metric("Space/2")).Children(func() {
-				ui.Text(c, ex.Example).FontSize(metric("Type/Body")).TextColor(colorToken(c, "Secondary")).Selectable()
-				if ex.ExampleTranslation != "" {
-					ui.Text(c, ex.ExampleTranslation).FontSize(metric("Type/Body")).TextColor(colorToken(c, "Muted")).Selectable()
-				}
+			if ex.PartOfSpeech != "" && shown {
+				ui.Text(c, tr(ex.PartOfSpeech)).FontSize(metric("Type/Label")).FontWeight(600).
+					TextColor(colorToken(c, "Muted")).SingleLine()
+			}
+			ui.Spacer(c)
+			label, icon := tr("显示释义"), "eye"
+			if shown {
+				label, icon = tr("隐藏释义"), "eye-off"
+			}
+			if iconButton(c, icon, label).Clicked() {
+				a.study.meaningShown = !a.study.meaningShown
+			}
+		})
+		if !shown {
+			ui.Column(c).Gap(metric("Space/8")).Children(func() {
+				studyMaskBar(c, 44)
+				studyMaskBar(c, 82)
+				studyMaskBar(c, 64)
+				ui.Text(c, tr("点击眼睛查看释义")).FontSize(metric("Type/Caption")).
+					TextColor(colorToken(c, "Muted"))
 			})
+			return
 		}
+		content := ui.Column(c).Gap(metric("Space/8"))
+		content.Children(func() {
+			if ex.Meaning != "" {
+				ui.Text(c, ex.Meaning).FontSize(metric("Type/Reading")).FontWeight(500).Selectable()
+			}
+			if ex.Example != "" {
+				ui.Column(c).Gap(metric("Space/2")).Children(func() {
+					ui.Text(c, ex.Example).FontSize(metric("Type/Body")).TextColor(colorToken(c, "Secondary")).Selectable()
+					if ex.ExampleTranslation != "" {
+						ui.Text(c, ex.ExampleTranslation).FontSize(metric("Type/Body")).TextColor(colorToken(c, "Muted")).Selectable()
+					}
+				})
+			}
+		})
+		studyEnter(c, content, ui.Pose{Y: 6, Scale: .985}, ui.Snappy)
 	})
 }
 
-func studyFeedback(c *ui.Context, correct bool, title, subtitle string) {
+func studyMaskBar(c *ui.Context, widthPercent float32) ui.Element {
+	return ui.Box(c).Height(metric("Space/8")).WidthPercent(widthPercent).Radius(metric("Space/4")).
+		Background(colorToken(c, "Rule"))
+}
+
+func studyFeedback(c *ui.Context, key string, correct bool, title, subtitle string) {
 	bg, fg, icon := colorToken(c, "SuccessSubtle"), colorToken(c, "Success"), "check"
 	if !correct {
 		bg, fg, icon = colorToken(c, "DangerHover"), colorToken(c, "Danger"), "close"
 	}
-	ui.Row(c).Grow(1).Padding(metric("Space/12"), metric("Space/16")).Radius(metric("Radius/Card")).
-		Background(bg).Border(1, fg).Gap(metric("Space/12")).AlignItems(ui.Start).Children(func() {
-		ui.Box(c).Size(metric("Icon/Size"), metric("Icon/Size")).Margin(metric("Space/2"), 0, 0, 0).Draw(func(p *ui.Painter, r ui.Rect) {
-			drawIcon(p, r, icon, fg)
-		})
+	panel := ui.Row(c).Key(key).Grow(1).Padding(metric("Space/12"), metric("Space/16")).Radius(metric("Radius/Card")).
+		Background(bg).Border(1, fg).Gap(metric("Space/12")).AlignItems(ui.Start)
+	panel.Children(func() {
+		badge := ui.Box(c).Size(metric("Icon/Size")+metric("Space/8"), metric("Icon/Size")+metric("Space/8")).Shrink(0).
+			Draw(func(p *ui.Painter, r ui.Rect) {
+				p.Fill(r, fg, r.W/2)
+				inset := r.W * .26
+				drawIcon(p, ui.Rect{X: r.X + inset, Y: r.Y + inset, W: r.W - 2*inset, H: r.H - 2*inset}, icon, bg)
+			})
+		studyEnter(c, badge, ui.Pose{Scale: .45, Rotate: -18}, ui.Bouncy)
 		ui.Column(c).Grow(1).MinWidth(0).Gap(metric("Space/2")).Children(func() {
 			ui.Text(c, title).FontSize(metric("Type/Reading")).FontWeight(600).TextColor(fg)
 			if subtitle != "" {
@@ -433,6 +540,7 @@ func studyFeedback(c *ui.Context, correct bool, title, subtitle string) {
 			}
 		})
 	})
+	studyEnter(c, panel, ui.Pose{Y: 10, Scale: .97}, ui.Snappy)
 }
 
 func studyEmptyNote(c *ui.Context, text string) {
@@ -451,44 +559,62 @@ func (a *application) studyPage(c *ui.Context) {
 
 func (a *application) studyHome(c *ui.Context) {
 	w, _ := c.Size()
-	compact := w < metric("Layout/CompactBreakpoint")
 	s := uiSpacing.Main
 	overview := a.overview
+	homeW := min(metric("Layout/StudyMaxWidth"), max(float32(240), w-s.InsetX-a.contentInsetX(c)))
+	stackedStats := homeW < 420
+	gridQueue := homeW >= 720
 	ui.Column(c).Grow(1).MinHeight(0).Padding(s.InsetY, s.InsetX, s.InsetY, a.contentInsetX(c)).Gap(metric("Space/16")).Children(func() {
-		ui.Row(c).MinHeight(metric("Control/Height")).AlignItems(ui.Center).Children(func() {
-			ui.Text(c, tr("学习")).FontSize(metric("Type/Title")).Bold()
-			ui.Spacer(c)
-			streakColor := colorToken(c, "Muted")
-			if overview.Streak > 0 {
-				streakColor = colorToken(c, "Warning")
-			}
-			studyPill(c, "flame", fmt.Sprintf(tr("连续 %d 天"), overview.Streak), streakColor, colorToken(c, "Panel")).
-				Label(tr("连续学习天数"))
+		ui.Row(c).Justify(ui.Center).Children(func() {
+			ui.Row(c).Width(homeW).MinHeight(metric("Control/Height")).AlignItems(ui.Center).Children(func() {
+				ui.Text(c, tr("学习")).FontSize(metric("Type/Title")).Bold()
+				ui.Spacer(c)
+				streakColor := colorToken(c, "Muted")
+				if overview.Streak > 0 {
+					streakColor = colorToken(c, "Warning")
+				}
+				studyPill(c, "flame", fmt.Sprintf(tr("连续 %d 天"), overview.Streak), streakColor, colorToken(c, "Panel")).
+					Label(tr("连续学习天数"))
+			})
 		})
 		ui.Scroll(c).Grow(1).MinHeight(0).Children(func() {
-			ui.Column(c).Gap(metric("Space/16")).MaxWidth(metric("Layout/StudyMaxWidth")).Children(func() {
-				a.studyHero(c, overview)
-				var statsWrap ui.Element
-				if compact {
-					statsWrap = ui.Column(c).Gap(metric("Space/8"))
-				} else {
-					statsWrap = ui.Row(c).Gap(metric("Space/12")).AlignItems(ui.Stretch)
-				}
-				statsWrap.Children(func() {
-					studyStatCard(c, "refresh", fmt.Sprint(overview.Due), tr("待复习"), !compact)
-					studyStatCard(c, "star", fmt.Sprint(overview.New), tr("今日新词"), !compact)
-					studyStatCard(c, "check", fmt.Sprint(overview.Learned), tr("已学单词"), !compact)
-				})
-				ui.Column(c).Gap(metric("Space/8")).Children(func() {
-					ui.Text(c, fmt.Sprintf(tr("今日单词（%d）"), overview.Total)).
-						FontSize(metric("Type/Reading")).FontWeight(600)
-					if len(overview.Items) == 0 {
-						studyEmptyNote(c, tr("今天没有待学习的单词"))
+			ui.Row(c).Justify(ui.Center).AlignItems(ui.Start).Children(func() {
+				ui.Column(c).Width(homeW).Gap(metric("Space/16")).Children(func() {
+					a.studyHero(c, overview)
+					var statsWrap ui.Element
+					if stackedStats {
+						statsWrap = ui.Column(c).Gap(metric("Space/8"))
 					} else {
-						for _, item := range overview.Items {
-							a.studyQueueRow(c, item)
-						}
+						statsWrap = ui.Row(c).Gap(metric("Space/12")).AlignItems(ui.Stretch)
 					}
+					statsWrap.Children(func() {
+						studyStatCard(c, "refresh", fmt.Sprint(overview.Due), tr("待复习"), !stackedStats)
+						studyStatCard(c, "star", fmt.Sprint(overview.New), tr("今日新词"), !stackedStats)
+						studyStatCard(c, "check", fmt.Sprint(overview.Learned), tr("已学单词"), !stackedStats)
+					})
+					ui.Column(c).Gap(metric("Space/8")).Children(func() {
+						ui.Text(c, fmt.Sprintf(tr("今日单词（%d）"), overview.Total)).
+							FontSize(metric("Type/Reading")).FontWeight(600)
+						if len(overview.Items) == 0 {
+							studyEmptyNote(c, tr("今天没有待学习的单词"))
+						} else if gridQueue {
+							for i := 0; i < len(overview.Items); i += 2 {
+								row := ui.Row(c).Gap(metric("Space/12")).AlignItems(ui.Stretch)
+								row.Children(func() {
+									a.studyQueueRow(c, overview.Items[i], true)
+									if i+1 < len(overview.Items) {
+										a.studyQueueRow(c, overview.Items[i+1], true)
+									} else {
+										ui.Box(c).Grow(1).Basis(0)
+									}
+								})
+							}
+						} else {
+							for _, item := range overview.Items {
+								a.studyQueueRow(c, item, false)
+							}
+						}
+					})
 				})
 			})
 		})
@@ -569,17 +695,23 @@ func (a *application) studyHero(c *ui.Context, overview service.ReviewOverview) 
 	_ = hero
 }
 
-func (a *application) studyQueueRow(c *ui.Context, item service.ReviewItem) {
+func (a *application) studyQueueRow(c *ui.Context, item service.ReviewItem, grid bool) {
 	b := ui.ButtonBase(c).Key(item.Entry.ID).Label(tr("学习词条：")+item.Entry.Word).
-		Padding(metric("Space/12"), metric("Space/12")).Radius(metric("Radius/Row")).
+		Padding(metric("Space/12"), metric("Space/12")).Radius(metric("Radius/Card")).
+		MinHeight(metric("Space/48") + metric("Space/16")).
 		Justify(ui.Start).AlignItems(ui.Center).FocusRingOffset(2)
-	b.Background(colorToken(c, "Surface")).Border(1, colorToken(c, "PanelBorder"))
+	if grid {
+		b.Grow(1).Basis(0).MinWidth(0)
+	}
+	bg, border := colorToken(c, "Surface"), colorToken(c, "PanelBorder")
 	if b.Hovered() || b.FocusVisible() {
-		b.Background(colorToken(c, "Hover"))
+		bg, border = colorToken(c, "Hover"), c.Theme().Accent
 	}
 	if b.Pressed() {
-		b.Background(colorToken(c, "Pressed"))
+		bg = colorToken(c, "Pressed")
 	}
+	colors := ui.Animation{Duration: 150 * time.Millisecond, Ease: ui.EaseOut}
+	b.Background(b.AnimateColor("row-bg", bg, colors)).Border(1, b.AnimateColor("row-border", border, colors))
 	b.Children(func() {
 		ui.Row(c).Grow(1).MinWidth(0).Gap(metric("Space/12")).AlignItems(ui.Center).Children(func() {
 			ui.Column(c).Grow(1).MinWidth(0).Gap(metric("Space/2")).Children(func() {
@@ -606,6 +738,13 @@ func (a *application) studyQueueRow(c *ui.Context, item service.ReviewItem) {
 			}
 		})
 	})
+	pose := ui.Pose{}
+	if b.Pressed() {
+		pose.Scale = .99
+	} else if b.Hovered() || b.FocusVisible() {
+		pose.Y = -1
+	}
+	b.AnimatePose(pose, ui.Snappy)
 	if b.Clicked() {
 		a.stopSpeech(a.selectedEntry)
 		a.selectedEntry = item.Entry.ID
@@ -619,7 +758,7 @@ func (a *application) studySession(c *ui.Context) {
 	s := uiSpacing.Main
 	w, _ := c.Size()
 	pageWidth := w - s.InsetX - a.contentInsetX(c)
-	contentW := min(float32(640), pageWidth-2*metric("Space/24"))
+	contentW := min(float32(680), pageWidth-2*metric("Space/24"))
 	if contentW < 160 {
 		contentW = 160
 	}
@@ -648,7 +787,7 @@ func (a *application) studySession(c *ui.Context) {
 			ui.Row(c).Justify(ui.Center).Children(func() {
 				ui.Column(c).Width(contentW).Gap(metric("Space/16")).
 					Padding(metric("Space/16"), 0, metric("Space/16"), 0).Children(func() {
-					a.studyExercise(c, ex)
+					a.studyExercise(c, ex, contentW)
 				})
 			})
 		})
@@ -660,12 +799,12 @@ func (a *application) studySession(c *ui.Context) {
 	})
 }
 
-func (a *application) studyExercise(c *ui.Context, ex service.StudyExercise) {
+func (a *application) studyExercise(c *ui.Context, ex service.StudyExercise, contentW float32) {
 	switch ex.Kind {
 	case service.ExerciseIntro:
 		a.studyIntro(c, ex)
 	case service.ExerciseChoiceMeaning, service.ExerciseChoiceWord:
-		a.studyChoice(c, ex)
+		a.studyChoice(c, ex, contentW)
 	case service.ExerciseRecall:
 		a.studyRecall(c, ex)
 	}
@@ -677,17 +816,18 @@ func (a *application) studyIntro(c *ui.Context, ex service.StudyExercise) {
 			studyPill(c, "", tr("新单词"), colorToken(c, "ActiveText"), colorToken(c, "Active"))
 		})
 		a.studyWordPrompt(c, ex)
-		studyAnswerCard(c, ex)
+		a.studyAnswerCard(c, ex)
 		ui.Text(c, tr("先认识它，马上就能在练习里见到。")).FontSize(metric("Type/Body")).TextColor(colorToken(c, "Muted"))
 	})
 }
 
-func (a *application) studyChoice(c *ui.Context, ex service.StudyExercise) {
+func (a *application) studyChoice(c *ui.Context, ex service.StudyExercise, contentW float32) {
 	meaningChoice := ex.Kind == service.ExerciseChoiceMeaning
 	prompt := tr("选择正确的释义")
 	if !meaningChoice {
 		prompt = tr("选择对应的单词")
 	}
+	wideOptions := contentW >= 600
 	ui.Column(c).Gap(metric("Space/12")).Children(func() {
 		ui.Row(c).AlignItems(ui.Center).Children(func() {
 			ui.Text(c, prompt).FontSize(metric("Type/Label")).FontWeight(600).TextColor(colorToken(c, "Muted")).SingleLine()
@@ -706,23 +846,43 @@ func (a *application) studyChoice(c *ui.Context, ex service.StudyExercise) {
 				ui.Text(c, ex.Meaning).FontSize(metric("Type/Title")).FontWeight(600).MaxLines(4)
 			})
 		}
-		ui.Column(c).Gap(metric("Space/8")).Children(func() {
-			for i, option := range ex.Options {
-				b := studyOptionButton(c, i, option, a.study.selected == i, a.study.checked, i == ex.Answer)
-				if b.Clicked() && !a.study.checked {
-					a.study.selected = i
-				}
+		optionButton := func(index int) ui.Element {
+			option := ex.Options[index]
+			key := fmt.Sprintf("study-option-%s-%s-%d", ex.EntryID, ex.Kind, index)
+			b := studyOptionButton(c, key, index, option, a.study.selected == index, a.study.checked, index == ex.Answer, wideOptions)
+			if b.Clicked() && !a.study.checked {
+				a.study.selected = index
 			}
-		})
+			return b
+		}
+		if wideOptions {
+			for i := 0; i < len(ex.Options); i += 2 {
+				ui.Row(c).Gap(metric("Space/8")).AlignItems(ui.Stretch).Children(func() {
+					optionButton(i)
+					if i+1 < len(ex.Options) {
+						optionButton(i + 1)
+					} else {
+						ui.Box(c).Grow(1).Basis(0)
+					}
+				})
+			}
+		} else {
+			ui.Column(c).Gap(metric("Space/8")).Children(func() {
+				for i := range ex.Options {
+					optionButton(i)
+				}
+			})
+		}
 		if a.study.checked {
+			key := fmt.Sprintf("study-feedback-%s-%s-%d", ex.EntryID, ex.Kind, a.study.answered)
 			if a.study.correct {
-				studyFeedback(c, true, tr("答对了！"), fmt.Sprintf(tr("下次复习：%d 天后"), max(1, a.study.lastInterval)))
+				studyFeedback(c, key, true, tr("答对了！"), fmt.Sprintf(tr("下次复习：%d 天后"), max(1, a.study.lastInterval)))
 			} else {
 				answerText := ""
 				if ex.Answer >= 0 && ex.Answer < len(ex.Options) {
 					answerText = ex.Options[ex.Answer]
 				}
-				studyFeedback(c, false, tr("正确答案：")+answerText, tr("别担心，这个词稍后还会再出现。"))
+				studyFeedback(c, key, false, tr("正确答案：")+answerText, tr("别担心，这个词稍后还会再出现。"))
 			}
 		}
 	})
@@ -732,10 +892,10 @@ func (a *application) studyRecall(c *ui.Context, ex service.StudyExercise) {
 	ui.Column(c).Gap(metric("Space/12")).Children(func() {
 		ui.Text(c, tr("回想它的意思")).FontSize(metric("Type/Label")).FontWeight(600).TextColor(colorToken(c, "Muted")).SingleLine()
 		a.studyWordPrompt(c, ex)
-		if !a.study.revealed {
+		a.studyAnswerCard(c, ex)
+		if !a.study.meaningShown {
 			return
 		}
-		studyAnswerCard(c, ex)
 		ui.Text(c, tr("你记住了吗？")).FontSize(metric("Type/Label")).FontWeight(600).TextColor(colorToken(c, "Muted")).SingleLine()
 		var wrap ui.Element
 		if len(ex.Previews) <= 2 {
@@ -774,14 +934,12 @@ func (a *application) studyFooter(c *ui.Context, ex service.StudyExercise) {
 			}
 		}
 	case service.ExerciseRecall:
-		if a.study.revealed {
+		if a.study.meaningShown {
 			ui.Text(c, tr("根据回忆的难易程度选择")).FontSize(metric("Type/Body")).
 				TextColor(colorToken(c, "Muted")).TextAlign(ui.Center)
 		} else {
-			btn := studyPrimaryButton(c, tr("显示答案"), "check", false)
-			if btn.Clicked() {
-				a.study.revealed = true
-			}
+			ui.Text(c, tr("点击眼睛查看释义")).FontSize(metric("Type/Body")).
+				TextColor(colorToken(c, "Muted")).TextAlign(ui.Center)
 		}
 	}
 }
@@ -796,23 +954,37 @@ func (a *application) studySummary(c *ui.Context, contentW float32) {
 		ui.Row(c).Justify(ui.Center).Children(func() {
 			ui.Column(c).Width(contentW).Padding(metric("Space/24"), 0).Gap(metric("Space/16")).Children(func() {
 				ui.Row(c).Justify(ui.Center).Children(func() {
-					ui.Box(c).Size(metric("Space/48")+metric("Space/32"), metric("Space/48")+metric("Space/32")).
+					badge := ui.Box(c).Size(metric("Space/48")+metric("Space/32"), metric("Space/48")+metric("Space/32")).
 						Draw(func(p *ui.Painter, r ui.Rect) {
 							p.Fill(r, colorToken(c, "Active"), r.W/2)
 							inset := r.W * 0.27
 							drawIcon(p, ui.Rect{X: r.X + inset, Y: r.Y + inset, W: r.W - 2*inset, H: r.H - 2*inset}, "check", c.Theme().Accent)
 						})
+					studyEnter(c, badge, ui.Pose{Scale: .4, Rotate: -18}, ui.Bouncy)
 				})
 				ui.Text(c, tr("今日学习完成！")).FontSize(metric("Type/Prompt")).Bold().TextAlign(ui.Center)
 				ui.Text(c, fmt.Sprintf(tr("完成了 %d 个练习，记忆会更牢固。"), s.answered)).
 					FontSize(metric("Type/Body")).TextColor(colorToken(c, "Secondary")).TextAlign(ui.Center)
-				ui.Row(c).Gap(metric("Space/8")).AlignItems(ui.Stretch).Children(func() {
-					studyStatCard(c, "graduation-cap", fmt.Sprint(len(s.learnedNew)), tr("新学单词"), true)
-					studyStatCard(c, "refresh", fmt.Sprint(len(s.reviewed)), tr("复习单词"), true)
-					studyStatCard(c, "check", fmt.Sprintf("%d%%", accuracy), tr("正确率"), true)
+				var statsWrap ui.Element
+				if contentW >= 420 {
+					statsWrap = ui.Row(c).Gap(metric("Space/8")).AlignItems(ui.Stretch)
+				} else {
+					statsWrap = ui.Column(c).Gap(metric("Space/8"))
+				}
+				statsWrap.Children(func() {
+					statEnter := func(index int, card ui.Element) {
+						studyEnter(c, card, ui.Pose{Y: 14, Scale: .96}, ui.Animation{
+							Duration: 260 * time.Millisecond, Ease: ui.EaseOut,
+							Delay: time.Duration(index) * 60 * time.Millisecond,
+						})
+					}
+					statEnter(0, studyStatCard(c, "graduation-cap", fmt.Sprint(len(s.learnedNew)), tr("新学单词"), contentW >= 420))
+					statEnter(1, studyStatCard(c, "refresh", fmt.Sprint(len(s.reviewed)), tr("复习单词"), contentW >= 420))
+					statEnter(2, studyStatCard(c, "check", fmt.Sprintf("%d%%", accuracy), tr("正确率"), contentW >= 420))
 				})
 				ui.Row(c).Justify(ui.Center).Children(func() {
-					studyPill(c, "flame", fmt.Sprintf(tr("连续 %d 天"), a.overview.Streak), colorToken(c, "Warning"), colorToken(c, "Panel"))
+					pill := studyPill(c, "flame", fmt.Sprintf(tr("连续 %d 天"), a.overview.Streak), colorToken(c, "Warning"), colorToken(c, "Panel"))
+					studyEnter(c, pill, ui.Pose{Y: 8, Scale: .9}, ui.Snappy)
 				})
 				if remaining := a.overview.Total; remaining > 0 {
 					ui.Text(c, fmt.Sprintf(tr("今日还剩 %d 个词，休息一下或继续下一轮都可以。"), remaining)).

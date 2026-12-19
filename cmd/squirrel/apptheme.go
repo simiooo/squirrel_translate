@@ -51,7 +51,7 @@ var appLayoutBase = map[string]float32{
 	"Layout/MinWidth":               640,
 	"Layout/MinHeight":              480,
 	"Layout/SettingsMaxWidth":       640,
-	"Layout/StudyMaxWidth":          680,
+	"Layout/StudyMaxWidth":          920,
 	"Layout/SearchWidth":            320,
 	"Layout/SettingsSideMinWidth":   200,
 	"Layout/SettingsSideMaxWidth":   280,

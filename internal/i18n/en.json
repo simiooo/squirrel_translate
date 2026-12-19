@@ -502,5 +502,9 @@
   "今日还剩 %d 个词，休息一下或继续下一轮都可以。": "%d words left today. Take a break or start another round whenever you like.",
   "再来一轮": "Another round",
   "全部": "All",
-  "学习计划按 FSRS 间隔重复算法安排：到期词优先，新词按每日额度从最早收藏的词开始。每轮学习数量控制一次学习包含多少个词，选「全部」则一次完成当日队列；一天可以分成多轮，做完一轮后可以从剩余队列继续下一轮。": "Study sessions follow the FSRS spaced repetition algorithm: due words come first, and new words are introduced oldest first up to the daily limit. Words per session controls how many words one session covers (choose All to finish today's queue in one go); you can split the day into several rounds and continue from the remaining queue after each one."
+  "学习计划按 FSRS 间隔重复算法安排：到期词优先，新词按每日额度从最早收藏的词开始。每轮学习数量控制一次学习包含多少个词，选「全部」则一次完成当日队列；一天可以分成多轮，做完一轮后可以从剩余队列继续下一轮。": "Study sessions follow the FSRS spaced repetition algorithm: due words come first, and new words are introduced oldest first up to the daily limit. Words per session controls how many words one session covers (choose All to finish today's queue in one go); you can split the day into several rounds and continue from the remaining queue after each one.",
+  "释义": "Meaning",
+  "显示释义": "Show meaning",
+  "隐藏释义": "Hide meaning",
+  "点击眼睛查看释义": "Click the eye to see the meaning"
 }

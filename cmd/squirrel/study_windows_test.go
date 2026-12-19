@@ -5,6 +5,7 @@ package main
 import (
 	"fmt"
 	"image/png"
+	"math"
 	"os"
 	"path/filepath"
 	"testing"
@@ -82,6 +83,7 @@ func saveStudyPreview(t *testing.T, tt *ui.Tester, name string) {
 	if out == "" {
 		return
 	}
+	tt.Advance(450 * time.Millisecond)
 	if err := os.MkdirAll(out, 0700); err != nil {
 		t.Fatal(err)
 	}
@@ -115,6 +117,31 @@ func TestStudyHomeAndChoiceFeedbackFlow(t *testing.T) {
 	if ex.Kind != service.ExerciseIntro || !tt.HasText(tr("新单词")) || !tt.HasText(tr("开始练习")) {
 		t.Fatalf("intro exercise not rendered: %+v", ex)
 	}
+	if tt.HasText(ex.Meaning) {
+		t.Fatalf("meaning %q should be masked before pressing the eye", ex.Meaning)
+	}
+	if !tt.HasText(tr("点击眼睛查看释义")) {
+		t.Fatal("masked answer hint missing")
+	}
+	saveStudyPreview(t, tt, "02-intro-masked")
+	if err := tt.Click(tr("显示释义")); err != nil {
+		t.Fatal(err)
+	}
+	tt.Frame()
+	if !tt.HasText(ex.Meaning) || !tt.HasText(tr("隐藏释义")) {
+		t.Fatal("pressing the eye should reveal the meaning")
+	}
+	if err := tt.Click(tr("隐藏释义")); err != nil {
+		t.Fatal(err)
+	}
+	tt.Frame()
+	if tt.HasText(ex.Meaning) {
+		t.Fatal("pressing the eye again should hide the meaning")
+	}
+	if err := tt.Click(tr("显示释义")); err != nil {
+		t.Fatal(err)
+	}
+	tt.Frame()
 	saveStudyPreview(t, tt, "02-intro")
 	if err := tt.Click(tr("开始练习")); err != nil {
 		t.Fatal(err)
@@ -179,10 +206,16 @@ func TestStudyRecallAndCompletion(t *testing.T) {
 	if ex.Kind != service.ExerciseRecall {
 		t.Fatalf("expected recall fallback without distractors, got %+v", ex)
 	}
-	if err := tt.Click(tr("显示答案")); err != nil {
+	if tt.HasText(ex.Meaning) {
+		t.Fatal("recall meaning should start masked")
+	}
+	if err := tt.Click(tr("显示释义")); err != nil {
 		t.Fatal(err)
 	}
 	tt.Frame()
+	if !a.study.meaningShown || !tt.HasText(ex.Meaning) {
+		t.Fatal("eye toggle should reveal the recall answer")
+	}
 	for _, label := range []string{tr("重来"), tr("困难"), tr("记得"), tr("简单")} {
 		if !tt.HasText(label) {
 			t.Fatalf("recall rating %q missing", label)
@@ -320,6 +353,49 @@ func TestStudySettingsPaneShowsRoundControls(t *testing.T) {
 		}
 	}
 	saveStudyPreview(t, tt, "11-study-settings")
+}
+
+func TestStudyWideLayoutUsesCardGrid(t *testing.T) {
+	a, _ := studyTestApplication(t, studyWords(), 3)
+	tt := ui.NewTester(a.view, 1040, 704)
+	if len(a.overview.Items) < 2 {
+		t.Fatalf("study queue too short: %d", len(a.overview.Items))
+	}
+	first, ok := tt.Find(a.overview.Items[0].Entry.Word)
+	if !ok {
+		t.Fatalf("queue word %q not found", a.overview.Items[0].Entry.Word)
+	}
+	second, ok := tt.Find(a.overview.Items[1].Entry.Word)
+	if !ok {
+		t.Fatalf("queue word %q not found", a.overview.Items[1].Entry.Word)
+	}
+	if math.Abs(float64(first.Y-second.Y)) > 1 || second.X <= first.X {
+		t.Fatalf("wide home should place queue cards in a grid: first=%+v second=%+v", first, second)
+	}
+	saveStudyPreview(t, tt, "12-home-wide-grid")
+	if err := tt.Click(tr("开始学习")); err != nil {
+		t.Fatal(err)
+	}
+	tt.Frame()
+	if err := tt.Click(tr("开始练习")); err != nil {
+		t.Fatal(err)
+	}
+	tt.Frame()
+	ex := a.study.current()
+	if ex.Kind != service.ExerciseChoiceMeaning && ex.Kind != service.ExerciseChoiceWord {
+		t.Fatalf("expected choice exercise, got %+v", ex)
+	}
+	optA, ok := tt.Find(ex.Options[0])
+	if !ok {
+		t.Fatalf("option %q not found", ex.Options[0])
+	}
+	optB, ok := tt.Find(ex.Options[1])
+	if !ok {
+		t.Fatalf("option %q not found", ex.Options[1])
+	}
+	if math.Abs(float64(optA.Y-optB.Y)) > 1 || optB.X <= optA.X {
+		t.Fatalf("wide choice options should form a two-column grid: A=%+v B=%+v", optA, optB)
+	}
 }
 
 func TestStudyCompactWidthRenders(t *testing.T) {
