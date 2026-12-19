@@ -19,11 +19,13 @@ type studyPalette struct {
 	MintSoft   ui.Color
 	MintBorder ui.Color
 	MintInk    ui.Color
+	OnMint     ui.Color
 
 	Coral       ui.Color
 	CoralSoft   ui.Color
 	CoralBorder ui.Color
 	CoralInk    ui.Color
+	OnCoral     ui.Color
 
 	Amber     ui.Color
 	AmberSoft ui.Color
@@ -43,73 +45,77 @@ type studyPalette struct {
 }
 
 var lightStudyPalette = studyPalette{
-	Primary:        ui.Hex("#4F46E5"),
-	PrimaryHover:   ui.Hex("#4338CA"),
-	PrimaryPressed: ui.Hex("#3730A3"),
+	Primary:        ui.Hex("#2547FF"),
+	PrimaryHover:   ui.Hex("#1C38E8"),
+	PrimaryPressed: ui.Hex("#1429C4"),
 	OnPrimary:      ui.Hex("#FFFFFF"),
-	PrimarySoft:    ui.Hex("#EEF0FF"),
-	PrimaryBorder:  ui.Hex("#C7CCFF"),
+	PrimarySoft:    ui.Hex("#EEF1FF"),
+	PrimaryBorder:  ui.Hex("#B7C2FF"),
 
-	Mint:       ui.Hex("#0EA47A"),
-	MintSoft:   ui.Hex("#E8FAF3"),
-	MintBorder: ui.Hex("#7ADDBD"),
-	MintInk:    ui.Hex("#086B54"),
+	Mint:       ui.Hex("#B5E61D"),
+	MintSoft:   ui.Hex("#F3FAD4"),
+	MintBorder: ui.Hex("#D2EE70"),
+	MintInk:    ui.Hex("#35530A"),
+	OnMint:     ui.Hex("#11170A"),
 
-	Coral:       ui.Hex("#F25673"),
-	CoralSoft:   ui.Hex("#FFF0F3"),
-	CoralBorder: ui.Hex("#FFB3C2"),
-	CoralInk:    ui.Hex("#A82145"),
+	Coral:       ui.Hex("#FF4D79"),
+	CoralSoft:   ui.Hex("#FFF0F5"),
+	CoralBorder: ui.Hex("#FFB6C8"),
+	CoralInk:    ui.Hex("#A1103D"),
+	OnCoral:     ui.Hex("#26070F"),
 
-	Amber:     ui.Hex("#F59E0B"),
-	AmberSoft: ui.Hex("#FFF7E6"),
-	AmberInk:  ui.Hex("#8A5300"),
+	Amber:     ui.Hex("#FFB21E"),
+	AmberSoft: ui.Hex("#FFF6DC"),
+	AmberInk:  ui.Hex("#7C4B00"),
 
-	Sky:     ui.Hex("#1E9BF0"),
-	SkySoft: ui.Hex("#EAF6FF"),
-	SkyInk:  ui.Hex("#075E9E"),
+	Sky:     ui.Hex("#009FB0"),
+	SkySoft: ui.Hex("#E4FAFC"),
+	SkyInk:  ui.Hex("#00525B"),
 
-	Card:       ui.Hex("#FFFFFF"),
-	CardBorder: ui.Hex("#E1E5F0"),
-	CardLip:    ui.Hex("#C8CFDF"),
-	Ink:        ui.Hex("#171A26"),
-	InkMuted:   ui.Hex("#667085"),
-	Rule:       ui.Hex("#EEF0F6"),
-	Track:      ui.Hex("#E7E9F5"),
+	Card:       ui.Hex("#FFFDF8"),
+	CardBorder: ui.Hex("#E4DDEC"),
+	CardLip:    ui.Hex("#C9C0D7"),
+	Ink:        ui.Hex("#16131D"),
+	InkMuted:   ui.Hex("#6E657C"),
+	Rule:       ui.Hex("#F0EBF6"),
+	Track:      ui.Hex("#E9E3F2"),
 }
 
 var darkStudyPalette = studyPalette{
-	Primary:        ui.Hex("#8385FF"),
-	PrimaryHover:   ui.Hex("#9698FF"),
-	PrimaryPressed: ui.Hex("#6C6EF0"),
-	OnPrimary:      ui.Hex("#0B0C16"),
+	Primary:        ui.Hex("#7C8CFF"),
+	PrimaryHover:   ui.Hex("#95A3FF"),
+	PrimaryPressed: ui.Hex("#6373F5"),
+	OnPrimary:      ui.Hex("#0B0914"),
 	PrimarySoft:    ui.Hex("#1B1D3A"),
-	PrimaryBorder:  ui.Hex("#3A3D7A"),
+	PrimaryBorder:  ui.Hex("#3D47A8"),
 
-	Mint:       ui.Hex("#3DD9AA"),
-	MintSoft:   ui.Hex("#0F2A24"),
-	MintBorder: ui.Hex("#1E6656"),
-	MintInk:    ui.Hex("#8FF0D3"),
+	Mint:       ui.Hex("#C6F04A"),
+	MintSoft:   ui.Hex("#1D2A11"),
+	MintBorder: ui.Hex("#5B7D24"),
+	MintInk:    ui.Hex("#D7F88F"),
+	OnMint:     ui.Hex("#111705"),
 
-	Coral:       ui.Hex("#FF7D96"),
-	CoralSoft:   ui.Hex("#331820"),
-	CoralBorder: ui.Hex("#7A2E3F"),
-	CoralInk:    ui.Hex("#FFB6C4"),
+	Coral:       ui.Hex("#FF6B8D"),
+	CoralSoft:   ui.Hex("#34131E"),
+	CoralBorder: ui.Hex("#8F334B"),
+	CoralInk:    ui.Hex("#FFB8C8"),
+	OnCoral:     ui.Hex("#1D0710"),
 
-	Amber:     ui.Hex("#FFC24B"),
-	AmberSoft: ui.Hex("#2E2411"),
-	AmberInk:  ui.Hex("#FFDC94"),
+	Amber:     ui.Hex("#FFC65A"),
+	AmberSoft: ui.Hex("#2E2211"),
+	AmberInk:  ui.Hex("#FFDD9A"),
 
-	Sky:     ui.Hex("#55C4FF"),
-	SkySoft: ui.Hex("#102532"),
-	SkyInk:  ui.Hex("#A6DEFF"),
+	Sky:     ui.Hex("#35C8D8"),
+	SkySoft: ui.Hex("#0D2830"),
+	SkyInk:  ui.Hex("#9CEAF4"),
 
-	Card:       ui.Hex("#15171F"),
-	CardBorder: ui.Hex("#2C3040"),
-	CardLip:    ui.Hex("#444A63"),
-	Ink:        ui.Hex("#F2F3F8"),
-	InkMuted:   ui.Hex("#A6ACBF"),
-	Rule:       ui.Hex("#232636"),
-	Track:      ui.Hex("#242738"),
+	Card:       ui.Hex("#17141F"),
+	CardBorder: ui.Hex("#353044"),
+	CardLip:    ui.Hex("#514A66"),
+	Ink:        ui.Hex("#F8F4FF"),
+	InkMuted:   ui.Hex("#B2AABF"),
+	Rule:       ui.Hex("#272233"),
+	Track:      ui.Hex("#2D273A"),
 }
 
 func studyColors(c *ui.Context) studyPalette {

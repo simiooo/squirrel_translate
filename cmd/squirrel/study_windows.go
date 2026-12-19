@@ -654,11 +654,11 @@ func studyOptionButton(c *ui.Context, key string, index int, option string, sele
 	switch {
 	case checked && isAnswer:
 		bg, border = p.MintSoft, p.Mint
-		textColor, markerBg, markerFg = p.MintInk, p.Mint, p.OnPrimary
+		textColor, markerBg, markerFg = p.MintInk, p.Mint, p.OnMint
 		strong = true
 	case checked && selected:
 		bg, border = p.CoralSoft, p.Coral
-		textColor, markerBg, markerFg = p.CoralInk, p.Coral, p.OnPrimary
+		textColor, markerBg, markerFg = p.CoralInk, p.Coral, p.OnCoral
 		strong = true
 	case checked:
 		textColor, markerBg, markerFg = p.InkMuted, p.Rule, p.InkMuted
@@ -746,11 +746,11 @@ func studyStatCard(c *ui.Context, icon, value, label string, grow bool) ui.Eleme
 	iconBg, iconFg := p.PrimarySoft, p.Primary
 	switch icon {
 	case "refresh":
-		iconBg, iconFg = p.AmberSoft, p.Amber
+		iconBg, iconFg = p.AmberSoft, p.AmberInk
 	case "star":
-		iconBg, iconFg = p.SkySoft, p.Sky
+		iconBg, iconFg = p.SkySoft, p.SkyInk
 	case "check":
-		iconBg, iconFg = p.MintSoft, p.Mint
+		iconBg, iconFg = p.MintSoft, p.MintInk
 	}
 	card := ui.Column(c).Gap(metric("Space/8")).Padding(metric("Space/16")).Radius(studyRadius()).
 		Background(p.Card).BorderWidth(1.25, 1.25, 3, 1.25).BorderColor(p.CardBorder)
@@ -844,9 +844,9 @@ func studyMaskBar(c *ui.Context, widthPercent float32) ui.Element {
 
 func studyFeedback(c *ui.Context, key string, correct bool, title, subtitle string, contentW float32) {
 	p := studyColors(c)
-	bg, border, ink, icon := p.MintSoft, p.Mint, p.MintInk, "check"
+	bg, border, ink, icon, onBadge := p.MintSoft, p.Mint, p.MintInk, "check", p.OnMint
 	if !correct {
-		bg, border, ink, icon = p.CoralSoft, p.Coral, p.CoralInk, "close"
+		bg, border, ink, icon, onBadge = p.CoralSoft, p.Coral, p.CoralInk, "close", p.OnCoral
 	}
 	wrap := ui.Column(c).Key(key).Grow(1)
 	started := ui.Local(wrap, "anim-start", func() time.Time { return c.Now() })
@@ -889,7 +889,7 @@ func studyFeedback(c *ui.Context, key string, correct bool, title, subtitle stri
 					radius := min(r.W, r.H) / 2 * scale
 					pnt.Fill(ui.Rect{X: cx - radius, Y: cy - radius, W: 2 * radius, H: 2 * radius}, border, radius)
 					inset := radius * .52
-					drawIcon(pnt, ui.Rect{X: cx - inset, Y: cy - inset, W: 2 * inset, H: 2 * inset}, icon, p.OnPrimary)
+					drawIcon(pnt, ui.Rect{X: cx - inset, Y: cy - inset, W: 2 * inset, H: 2 * inset}, icon, onBadge)
 				})
 			ui.Column(c).Grow(1).MinWidth(0).Gap(metric("Space/2")).Children(func() {
 				ui.Text(c, title).FontSize(metric("Type/Reading")).FontWeight(800).TextColor(ink)
@@ -983,9 +983,9 @@ func studyStatsPanel(c *ui.Context, overview service.ReviewOverview, width float
 			icon, label, value string
 			iconBg, iconFg     ui.Color
 		}{
-			{"refresh", tr("待复习"), fmt.Sprint(overview.Due), p.AmberSoft, p.Amber},
-			{"star", tr("今日新词"), fmt.Sprint(overview.New), p.SkySoft, p.Sky},
-			{"check", tr("已学单词"), fmt.Sprint(overview.Learned), p.MintSoft, p.Mint},
+			{"refresh", tr("待复习"), fmt.Sprint(overview.Due), p.AmberSoft, p.AmberInk},
+			{"star", tr("今日新词"), fmt.Sprint(overview.New), p.SkySoft, p.SkyInk},
+			{"check", tr("已学单词"), fmt.Sprint(overview.Learned), p.MintSoft, p.MintInk},
 		}
 		for _, row := range rows {
 			ui.Row(c).Gap(metric("Space/8")).AlignItems(ui.Center).Children(func() {
@@ -1502,7 +1502,7 @@ func (a *application) studySummary(c *ui.Context, contentW float32) {
 							Stops: []ui.GradientStop{{Color: p.Mint, At: 0}, {Color: p.Sky, At: 1}},
 						}, badge/2)
 						inset := badge * .27
-						drawIcon(pnt, ui.Rect{X: rect.X + inset, Y: rect.Y + inset, W: badge - 2*inset, H: badge - 2*inset}, "check", p.OnPrimary)
+						drawIcon(pnt, ui.Rect{X: rect.X + inset, Y: rect.Y + inset, W: badge - 2*inset, H: badge - 2*inset}, "check", p.OnMint)
 						if motion && elapsed > 140*time.Millisecond {
 							deco := studyPopEase(float32(elapsed-140*time.Millisecond) / float32(460*time.Millisecond))
 							if deco > 0 {
