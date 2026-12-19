@@ -358,8 +358,14 @@ func TestStudySettingsPaneShowsRoundControls(t *testing.T) {
 func TestStudyWideLayoutUsesCardGrid(t *testing.T) {
 	a, _ := studyTestApplication(t, studyWords(), 3)
 	tt := ui.NewTester(a.view, 1040, 704)
-	if len(a.overview.Items) < 2 {
+	if len(a.overview.Items) < 3 {
 		t.Fatalf("study queue too short: %d", len(a.overview.Items))
+	}
+	if !tt.HasText(tr("今日概览")) {
+		t.Fatal("wide home should pair the hero with a summary panel")
+	}
+	if start, ok := tt.Find(tr("开始学习")); !ok || start.W >= 700 {
+		t.Fatalf("wide hero action should not stretch across the whole page: %+v found=%v", start, ok)
 	}
 	first, ok := tt.Find(a.overview.Items[0].Entry.Word)
 	if !ok {
@@ -369,8 +375,13 @@ func TestStudyWideLayoutUsesCardGrid(t *testing.T) {
 	if !ok {
 		t.Fatalf("queue word %q not found", a.overview.Items[1].Entry.Word)
 	}
-	if math.Abs(float64(first.Y-second.Y)) > 1 || second.X <= first.X {
-		t.Fatalf("wide home should place queue cards in a grid: first=%+v second=%+v", first, second)
+	third, ok := tt.Find(a.overview.Items[2].Entry.Word)
+	if !ok {
+		t.Fatalf("queue word %q not found", a.overview.Items[2].Entry.Word)
+	}
+	if math.Abs(float64(first.Y-second.Y)) > 1 || second.X <= first.X ||
+		math.Abs(float64(first.Y-third.Y)) > 1 || third.X <= second.X {
+		t.Fatalf("wide home should place queue cards in a responsive grid: first=%+v second=%+v third=%+v", first, second, third)
 	}
 	saveStudyPreview(t, tt, "12-home-wide-grid")
 	if err := tt.Click(tr("开始学习")); err != nil {

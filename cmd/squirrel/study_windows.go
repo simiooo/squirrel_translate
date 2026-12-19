@@ -557,13 +557,75 @@ func (a *application) studyPage(c *ui.Context) {
 	a.studyHome(c)
 }
 
+func studyTodayProgress(overview service.ReviewOverview) (done, total int, progress float32) {
+	done = overview.Completed
+	total = overview.Completed + overview.Total
+	if total > 0 {
+		progress = float32(done) / float32(total)
+	}
+	return done, total, progress
+}
+
+func studyProgressBlock(c *ui.Context, done, total int, progress float32) ui.Element {
+	block := ui.Column(c).Gap(metric("Space/4"))
+	block.Children(func() {
+		studyProgressBar(c, progress)
+		ui.Row(c).Children(func() {
+			ui.Text(c, fmt.Sprintf(tr("今日进度 %d / %d"), done, total)).
+				FontSize(metric("Type/Label")).TextColor(colorToken(c, "Muted")).SingleLine()
+			ui.Spacer(c)
+			ui.Text(c, fmt.Sprintf("%d%%", int(math.Round(float64(progress)*100)))).
+				FontSize(metric("Type/Label")).FontWeight(600).TextColor(colorToken(c, "Muted")).SingleLine()
+		})
+	})
+	return block
+}
+
+func studyStatsPanel(c *ui.Context, overview service.ReviewOverview, width float32) ui.Element {
+	panel := ui.Column(c).Width(width).Shrink(0).Padding(metric("Space/16")).Radius(metric("Radius/Card")).
+		Background(colorToken(c, "Panel")).Border(1, colorToken(c, "PanelBorder")).Gap(metric("Space/12"))
+	panel.Children(func() {
+		ui.Text(c, tr("今日概览")).FontSize(metric("Type/Label")).FontWeight(600).
+			TextColor(colorToken(c, "Muted")).SingleLine()
+		rows := []struct{ icon, label, value string }{
+			{"refresh", tr("待复习"), fmt.Sprint(overview.Due)},
+			{"star", tr("今日新词"), fmt.Sprint(overview.New)},
+			{"check", tr("已学单词"), fmt.Sprint(overview.Learned)},
+		}
+		for _, row := range rows {
+			ui.Row(c).Gap(metric("Space/8")).AlignItems(ui.Center).Children(func() {
+				ui.Box(c).Size(metric("Icon/Size"), metric("Icon/Size")).Shrink(0).
+					Draw(func(p *ui.Painter, r ui.Rect) { drawIcon(p, r, row.icon, colorToken(c, "Muted")) })
+				ui.Text(c, row.label).FontSize(metric("Type/Body")).TextColor(colorToken(c, "Secondary")).SingleLine()
+				ui.Spacer(c)
+				ui.Text(c, row.value).FontSize(metric("Type/Title")).FontWeight(700).SingleLine()
+			})
+		}
+		ui.Spacer(c)
+		done, total, progress := studyTodayProgress(overview)
+		studyProgressBlock(c, done, total, progress)
+	})
+	return panel
+}
+
 func (a *application) studyHome(c *ui.Context) {
 	w, _ := c.Size()
 	s := uiSpacing.Main
 	overview := a.overview
 	homeW := min(metric("Layout/StudyMaxWidth"), max(float32(240), w-s.InsetX-a.contentInsetX(c)))
 	stackedStats := homeW < 420
-	gridQueue := homeW >= 720
+	cardGap := metric("Space/12")
+	queueCols := max(1, min(4, int((homeW+cardGap)/(260+cardGap))))
+	sidePanel := false
+	sideW := float32(0)
+	if queueCols >= 3 {
+		// Span the hero over two board columns and keep the summary card in
+		// the third so every card below shares the same column track.
+		columnW := (homeW - float32(queueCols-1)*cardGap) / float32(queueCols)
+		sideW, sidePanel = columnW, true
+	} else if homeW >= 660 {
+		sideW, sidePanel = 232, true
+	}
 	ui.Column(c).Grow(1).MinHeight(0).Padding(s.InsetY, s.InsetX, s.InsetY, a.contentInsetX(c)).Gap(metric("Space/16")).Children(func() {
 		ui.Row(c).Justify(ui.Center).Children(func() {
 			ui.Row(c).Width(homeW).MinHeight(metric("Control/Height")).AlignItems(ui.Center).Children(func() {
@@ -580,38 +642,46 @@ func (a *application) studyHome(c *ui.Context) {
 		ui.Scroll(c).Grow(1).MinHeight(0).Children(func() {
 			ui.Row(c).Justify(ui.Center).AlignItems(ui.Start).Children(func() {
 				ui.Column(c).Width(homeW).Gap(metric("Space/16")).Children(func() {
-					a.studyHero(c, overview)
-					var statsWrap ui.Element
-					if stackedStats {
-						statsWrap = ui.Column(c).Gap(metric("Space/8"))
+					if sidePanel {
+						ui.Row(c).Gap(cardGap).AlignItems(ui.Stretch).Children(func() {
+							a.studyHero(c, overview, true, false)
+							studyStatsPanel(c, overview, sideW)
+						})
 					} else {
-						statsWrap = ui.Row(c).Gap(metric("Space/12")).AlignItems(ui.Stretch)
+						a.studyHero(c, overview, false, true)
+						var statsWrap ui.Element
+						if stackedStats {
+							statsWrap = ui.Column(c).Gap(metric("Space/8"))
+						} else {
+							statsWrap = ui.Row(c).Gap(metric("Space/12")).AlignItems(ui.Stretch)
+						}
+						statsWrap.Children(func() {
+							studyStatCard(c, "refresh", fmt.Sprint(overview.Due), tr("待复习"), !stackedStats)
+							studyStatCard(c, "star", fmt.Sprint(overview.New), tr("今日新词"), !stackedStats)
+							studyStatCard(c, "check", fmt.Sprint(overview.Learned), tr("已学单词"), !stackedStats)
+						})
 					}
-					statsWrap.Children(func() {
-						studyStatCard(c, "refresh", fmt.Sprint(overview.Due), tr("待复习"), !stackedStats)
-						studyStatCard(c, "star", fmt.Sprint(overview.New), tr("今日新词"), !stackedStats)
-						studyStatCard(c, "check", fmt.Sprint(overview.Learned), tr("已学单词"), !stackedStats)
-					})
 					ui.Column(c).Gap(metric("Space/8")).Children(func() {
 						ui.Text(c, fmt.Sprintf(tr("今日单词（%d）"), overview.Total)).
 							FontSize(metric("Type/Reading")).FontWeight(600)
 						if len(overview.Items) == 0 {
 							studyEmptyNote(c, tr("今天没有待学习的单词"))
-						} else if gridQueue {
-							for i := 0; i < len(overview.Items); i += 2 {
-								row := ui.Row(c).Gap(metric("Space/12")).AlignItems(ui.Stretch)
-								row.Children(func() {
-									a.studyQueueRow(c, overview.Items[i], true)
-									if i+1 < len(overview.Items) {
-										a.studyQueueRow(c, overview.Items[i+1], true)
-									} else {
-										ui.Box(c).Grow(1).Basis(0)
-									}
-								})
-							}
-						} else {
+						} else if queueCols == 1 {
 							for _, item := range overview.Items {
 								a.studyQueueRow(c, item, false)
+							}
+						} else {
+							for i := 0; i < len(overview.Items); i += queueCols {
+								row := ui.Row(c).Gap(cardGap).AlignItems(ui.Stretch)
+								row.Children(func() {
+									for j := 0; j < queueCols; j++ {
+										if index := i + j; index < len(overview.Items) {
+											a.studyQueueRow(c, overview.Items[index], true)
+										} else {
+											ui.Box(c).Grow(1).Basis(0)
+										}
+									}
+								})
 							}
 						}
 					})
@@ -621,7 +691,7 @@ func (a *application) studyHome(c *ui.Context) {
 	})
 }
 
-func (a *application) studyHero(c *ui.Context, overview service.ReviewOverview) {
+func (a *application) studyHero(c *ui.Context, overview service.ReviewOverview, grow, showProgress bool) {
 	title, subtitle, cta, icon := "", "", "", "graduation-cap"
 	switch {
 	case overview.Vocabulary == 0:
@@ -654,14 +724,13 @@ func (a *application) studyHero(c *ui.Context, overview service.ReviewOverview) 
 		cta = tr("今日学习已完成")
 		icon = "check"
 	}
-	done := overview.Completed
-	totalToday := overview.Completed + overview.Total
-	progress := float32(0)
-	if totalToday > 0 {
-		progress = float32(done) / float32(totalToday)
-	}
+	done, totalToday, progress := studyTodayProgress(overview)
 	hero := ui.Column(c).Gap(metric("Space/16")).Padding(metric("Space/24")).Radius(metric("Radius/Card")).
-		Background(colorToken(c, "Panel")).Border(1, colorToken(c, "PanelBorder")).Children(func() {
+		Background(colorToken(c, "Panel")).Border(1, colorToken(c, "PanelBorder"))
+	if grow {
+		hero.Grow(1).Basis(0).MinWidth(0)
+	}
+	hero.Children(func() {
 		ui.Row(c).Gap(metric("Space/16")).AlignItems(ui.Center).Children(func() {
 			ui.Column(c).Grow(1).MinWidth(0).Gap(metric("Space/8")).Children(func() {
 				ui.Text(c, tr("每日学习")).FontSize(metric("Type/Label")).FontWeight(600).
@@ -676,23 +745,15 @@ func (a *application) studyHero(c *ui.Context, overview service.ReviewOverview) 
 					drawIcon(p, ui.Rect{X: r.X + inset, Y: r.Y + inset, W: r.W - 2*inset, H: r.H - 2*inset}, icon, c.Theme().AccentText)
 				})
 		})
-		ui.Column(c).Gap(metric("Space/4")).Children(func() {
-			studyProgressBar(c, progress)
-			ui.Row(c).Children(func() {
-				ui.Text(c, fmt.Sprintf(tr("今日进度 %d / %d"), done, totalToday)).
-					FontSize(metric("Type/Label")).TextColor(colorToken(c, "Muted")).SingleLine()
-				ui.Spacer(c)
-				ui.Text(c, fmt.Sprintf("%d%%", int(math.Round(float64(progress)*100)))).
-					FontSize(metric("Type/Label")).FontWeight(600).TextColor(colorToken(c, "Muted")).SingleLine()
-			})
-		})
+		if showProgress {
+			studyProgressBlock(c, done, totalToday, progress)
+		}
 		btn := studyPrimaryButton(c, cta, icon, overview.Total == 0)
 		if btn.Clicked() && overview.Total > 0 {
 			a.loadReview()
 			a.startStudy()
 		}
 	})
-	_ = hero
 }
 
 func (a *application) studyQueueRow(c *ui.Context, item service.ReviewItem, grid bool) {
