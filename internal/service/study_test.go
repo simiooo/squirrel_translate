@@ -129,6 +129,63 @@ func TestStudyPlanForDueWordsUsesQuestionOnly(t *testing.T) {
 	}
 }
 
+func TestStudyPlanAheadUsesNextNewBatch(t *testing.T) {
+	svc := reviewService(t)
+	now := time.Date(2026, 12, 18, 9, 0, 0, 0, time.Local)
+	cfg, _ := svc.Config()
+	cfg.Review.NewPerDay = 2
+	if err := svc.SaveConfig(cfg); err != nil {
+		t.Fatal(err)
+	}
+	seedStudyWords(t, svc, map[string]string{
+		"alpha": "阿尔法", "beta": "贝塔", "gamma": "伽马",
+		"delta": "德尔塔", "epsilon": "艾普西龙", "zeta": "泽塔",
+	}, now)
+	rateIntros := func(plan StudyPlan) map[string]bool {
+		ids := map[string]bool{}
+		for _, ex := range plan.Exercises {
+			if ex.Kind != ExerciseIntro {
+				continue
+			}
+			ids[ex.EntryID] = true
+			if _, err := svc.ReviewRate(ex.EntryID, review.Good, now); err != nil {
+				t.Fatal(err)
+			}
+		}
+		return ids
+	}
+	first, err := svc.StudyPlan(now)
+	if err != nil || first.SessionWords != 2 {
+		t.Fatalf("first plan: words=%d err=%v", first.SessionWords, err)
+	}
+	firstIDs := rateIntros(first)
+	normal, err := svc.StudyPlan(now)
+	if err != nil || len(normal.Exercises) != 0 {
+		t.Fatalf("normal plan should be empty after daily allowance, got %d exercises err=%v", len(normal.Exercises), err)
+	}
+	ahead, err := svc.StudyPlanAhead(now)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if ahead.SessionWords != 2 || ahead.New != 2 || len(ahead.Exercises) != 6 {
+		t.Fatalf("ahead plan: words=%d new=%d exercises=%d", ahead.SessionWords, ahead.New, len(ahead.Exercises))
+	}
+	for id := range rateIntros(ahead) {
+		if firstIDs[id] {
+			t.Fatalf("ahead plan repeated today's word %s", id)
+		}
+	}
+	second, err := svc.StudyPlanAhead(now)
+	if err != nil || second.SessionWords != 2 {
+		t.Fatalf("second ahead plan: words=%d err=%v", second.SessionWords, err)
+	}
+	rateIntros(second)
+	third, err := svc.StudyPlanAhead(now)
+	if err != nil || len(third.Exercises) != 0 {
+		t.Fatalf("ahead plan should be empty once all new words are introduced, got %d err=%v", len(third.Exercises), err)
+	}
+}
+
 func TestStudyPlanSplitsDailyQueueIntoSessions(t *testing.T) {
 	svc := reviewService(t)
 	now := time.Date(2026, 12, 18, 9, 0, 0, 0, time.Local)

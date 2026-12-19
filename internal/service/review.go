@@ -91,6 +91,10 @@ func previewsFor(entry core.Entry, now time.Time) []RatingPreview {
 // by new words within the daily allowance. Entries accumulate review history
 // from the moment they are added; words never reviewed are treated as new.
 func (s *Service) ReviewOverview(now time.Time) (ReviewOverview, error) {
+	return s.reviewOverview(now, false)
+}
+
+func (s *Service) reviewOverview(now time.Time, ahead bool) (ReviewOverview, error) {
 	cfg, err := s.Store.LoadConfig()
 	if err != nil {
 		return ReviewOverview{}, err
@@ -149,6 +153,9 @@ func (s *Service) ReviewOverview(now time.Time) (ReviewOverview, error) {
 		return newEntries[i].Word < newEntries[j].Word
 	})
 	allowance := cfg.Review.NewPerDay - introducedToday
+	if ahead && allowance <= 0 {
+		allowance = cfg.Review.NewPerDay
+	}
 	if allowance < 0 {
 		allowance = 0
 	}

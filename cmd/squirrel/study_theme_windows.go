@@ -30,10 +30,12 @@ type studyPalette struct {
 	Amber     ui.Color
 	AmberSoft ui.Color
 	AmberInk  ui.Color
+	OnAmber   ui.Color
 
 	Sky     ui.Color
 	SkySoft ui.Color
 	SkyInk  ui.Color
+	OnSky   ui.Color
 
 	Card       ui.Color
 	CardBorder ui.Color
@@ -67,10 +69,12 @@ var lightStudyPalette = studyPalette{
 	Amber:     ui.Hex("#FFB21E"),
 	AmberSoft: ui.Hex("#FFF6DC"),
 	AmberInk:  ui.Hex("#7C4B00"),
+	OnAmber:   ui.Hex("#241700"),
 
 	Sky:     ui.Hex("#009FB0"),
 	SkySoft: ui.Hex("#E4FAFC"),
 	SkyInk:  ui.Hex("#00525B"),
+	OnSky:   ui.Hex("#03242A"),
 
 	Card:       ui.Hex("#FFFDF8"),
 	CardBorder: ui.Hex("#E4DDEC"),
@@ -104,10 +108,12 @@ var darkStudyPalette = studyPalette{
 	Amber:     ui.Hex("#FFC65A"),
 	AmberSoft: ui.Hex("#2E2211"),
 	AmberInk:  ui.Hex("#FFDD9A"),
+	OnAmber:   ui.Hex("#1A1103"),
 
 	Sky:     ui.Hex("#35C8D8"),
 	SkySoft: ui.Hex("#0D2830"),
 	SkyInk:  ui.Hex("#9CEAF4"),
+	OnSky:   ui.Hex("#042025"),
 
 	Card:       ui.Hex("#17141F"),
 	CardBorder: ui.Hex("#353044"),

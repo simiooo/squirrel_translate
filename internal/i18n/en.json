@@ -512,5 +512,7 @@
   "按 E 显示或隐藏释义": "Press E to show or hide the meaning",
   "按 A–D 或 1–4 选择答案": "Press A–D or 1–4 to choose an answer",
   "按空格或 Enter 显示释义": "Press Space or Enter to reveal the meaning",
-  "按 1–4 评分": "Press 1–4 to rate"
+  "按 1–4 评分": "Press 1–4 to rate",
+  "提前学习新词": "Study more new words",
+  "还有 %d 个新词未学，可以提前学习。": "%d new words are still unlearned. You can study them early."
 }

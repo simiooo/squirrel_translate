@@ -172,7 +172,17 @@ func chooseOptions(target string, pool []string, seedParts ...string) ([]string,
 // StudyPlan builds the next session's exercise sequence from the review
 // queue, limited to the configured number of words per session.
 func (s *Service) StudyPlan(now time.Time) (StudyPlan, error) {
-	overview, err := s.ReviewOverview(now)
+	return s.studyPlan(now, false)
+}
+
+// StudyPlanAhead builds an optional extra session from the next batch of new
+// words after today's daily allowance has been used up.
+func (s *Service) StudyPlanAhead(now time.Time) (StudyPlan, error) {
+	return s.studyPlan(now, true)
+}
+
+func (s *Service) studyPlan(now time.Time, ahead bool) (StudyPlan, error) {
+	overview, err := s.reviewOverview(now, ahead)
 	if err != nil {
 		return StudyPlan{}, err
 	}

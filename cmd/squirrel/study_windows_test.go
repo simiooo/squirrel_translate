@@ -412,6 +412,52 @@ func TestStudySplitsDayIntoRounds(t *testing.T) {
 	}
 }
 
+func TestStudyStartsAheadRoundAfterDailyLimit(t *testing.T) {
+	a, _ := studyTestApplication(t, studyWords(), 2)
+	tt := ui.NewTester(a.view, 1040, 704)
+	if err := tt.Click(tr("开始学习")); err != nil {
+		t.Fatal(err)
+	}
+	tt.Frame()
+	finishStudyRound(t, a, tt)
+	if !a.study.finished || a.overview.NewTotal != 4 {
+		t.Fatalf("after first round finished=%v newTotal=%d", a.study.finished, a.overview.NewTotal)
+	}
+	if !tt.HasText(tr("提前学习新词")) {
+		t.Fatal("summary should offer ahead study when new words remain")
+	}
+	saveStudyPreview(t, tt, "10b-summary-ahead")
+	if err := tt.Click(tr("提前学习新词")); err != nil {
+		t.Fatal(err)
+	}
+	tt.Frame()
+	if !a.study.active || !a.study.ahead || len(a.study.queue) != 6 {
+		t.Fatalf("ahead round active=%v ahead=%v queue=%d, want 2 new words (6 exercises)", a.study.active, a.study.ahead, len(a.study.queue))
+	}
+	finishStudyRound(t, a, tt)
+	if a.overview.Learned != 4 || a.overview.NewTotal != 2 || !a.study.finished {
+		t.Fatalf("after ahead round learned=%d newTotal=%d finished=%v", a.overview.Learned, a.overview.NewTotal, a.study.finished)
+	}
+	if err := tt.Click(tr("返回学习首页")); err != nil {
+		t.Fatal(err)
+	}
+	tt.Frame()
+	if a.study.active {
+		t.Fatal("ahead summary should still allow returning home")
+	}
+	if !tt.HasText(tr("今日任务完成")) || !tt.HasText(tr("提前学习新词")) {
+		t.Fatal("completed home should offer the ahead study entry")
+	}
+	saveStudyPreview(t, tt, "07b-home-ahead")
+	if err := tt.Click(tr("提前学习新词")); err != nil {
+		t.Fatal(err)
+	}
+	tt.Frame()
+	if !a.study.active || !a.study.ahead || len(a.study.queue) != 6 {
+		t.Fatalf("home ahead entry active=%v ahead=%v queue=%d", a.study.active, a.study.ahead, len(a.study.queue))
+	}
+}
+
 func finishStudyRound(t *testing.T, a *application, tt *ui.Tester) {
 	t.Helper()
 	for !a.study.finished {

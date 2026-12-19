@@ -19,6 +19,7 @@ import (
 type studyState struct {
 	active       bool
 	finished     bool
+	ahead        bool
 	queue        []service.StudyExercise
 	answered     int
 	selected     int
@@ -109,10 +110,29 @@ func (a *application) refreshEntries() {
 }
 
 func (a *application) startStudy() {
+	a.startStudyPlan(false)
+}
+
+func (a *application) startStudyAhead() {
+	a.startStudyPlan(true)
+}
+
+func (a *application) studyAheadAvailable() bool {
+	return a.cfg.Review.NewPerDay > 0 && a.overview.Total == 0 && a.overview.NewTotal > 0
+}
+
+func (a *application) startStudyPlan(ahead bool) {
 	if a.svc == nil {
 		return
 	}
-	plan, err := a.svc.StudyPlan(time.Now())
+	now := time.Now()
+	var plan service.StudyPlan
+	var err error
+	if ahead {
+		plan, err = a.svc.StudyPlanAhead(now)
+	} else {
+		plan, err = a.svc.StudyPlan(now)
+	}
 	if err != nil {
 		a.status = err.Error()
 		return
@@ -124,12 +144,13 @@ func (a *application) startStudy() {
 	a.stopSpeech(nil)
 	a.study = studyState{
 		active:     true,
+		ahead:      ahead,
 		queue:      plan.Exercises,
 		selected:   -1,
 		retries:    map[string]int{},
 		learnedNew: map[string]bool{},
 		reviewed:   map[string]bool{},
-		startedAt:  time.Now(),
+		startedAt:  now,
 	}
 	a.status = ""
 }
@@ -330,16 +351,16 @@ func studyPill(c *ui.Context, icon, text string, fg, bg ui.Color) ui.Element {
 	return studyPillWithBorder(c, icon, text, fg, bg, bg)
 }
 
-func studyPillWithBorder(c *ui.Context, icon, text string, fg, bg, border ui.Color) ui.Element {
+func studyPillWithBorder(c *ui.Context, icon, text string, fg, bg, _ ui.Color) ui.Element {
 	row := ui.Row(c).Padding(metric("Space/4"), metric("Space/8")).Radius(studyChipRadius()).Background(bg).
-		Border(1, border).Gap(metric("Space/4")).AlignItems(ui.Center).Shrink(0)
+		Gap(metric("Space/4")).AlignItems(ui.Center).Shrink(0)
 	row.Children(func() {
 		if icon != "" {
 			ui.Box(c).Size(metric("Icon/Size"), metric("Icon/Size")).Draw(func(p *ui.Painter, r ui.Rect) {
-				drawIcon(p, r, icon, fg)
+				studyGlyphIcon(p, r, icon, fg)
 			})
 		}
-		ui.Text(c, text).FontSize(metric("Type/Label")).FontWeight(600).TextColor(fg).SingleLine()
+		ui.Text(c, text).FontSize(metric("Type/Label")).FontWeight(700).TextColor(fg).SingleLine()
 	})
 	return row
 }
@@ -558,6 +579,28 @@ func studyPrimaryButtonKey(c *ui.Context, label, icon, shortcut string, disabled
 	return b
 }
 
+// studyGlyphIcon scales glyphs with their container for badges and large
+// decorative icons; drawIcon caps icons at the compact control glyph size.
+func studyGlyphIcon(p *ui.Painter, r ui.Rect, name string, color ui.Color) {
+	icon := iconSVG(name, color)
+	if icon == nil {
+		return
+	}
+	glyph := min(r.W, r.H)
+	switch name {
+	case "check":
+		glyph *= 1.10
+	case "close":
+		glyph *= 1.22
+	}
+	p.Image(icon, ui.Rect{
+		X: r.X + (r.W-glyph)/2,
+		Y: r.Y + (r.H-glyph)/2,
+		W: glyph,
+		H: glyph,
+	}, ui.Contain)
+}
+
 func studyKeyHint(c *ui.Context, text string) ui.Element {
 	p := studyColors(c)
 	row := ui.Row(c).Justify(ui.Center).AlignItems(ui.Center).Gap(metric("Space/8")).MinHeight(metric("Space/48"))
@@ -703,8 +746,8 @@ func studyOptionButton(c *ui.Context, key string, index int, option string, sele
 				badge := ui.Row(c).Size(metric("Space/20"), metric("Space/20")).Shrink(0).
 					AlignItems(ui.Center).Justify(ui.Center).Radius(metric("Space/24") / 2).Background(markerBg)
 				badge.Children(func() {
-					ui.Box(c).Size(metric("Space/12"), metric("Space/12")).Draw(func(pnt *ui.Painter, r ui.Rect) {
-						drawIcon(pnt, r, icon, markerFg)
+					ui.Box(c).Size(metric("Space/12")+metric("Space/2"), metric("Space/12")+metric("Space/2")).Draw(func(pnt *ui.Painter, r ui.Rect) {
+						studyGlyphIcon(pnt, r, icon, markerFg)
 					})
 				})
 				studyEnter(c, badge, ui.Pose{Scale: .3, Rotate: -30}, ui.Bouncy)
@@ -743,14 +786,14 @@ func studyOptionButton(c *ui.Context, key string, index int, option string, sele
 
 func studyStatCard(c *ui.Context, icon, value, label string, grow bool) ui.Element {
 	p := studyColors(c)
-	iconBg, iconFg := p.PrimarySoft, p.Primary
+	iconBg, iconFg := p.Primary, p.OnPrimary
 	switch icon {
 	case "refresh":
-		iconBg, iconFg = p.AmberSoft, p.AmberInk
+		iconBg, iconFg = p.Amber, p.OnAmber
 	case "star":
-		iconBg, iconFg = p.SkySoft, p.SkyInk
+		iconBg, iconFg = p.Sky, p.OnSky
 	case "check":
-		iconBg, iconFg = p.MintSoft, p.MintInk
+		iconBg, iconFg = p.Mint, p.OnMint
 	}
 	card := ui.Column(c).Gap(metric("Space/8")).Padding(metric("Space/16")).Radius(studyRadius()).
 		Background(p.Card).BorderWidth(1.25, 1.25, 3, 1.25).BorderColor(p.CardBorder)
@@ -760,10 +803,10 @@ func studyStatCard(c *ui.Context, icon, value, label string, grow bool) ui.Eleme
 	card.Children(func() {
 		ui.Row(c).Gap(metric("Space/8")).AlignItems(ui.Center).Children(func() {
 			chip := ui.Row(c).Size(metric("Space/24"), metric("Space/24")).Shrink(0).
-				AlignItems(ui.Center).Justify(ui.Center).Radius(metric("Space/8")).Background(iconBg)
+				AlignItems(ui.Center).Justify(ui.Center).Radius(studyChipRadius()).Background(iconBg)
 			chip.Children(func() {
 				ui.Box(c).Size(metric("Space/16"), metric("Space/16")).Draw(func(pnt *ui.Painter, r ui.Rect) {
-					drawIcon(pnt, r, icon, iconFg)
+					studyGlyphIcon(pnt, r, icon, iconFg)
 				})
 			})
 			ui.Text(c, label).FontSize(metric("Type/Label")).FontWeight(600).TextColor(p.InkMuted).SingleLine()
@@ -781,7 +824,7 @@ func (a *application) studyWordPrompt(c *ui.Context, ex service.StudyExercise) {
 			a.status = message
 		}, metric("Type/Prompt"))
 		if ex.Pronunciation != "" {
-			studyPillWithBorder(c, "", ex.Pronunciation, p.SkyInk, p.SkySoft, p.SkySoft).
+			studyPillWithBorder(c, "", ex.Pronunciation, p.OnSky, p.Sky, p.Sky).
 				Label(tr("音标"))
 		}
 	})
@@ -797,7 +840,7 @@ func (a *application) studyAnswerCard(c *ui.Context, ex service.StudyExercise) {
 			ui.Text(c, tr("释义")).FontSize(metric("Type/Label")).FontWeight(700).
 				TextColor(p.Primary).SingleLine()
 			if ex.PartOfSpeech != "" && shown {
-				studyPillWithBorder(c, "", tr(ex.PartOfSpeech), p.SkyInk, p.SkySoft, p.SkySoft)
+				studyPillWithBorder(c, "", tr(ex.PartOfSpeech), p.OnSky, p.Sky, p.Sky)
 			}
 			ui.Spacer(c)
 			label, icon := tr("显示释义"), "eye"
@@ -888,8 +931,8 @@ func studyFeedback(c *ui.Context, key string, correct bool, title, subtitle stri
 					}
 					radius := min(r.W, r.H) / 2 * scale
 					pnt.Fill(ui.Rect{X: cx - radius, Y: cy - radius, W: 2 * radius, H: 2 * radius}, border, radius)
-					inset := radius * .52
-					drawIcon(pnt, ui.Rect{X: cx - inset, Y: cy - inset, W: 2 * inset, H: 2 * inset}, icon, onBadge)
+					inset := radius * .42
+					studyGlyphIcon(pnt, ui.Rect{X: cx - inset, Y: cy - inset, W: 2 * inset, H: 2 * inset}, icon, onBadge)
 				})
 			ui.Column(c).Grow(1).MinWidth(0).Gap(metric("Space/2")).Children(func() {
 				ui.Text(c, title).FontSize(metric("Type/Reading")).FontWeight(800).TextColor(ink)
@@ -912,14 +955,14 @@ func studyFeedback(c *ui.Context, key string, correct bool, title, subtitle stri
 						hornSize := metric("Space/32") * pop
 						hx, hy := r.X+r.W*.34, r.Y+r.H*.56
 						pnt.Transform(ui.Rotation(-10), hx, hy, func() {
-							drawIcon(pnt, ui.Rect{X: hx - hornSize/2, Y: hy - hornSize/2, W: hornSize, H: hornSize}, "party-popper", p.Coral)
+							studyGlyphIcon(pnt, ui.Rect{X: hx - hornSize/2, Y: hy - hornSize/2, W: hornSize, H: hornSize}, "party-popper", p.Coral)
 						})
 						sparkSize := metric("Space/16") * pop
 						sx, sy := r.X+r.W*.78, r.Y+r.H*.34
-						drawIcon(pnt, ui.Rect{X: sx - sparkSize/2, Y: sy - sparkSize/2, W: sparkSize, H: sparkSize}, "sparkles", p.Amber)
+						studyGlyphIcon(pnt, ui.Rect{X: sx - sparkSize/2, Y: sy - sparkSize/2, W: sparkSize, H: sparkSize}, "sparkles", p.Amber)
 						spark2 := sparkSize * .68
 						sx2, sy2 := r.X+r.W*.72, r.Y+r.H*.76
-						drawIcon(pnt, ui.Rect{X: sx2 - spark2/2, Y: sy2 - spark2/2, W: spark2, H: spark2}, "sparkles", p.Mint)
+						studyGlyphIcon(pnt, ui.Rect{X: sx2 - spark2/2, Y: sy2 - spark2/2, W: spark2, H: spark2}, "sparkles", p.Mint)
 					})
 			}
 		})
@@ -983,17 +1026,17 @@ func studyStatsPanel(c *ui.Context, overview service.ReviewOverview, width float
 			icon, label, value string
 			iconBg, iconFg     ui.Color
 		}{
-			{"refresh", tr("待复习"), fmt.Sprint(overview.Due), p.AmberSoft, p.AmberInk},
-			{"star", tr("今日新词"), fmt.Sprint(overview.New), p.SkySoft, p.SkyInk},
-			{"check", tr("已学单词"), fmt.Sprint(overview.Learned), p.MintSoft, p.MintInk},
+			{"refresh", tr("待复习"), fmt.Sprint(overview.Due), p.Amber, p.OnAmber},
+			{"star", tr("今日新词"), fmt.Sprint(overview.New), p.Sky, p.OnSky},
+			{"check", tr("已学单词"), fmt.Sprint(overview.Learned), p.Mint, p.OnMint},
 		}
 		for _, row := range rows {
 			ui.Row(c).Gap(metric("Space/8")).AlignItems(ui.Center).Children(func() {
 				chip := ui.Row(c).Size(metric("Space/24"), metric("Space/24")).Shrink(0).
-					AlignItems(ui.Center).Justify(ui.Center).Radius(metric("Space/8")).Background(row.iconBg)
+					AlignItems(ui.Center).Justify(ui.Center).Radius(studyChipRadius()).Background(row.iconBg)
 				chip.Children(func() {
 					ui.Box(c).Size(metric("Space/16"), metric("Space/16")).Draw(func(pnt *ui.Painter, r ui.Rect) {
-						drawIcon(pnt, r, row.icon, row.iconFg)
+						studyGlyphIcon(pnt, r, row.icon, row.iconFg)
 					})
 				})
 				ui.Text(c, row.label).FontSize(metric("Type/Body")).FontWeight(600).TextColor(p.InkMuted).SingleLine()
@@ -1033,10 +1076,10 @@ func (a *application) studyHome(c *ui.Context) {
 				ui.Text(c, tr("学习")).FontSize(metric("Type/Title")).Bold().TextColor(p.Ink)
 				ui.Spacer(c)
 				if overview.Streak > 0 {
-					studyPillWithBorder(c, "flame", fmt.Sprintf(tr("连续 %d 天"), overview.Streak), p.AmberInk, p.AmberSoft, p.Amber).
+					studyPillWithBorder(c, "flame", fmt.Sprintf(tr("连续 %d 天"), overview.Streak), p.OnAmber, p.Amber, p.Amber).
 						Label(tr("连续学习天数"))
 				} else {
-					studyPillWithBorder(c, "flame", fmt.Sprintf(tr("连续 %d 天"), overview.Streak), p.InkMuted, p.Card, p.CardBorder).
+					studyPillWithBorder(c, "flame", fmt.Sprintf(tr("连续 %d 天"), overview.Streak), p.InkMuted, p.Rule, p.Rule).
 						Label(tr("连续学习天数"))
 				}
 			})
@@ -1116,6 +1159,11 @@ func (a *application) studyHero(c *ui.Context, overview service.ReviewOverview, 
 		if overview.Completed > 0 {
 			cta = tr("继续学习")
 		}
+	case a.cfg.Review.NewPerDay > 0 && overview.NewTotal > 0:
+		title = tr("今日任务完成")
+		subtitle = fmt.Sprintf(tr("还有 %d 个新词未学，可以提前学习。"), overview.NewTotal)
+		cta = tr("提前学习新词")
+		icon = "bolt"
 	default:
 		title = tr("今日任务完成")
 		if overview.NextDue != nil {
@@ -1127,6 +1175,7 @@ func (a *application) studyHero(c *ui.Context, overview service.ReviewOverview, 
 		cta = tr("今日学习已完成")
 		icon = "check"
 	}
+	ahead := overview.Total == 0 && a.cfg.Review.NewPerDay > 0 && overview.NewTotal > 0
 	done, totalToday, progress := studyTodayProgress(overview)
 	hero := ui.Column(c).Gap(metric("Space/16")).Padding(metric("Space/24")).Radius(studyRadius()).
 		Background(p.Card).BorderWidth(1.25, 1.25, 3, 1.25).BorderColor(p.CardBorder)
@@ -1147,17 +1196,21 @@ func (a *application) studyHero(c *ui.Context, overview service.ReviewOverview, 
 						Angle: 135,
 						Stops: []ui.GradientStop{{Color: p.Primary, At: 0}, {Color: p.Sky, At: 1}},
 					}, r.W/2)
-					inset := r.W * 0.28
-					drawIcon(pnt, ui.Rect{X: r.X + inset, Y: r.Y + inset, W: r.W - 2*inset, H: r.H - 2*inset}, icon, p.OnPrimary)
+					inset := r.W * 0.20
+					studyGlyphIcon(pnt, ui.Rect{X: r.X + inset, Y: r.Y + inset, W: r.W - 2*inset, H: r.H - 2*inset}, icon, p.OnPrimary)
 				})
 		})
 		if showProgress {
 			studyProgressBlock(c, done, totalToday, progress)
 		}
-		btn := studyPrimaryButton(c, cta, icon, overview.Total == 0)
-		if btn.Clicked() && overview.Total > 0 {
-			a.loadReview()
-			a.startStudy()
+		btn := studyPrimaryButton(c, cta, icon, overview.Total == 0 && !ahead)
+		if btn.Clicked() {
+			if overview.Total > 0 {
+				a.loadReview()
+				a.startStudy()
+			} else if ahead {
+				a.startStudyAhead()
+			}
 		}
 	})
 }
@@ -1199,11 +1252,11 @@ func (a *application) studyQueueRow(c *ui.Context, item service.ReviewItem, grid
 			})
 			switch {
 			case item.New:
-				studyPillWithBorder(c, "", tr("新词"), p.Primary, p.PrimarySoft, p.PrimaryBorder)
+				studyPillWithBorder(c, "", tr("新词"), p.OnPrimary, p.Primary, p.Primary)
 			case item.OverdueDays > 0:
-				studyPillWithBorder(c, "", fmt.Sprintf(tr("逾期 %d 天"), item.OverdueDays), p.CoralInk, p.CoralSoft, p.CoralBorder)
+				studyPillWithBorder(c, "", fmt.Sprintf(tr("逾期 %d 天"), item.OverdueDays), p.OnCoral, p.Coral, p.Coral)
 			default:
-				studyPillWithBorder(c, "", tr("今天到期"), p.AmberInk, p.AmberSoft, p.Amber)
+				studyPillWithBorder(c, "", tr("今天到期"), p.OnAmber, p.Amber, p.Amber)
 			}
 		})
 	})
@@ -1281,7 +1334,7 @@ func (a *application) studySession(c *ui.Context) {
 				}
 				studyProgressBar(c, progress)
 				studyPillWithBorder(c, "", fmt.Sprintf("%d / %d", min(done+1, total), total),
-					p.Primary, p.PrimarySoft, p.PrimaryBorder)
+					p.OnPrimary, p.Primary, p.Primary)
 			})
 		})
 		ui.Scroll(c).Grow(1).MinHeight(0).Children(func() {
@@ -1318,7 +1371,7 @@ func (a *application) studyIntro(c *ui.Context, ex service.StudyExercise) {
 	p := studyColors(c)
 	ui.Column(c).Gap(metric("Space/12")).Children(func() {
 		ui.Row(c).Children(func() {
-			studyPillWithBorder(c, "sparkles", tr("新单词"), p.Primary, p.PrimarySoft, p.PrimaryBorder)
+			studyPillWithBorder(c, "sparkles", tr("新单词"), p.OnPrimary, p.Primary, p.Primary)
 		})
 		a.studyWordPrompt(c, ex)
 		a.studyAnswerCard(c, ex)
@@ -1339,7 +1392,7 @@ func (a *application) studyChoice(c *ui.Context, ex service.StudyExercise, conte
 			ui.Text(c, prompt).FontSize(metric("Type/Label")).FontWeight(700).TextColor(p.InkMuted).SingleLine()
 			ui.Spacer(c)
 			if ex.New {
-				studyPillWithBorder(c, "bolt", tr("新词练习"), p.SkyInk, p.SkySoft, p.SkySoft)
+				studyPillWithBorder(c, "bolt", tr("新词练习"), p.OnSky, p.Sky, p.Sky)
 			}
 		})
 		if meaningChoice {
@@ -1347,7 +1400,9 @@ func (a *application) studyChoice(c *ui.Context, ex service.StudyExercise, conte
 		} else {
 			ui.Column(c).Gap(metric("Space/8")).Children(func() {
 				if ex.PartOfSpeech != "" {
-					studyPillWithBorder(c, "", tr(ex.PartOfSpeech), p.SkyInk, p.SkySoft, p.SkySoft)
+					ui.Row(c).Children(func() {
+						studyPillWithBorder(c, "", tr(ex.PartOfSpeech), p.OnSky, p.Sky, p.Sky)
+					})
 				}
 				ui.Text(c, ex.Meaning).FontSize(metric("Type/Title")).FontWeight(700).TextColor(p.Ink).MaxLines(4)
 			})
@@ -1455,6 +1510,8 @@ func (a *application) studySummaryKeys(c *ui.Context) bool {
 	a.study = studyState{selected: -1}
 	if a.overview.Total > 0 {
 		a.startStudy()
+	} else if a.studyAheadAvailable() {
+		a.startStudyAhead()
 	} else {
 		a.loadReview()
 	}
@@ -1501,23 +1558,23 @@ func (a *application) studySummary(c *ui.Context, contentW float32) {
 							Angle: 135,
 							Stops: []ui.GradientStop{{Color: p.Mint, At: 0}, {Color: p.Sky, At: 1}},
 						}, badge/2)
-						inset := badge * .27
-						drawIcon(pnt, ui.Rect{X: rect.X + inset, Y: rect.Y + inset, W: badge - 2*inset, H: badge - 2*inset}, "check", p.OnMint)
+						inset := badge * .20
+						studyGlyphIcon(pnt, ui.Rect{X: rect.X + inset, Y: rect.Y + inset, W: badge - 2*inset, H: badge - 2*inset}, "check", p.OnMint)
 						if motion && elapsed > 140*time.Millisecond {
 							deco := studyPopEase(float32(elapsed-140*time.Millisecond) / float32(460*time.Millisecond))
 							if deco > 0 {
 								left := 30 * deco
 								pnt.Transform(ui.Rotation(-22), cx-badge*1.02, cy-badge*.34, func() {
-									drawIcon(pnt, ui.Rect{X: cx - badge*1.02 - left/2, Y: cy - badge*.34 - left/2, W: left, H: left}, "party-popper", p.Coral)
+									studyGlyphIcon(pnt, ui.Rect{X: cx - badge*1.02 - left/2, Y: cy - badge*.34 - left/2, W: left, H: left}, "party-popper", p.Coral)
 								})
 								right := 24 * deco
 								pnt.Transform(ui.Rotation(16), cx+badge*1.06, cy-badge*.68, func() {
-									drawIcon(pnt, ui.Rect{X: cx + badge*1.06 - right/2, Y: cy - badge*.68 - right/2, W: right, H: right}, "sparkles", p.Amber)
+									studyGlyphIcon(pnt, ui.Rect{X: cx + badge*1.06 - right/2, Y: cy - badge*.68 - right/2, W: right, H: right}, "sparkles", p.Amber)
 								})
 							}
 						} else if !motion {
-							drawIcon(pnt, ui.Rect{X: cx - badge*1.02 - 15, Y: cy - badge*.34 - 15, W: 30, H: 30}, "party-popper", p.Coral)
-							drawIcon(pnt, ui.Rect{X: cx + badge*1.06 - 12, Y: cy - badge*.68 - 12, W: 24, H: 24}, "sparkles", p.Amber)
+							studyGlyphIcon(pnt, ui.Rect{X: cx - badge*1.02 - 15, Y: cy - badge*.34 - 15, W: 30, H: 30}, "party-popper", p.Coral)
+							studyGlyphIcon(pnt, ui.Rect{X: cx + badge*1.06 - 12, Y: cy - badge*.68 - 12, W: 24, H: 24}, "sparkles", p.Amber)
 						}
 					}
 				})
@@ -1544,7 +1601,7 @@ func (a *application) studySummary(c *ui.Context, contentW float32) {
 					statEnter(2, studyStatCard(c, "check", fmt.Sprintf("%d%%", accuracy), tr("正确率"), contentW >= 420))
 				})
 				ui.Row(c).Justify(ui.Center).Children(func() {
-					pill := studyPillWithBorder(c, "flame", fmt.Sprintf(tr("连续 %d 天"), a.overview.Streak), p.AmberInk, p.AmberSoft, p.Amber)
+					pill := studyPillWithBorder(c, "flame", fmt.Sprintf(tr("连续 %d 天"), a.overview.Streak), p.OnAmber, p.Amber, p.Amber)
 					studyEnter(c, pill, ui.Pose{Y: 8, Scale: .9}, studySpring(.3))
 				})
 				if remaining := a.overview.Total; remaining > 0 {
@@ -1562,12 +1619,28 @@ func (a *application) studySummary(c *ui.Context, contentW float32) {
 						}
 					})
 				} else {
-					btn := studyPrimaryButtonKey(c, tr("返回学习首页"), "arrow", "Enter", false, false)
-					if btn.Clicked() {
-						a.study = studyState{selected: -1}
-						a.loadReview()
+					if a.studyAheadAvailable() {
+						ui.Text(c, fmt.Sprintf(tr("还有 %d 个新词未学，可以提前学习。"), a.overview.NewTotal)).
+							FontSize(metric("Type/Body")).TextColor(p.InkMuted).TextAlign(ui.Center)
+						btn := studyPrimaryButtonKey(c, tr("提前学习新词"), "bolt", "Enter", false, false)
+						if btn.Clicked() {
+							a.study = studyState{selected: -1}
+							a.startStudyAhead()
+						}
+					} else {
+						btn := studyPrimaryButtonKey(c, tr("返回学习首页"), "arrow", "Enter", false, false)
+						if btn.Clicked() {
+							a.study = studyState{selected: -1}
+							a.loadReview()
+						}
 					}
-					ui.Row(c).Justify(ui.Center).Children(func() {
+					ui.Row(c).Justify(ui.Center).Gap(metric("Space/16")).Children(func() {
+						if a.studyAheadAvailable() {
+							if textButton(c, tr("返回学习首页")).Clicked() {
+								a.study = studyState{selected: -1}
+								a.loadReview()
+							}
+						}
 						if textButton(c, tr("查看词汇表")).Clicked() {
 							a.study = studyState{selected: -1}
 							a.tab = 1
