@@ -37,7 +37,7 @@ try {
       else { exit 3 }
     }
     $synth.SetOutputToDefaultAudioDevice()
-    $synth.Volume = [Math]::Max(0, [Math]::Min(100, [int]$data.volume))
+    if ([int]$data.volume -lt 100) { $synth.Volume = [Math]::Max(0, [Math]::Min(100, [int]$data.volume)) }
     $synth.Speak([string]$data.text)
   } finally { $synth.Dispose() }
 } catch { exit 1 }
