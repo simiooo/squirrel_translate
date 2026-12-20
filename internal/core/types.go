@@ -36,10 +36,11 @@ type Config struct {
 type ReviewConfig struct {
 	NewPerDay   int `json:"new_per_day"`
 	SessionSize int `json:"session_size"`
+	AudioVolume int `json:"audio_volume"`
 }
 
 func DefaultReviewConfig() ReviewConfig {
-	return ReviewConfig{NewPerDay: 5, SessionSize: 20}
+	return ReviewConfig{NewPerDay: 5, SessionSize: 20, AudioVolume: 80}
 }
 
 func DefaultConfig() Config {
@@ -78,6 +79,9 @@ func (c Config) Check() error {
 	}
 	if c.Review.SessionSize < 0 || c.Review.SessionSize > 200 {
 		return fmt.Errorf("%s", i18n.T("每轮学习数量需要在 0–200 之间"))
+	}
+	if c.Review.AudioVolume < 0 || c.Review.AudioVolume > 100 {
+		return fmt.Errorf("%s", i18n.T("学习音频音量需要在 0–100 之间"))
 	}
 	return nil
 }

@@ -492,7 +492,7 @@ func TestStudySettingsPaneShowsRoundControls(t *testing.T) {
 	a.settingsTab = 5
 	tt := ui.NewTester(a.view, 1040, 704)
 	for _, text := range []string{
-		tr("每日新词数量"), tr("每轮学习数量"), "20",
+		tr("每日新词数量"), tr("每轮学习数量"), "20", tr("学习音频音量"), "80%",
 		tr("学习计划按 FSRS 间隔重复算法安排：到期词优先，新词按每日额度从最早收藏的词开始。每轮学习数量控制一次学习包含多少个词，选「全部」则一次完成当日队列；一天可以分成多轮，做完一轮后可以从剩余队列继续下一轮。"),
 	} {
 		if !tt.HasText(text) {
@@ -596,7 +596,11 @@ func testStudyCueCount(cues []studyCue, want studyCue) int {
 func TestStudySoundCues(t *testing.T) {
 	a, _ := studyTestApplication(t, studyWords(), 2)
 	var cues []studyCue
-	a.studySound = func(cue studyCue) { cues = append(cues, cue) }
+	var gains []float64
+	a.studySound = func(cue studyCue, gain float64) {
+		cues = append(cues, cue)
+		gains = append(gains, gain)
+	}
 	tt := ui.NewTester(a.view, 1040, 704)
 	start, ok := tt.Find(tr("开始学习"))
 	if !ok {
@@ -608,6 +612,9 @@ func TestStudySoundCues(t *testing.T) {
 	tt.Frame()
 	if got := testStudyCueCount(cues, studyCueHover); got != 1 {
 		t.Fatalf("hover over start button played %d ticks, want 1", got)
+	}
+	if len(gains) == 0 || math.Abs(gains[0]-studyVolumeGain(a.cfg.Review.AudioVolume)) > 1e-6 {
+		t.Fatalf("cue gain = %v, want configured %v", gains, studyVolumeGain(a.cfg.Review.AudioVolume))
 	}
 	tt.Frame()
 	tt.Advance(50 * time.Millisecond)
@@ -672,7 +679,7 @@ func TestStudySoundCues(t *testing.T) {
 func TestStudyCompletionSoundCue(t *testing.T) {
 	a, _ := studyTestApplication(t, map[string]string{"solo": "独自的"}, 1)
 	var cues []studyCue
-	a.studySound = func(cue studyCue) { cues = append(cues, cue) }
+	a.studySound = func(cue studyCue, _ float64) { cues = append(cues, cue) }
 	tt := ui.NewTester(a.view, 1040, 704)
 	if err := tt.Click(tr("开始学习")); err != nil {
 		t.Fatal(err)
@@ -710,10 +717,10 @@ func TestStudyCompletionSoundCue(t *testing.T) {
 func TestStudyAudioShortcutAndTooltip(t *testing.T) {
 	a, _ := studyTestApplication(t, map[string]string{"solo": "独自的"}, 1)
 	oldSpeak := speechSpeak
-	started := make(chan struct{}, 1)
-	speechSpeak = func(ctx context.Context, word, language string) error {
+	started := make(chan int, 1)
+	speechSpeak = func(ctx context.Context, word, language string, volume int) error {
 		select {
-		case started <- struct{}{}:
+		case started <- volume:
 		default:
 		}
 		<-ctx.Done()
@@ -738,7 +745,10 @@ func TestStudyAudioShortcutAndTooltip(t *testing.T) {
 	tt.Key(0, ui.KeyR)
 	tt.Frame()
 	select {
-	case <-started:
+	case volume := <-started:
+		if volume != a.cfg.Review.AudioVolume {
+			t.Fatalf("R speech volume = %d, want configured %d", volume, a.cfg.Review.AudioVolume)
+		}
 	case <-time.After(2 * time.Second):
 		t.Fatal("R did not start speech playback")
 	}

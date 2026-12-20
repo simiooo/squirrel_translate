@@ -88,6 +88,9 @@ func (s *Store) loadConfig() (core.Config, error) {
 			if _, ok := reviewFields["session_size"]; !ok {
 				c.Review.SessionSize = core.DefaultReviewConfig().SessionSize
 			}
+			if _, ok := reviewFields["audio_volume"]; !ok {
+				c.Review.AudioVolume = core.DefaultReviewConfig().AudioVolume
+			}
 		}
 	}
 	if !hasProviders && !hasModels && (strings.TrimSpace(stored.Endpoint) != "" || strings.TrimSpace(stored.Model) != "") {

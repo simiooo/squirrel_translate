@@ -37,13 +37,19 @@ try {
       else { exit 3 }
     }
     $synth.SetOutputToDefaultAudioDevice()
+    $synth.Volume = [Math]::Max(0, [Math]::Min(100, [int]$data.volume))
     $synth.Speak([string]$data.text)
   } finally { $synth.Dispose() }
 } catch { exit 1 }
 `
 
 func command(ctx context.Context, text, language, source string) *exec.Cmd {
-	data, _ := json.Marshal(map[string]string{"text": text, "language": strings.ReplaceAll(language, "_", "-")})
+	return commandVolume(ctx, text, language, source, 100)
+}
+
+func commandVolume(ctx context.Context, text, language, source string, volume int) *exec.Cmd {
+	volume = max(0, min(100, volume))
+	data, _ := json.Marshal(map[string]any{"text": text, "language": strings.ReplaceAll(language, "_", "-"), "volume": volume})
 	units := utf16.Encode([]rune(source))
 	encoded := make([]byte, len(units)*2)
 	for i, unit := range units {
@@ -58,10 +64,15 @@ func command(ctx context.Context, text, language, source string) *exec.Cmd {
 
 // Speak blocks until playback finishes or ctx cancels and kills the helper.
 func Speak(ctx context.Context, text, language string) error {
+	return SpeakVolume(ctx, text, language, 100)
+}
+
+// SpeakVolume speaks text at volume percent (0–100).
+func SpeakVolume(ctx context.Context, text, language string, volume int) error {
 	if strings.TrimSpace(text) == "" {
 		return nil
 	}
-	err := command(ctx, text, language, script).Run()
+	err := commandVolume(ctx, text, language, script, volume).Run()
 	if ctx.Err() != nil {
 		return ctx.Err()
 	}

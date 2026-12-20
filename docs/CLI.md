@@ -44,7 +44,7 @@ sqt config fields
 sqt config path
 ```
 
-支持的配置字段：`ui_language`、`primary_language`、`secondary_language`、`shortcut`、`screenshot_shortcut`、`timeout_seconds`（10–600）、`include_context`、`auto_capture`、`remember_popup_position`、`structured_mode`（`prompt`/`json_object`/`json_schema`）、`excluded_apps`、`appearance`、`review_new_per_day`（0–50，每日新词额度，默认 5）、`review_session_size`（0–200，每轮学习词数上限，0 表示不限，默认 20）、`current_model`。
+支持的配置字段：`ui_language`、`primary_language`、`secondary_language`、`shortcut`、`screenshot_shortcut`、`timeout_seconds`（10–600）、`include_context`、`auto_capture`、`remember_popup_position`、`structured_mode`（`prompt`/`json_object`/`json_schema`）、`excluded_apps`、`appearance`、`review_new_per_day`（0–50，每日新词额度，默认 5）、`review_session_size`（0–200，每轮学习词数上限，0 表示不限，默认 20）、`review_audio_volume`（0–100，学习音频音量，默认 80）、`current_model`。
 
 `model use` 与 `config set current_model` 等价；`config show` 不包含 API Key。
 
@@ -213,6 +213,7 @@ sqt review list
 sqt review rate <词条ID> good
 sqt config set review_new_per_day 5
 sqt config set review_session_size 20
+sqt config set review_audio_volume 80
 ```
 
 - `review list` 返回今日学习队列：已到期词在前，其后是每日额度内的新词（按最早收藏顺序）；每个词包含 FSRS-5 四档评分预览（`again` / `hard` / `good` / `easy` 的下次间隔天数与到期日）。

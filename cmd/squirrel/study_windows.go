@@ -230,7 +230,7 @@ func (a *application) studyKeys(c *ui.Context, ex service.StudyExercise) bool {
 	if c.Shortcut(0, ui.KeyR) {
 		a.toggleSpeech("study:"+ex.EntryID, ex.Word, ex.SourceLanguage, a.window, func(message string) {
 			a.status = message
-		})
+		}, a.cfg.Review.AudioVolume)
 		return true
 	}
 	switch a.study.phase(ex) {
@@ -526,14 +526,18 @@ func studySpring(bounce float32) ui.Animation {
 }
 
 func (a *application) playStudyCue(cue studyCue) {
+	gain := studyVolumeGain(a.cfg.Review.AudioVolume)
+	if gain <= 0 {
+		return
+	}
 	if a.studySound != nil {
-		a.studySound(cue)
+		a.studySound(cue, gain)
 		return
 	}
 	if a.window == nil {
 		return
 	}
-	playStudyCue(cue)
+	playStudyCue(cue, gain)
 }
 
 // studyHoverCue plays one quiet tick as the pointer enters an important study
@@ -869,7 +873,7 @@ func (a *application) studyWordPrompt(c *ui.Context, ex service.StudyExercise) {
 		ui.Text(c, ex.Word).FontSize(metric("Type/Prompt")).Bold().TextColor(p.Ink).Selectable().Shrink(1).MinWidth(0)
 		a.speechButtonWithShortcut(c, "study:"+ex.EntryID, ex.Word, ex.SourceLanguage, a.window, func(message string) {
 			a.status = message
-		}, "R", metric("Type/Prompt"))
+		}, "R", a.cfg.Review.AudioVolume, metric("Type/Prompt"))
 		if ex.Pronunciation != "" {
 			studyPillWithBorder(c, "", ex.Pronunciation, p.OnSky, p.Sky, p.Sky).
 				Label(tr("音标"))

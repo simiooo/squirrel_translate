@@ -423,6 +423,24 @@ func (a *application) studySettingsPane(c *ui.Context) {
 			a.draft.Review.SessionSize = n
 		}
 	})
+	audioOptions := []string{"0", "20", "40", "60", "80", "100"}
+	audioValue := strconv.Itoa(a.draft.Review.AudioVolume)
+	if !containsString(audioOptions, audioValue) {
+		audioOptions = append([]string{audioValue}, audioOptions...)
+	}
+	audioLabels := map[string]string{"0": tr("静音")}
+	for _, option := range audioOptions {
+		if option != "0" {
+			audioLabels[option] = option + "%"
+		}
+	}
+	settingsRow(c, "speaker", tr("学习音频音量"), func() {
+		settingsAdaptiveSelect(c, &audioValue, audioOptions, audioLabels, 120, 160).
+			Label(tr("学习音频音量")).Tooltip(tr("学习音频音量"))
+		if n, err := strconv.Atoi(audioValue); err == nil {
+			a.draft.Review.AudioVolume = n
+		}
+	})
 	settingsDivider(c)
 	ui.Text(c, tr("学习计划按 FSRS 间隔重复算法安排：到期词优先，新词按每日额度从最早收藏的词开始。每轮学习数量控制一次学习包含多少个词，选「全部」则一次完成当日队列；一天可以分成多轮，做完一轮后可以从剩余队列继续下一轮。")).
 		FontSize(metric("Type/Body")).TextColor(colorToken(c, "Muted"))

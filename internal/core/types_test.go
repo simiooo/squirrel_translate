@@ -68,6 +68,23 @@ func TestEndpointValidation(t *testing.T) {
 		t.Fatal(e)
 	}
 }
+
+func TestReviewAudioVolumeValidation(t *testing.T) {
+	for _, volume := range []int{-1, 101} {
+		c := DefaultConfig()
+		c.Review.AudioVolume = volume
+		if c.Check() == nil {
+			t.Errorf("accepted audio volume %d", volume)
+		}
+	}
+	for _, volume := range []int{0, 80, 100} {
+		c := DefaultConfig()
+		c.Review.AudioVolume = volume
+		if err := c.Check(); err != nil {
+			t.Errorf("rejected audio volume %d: %v", volume, err)
+		}
+	}
+}
 func TestPlacementNeverLeavesNegativeOriginMonitor(t *testing.T) {
 	work := Rect{-1920, -200, 1920, 1040}
 	for _, anchor := range []Rect{{-1, 830, 1, 1}, {-1920, -200, 60, 20}, {-1000, 780, 300, 50}, {-3000, 300, 100, 50}} {

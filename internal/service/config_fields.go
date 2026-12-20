@@ -23,6 +23,7 @@ var configFieldSetters = map[string]func(*core.Config, string) error{
 	"appearance":              setAppearanceField,
 	"review_new_per_day":      setIntField(func(c *core.Config, v int) *int { return &c.Review.NewPerDay }),
 	"review_session_size":     setIntField(func(c *core.Config, v int) *int { return &c.Review.SessionSize }),
+	"review_audio_volume":     setIntField(func(c *core.Config, v int) *int { return &c.Review.AudioVolume }),
 	"current_model":           setCurrentModelField,
 }
 
@@ -32,7 +33,7 @@ func ConfigFields() []string {
 		"ui_language", "primary_language", "secondary_language", "shortcut",
 		"screenshot_shortcut", "timeout_seconds", "include_context", "auto_capture",
 		"structured_mode", "excluded_apps", "appearance", "remember_popup_position",
-		"review_new_per_day", "review_session_size", "current_model",
+		"review_new_per_day", "review_session_size", "review_audio_volume", "current_model",
 	}
 }
 
@@ -125,6 +126,8 @@ func getConfigField(c core.Config, field string) (any, error) {
 		return c.Review.NewPerDay, nil
 	case "review_session_size":
 		return c.Review.SessionSize, nil
+	case "review_audio_volume":
+		return c.Review.AudioVolume, nil
 	case "current_model":
 		return c.CurrentModelID, nil
 	}

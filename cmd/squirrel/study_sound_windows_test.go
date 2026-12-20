@@ -22,3 +22,16 @@ func TestStudySoundBank(t *testing.T) {
 		t.Fatalf("complete cue = %v, want longer than the correct cue", complete)
 	}
 }
+
+func TestStudyVolumeGain(t *testing.T) {
+	for _, test := range []struct {
+		percent int
+		want    float64
+	}{
+		{-10, 0}, {0, 0}, {20, .2}, {80, .8}, {100, 1}, {150, 1},
+	} {
+		if got := studyVolumeGain(test.percent); got != test.want {
+			t.Errorf("studyVolumeGain(%d) = %v, want %v", test.percent, got, test.want)
+		}
+	}
+}

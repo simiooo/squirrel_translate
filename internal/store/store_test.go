@@ -80,6 +80,35 @@ func TestDisabledScreenshotShortcutSurvivesReload(t *testing.T) {
 		t.Fatalf("disabled screenshot shortcut restored to %q", got.ScreenshotShortcut)
 	}
 }
+
+func TestReviewAudioVolumeDefaultsAndPersists(t *testing.T) {
+	s, err := New(t.TempDir())
+	if err != nil {
+		t.Fatal(err)
+	}
+	legacy := []byte(`{"primary_language":"简体中文","secondary_language":"English","review":{"new_per_day":3,"session_size":10}}`)
+	if err := os.WriteFile(filepath.Join(s.Dir, "settings.json"), legacy, 0600); err != nil {
+		t.Fatal(err)
+	}
+	c, err := s.LoadConfig()
+	if err != nil {
+		t.Fatal(err)
+	}
+	if c.Review.AudioVolume != core.DefaultReviewConfig().AudioVolume {
+		t.Fatalf("legacy audio volume = %d, want default %d", c.Review.AudioVolume, core.DefaultReviewConfig().AudioVolume)
+	}
+	c.Review.AudioVolume = 40
+	if err := s.SaveConfig(c); err != nil {
+		t.Fatal(err)
+	}
+	got, err := s.LoadConfig()
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got.Review.AudioVolume != 40 {
+		t.Fatalf("saved audio volume = %d, want 40", got.Review.AudioVolume)
+	}
+}
 func TestIncompleteSenseCannotBeSaved(t *testing.T) {
 	s, _ := New(t.TempDir())
 	e := sample()

@@ -44,7 +44,7 @@ sqt config fields
 sqt config path
 ```
 
-Fields: `ui_language`, `primary_language`, `secondary_language`, `shortcut`, `screenshot_shortcut`, `timeout_seconds` (10–600), `include_context`, `auto_capture`, `remember_popup_position`, `structured_mode` (`prompt`/`json_object`/`json_schema`), `excluded_apps`, `appearance`, `review_new_per_day` (0–50, daily new-word allowance, default 5), `review_session_size` (0–200, maximum words per study session, 0 means unlimited, default 20), `current_model`.
+Fields: `ui_language`, `primary_language`, `secondary_language`, `shortcut`, `screenshot_shortcut`, `timeout_seconds` (10–600), `include_context`, `auto_capture`, `remember_popup_position`, `structured_mode` (`prompt`/`json_object`/`json_schema`), `excluded_apps`, `appearance`, `review_new_per_day` (0–50, daily new-word allowance, default 5), `review_session_size` (0–200, maximum words per study session, 0 means unlimited, default 20), `review_audio_volume` (0–100, study audio volume, default 80), `current_model`.
 
 `model use` is equivalent to `config set current_model`. `config show` never includes API keys.
 
@@ -208,6 +208,7 @@ sqt review list
 sqt review rate <entry-id> good
 sqt config set review_new_per_day 5
 sqt config set review_session_size 20
+sqt config set review_audio_volume 80
 ```
 
 - `review list` returns today's study queue: due words first, then new words within the daily allowance in oldest-first order. Each item includes FSRS-5 previews for all four ratings (`again` / `hard` / `good` / `easy`) with the next interval and due date.

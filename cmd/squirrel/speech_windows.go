@@ -19,7 +19,7 @@ type speechUI struct {
 	generation uint64
 }
 
-var speechSpeak = speech.Speak
+var speechSpeak = speech.SpeakVolume
 
 func (a *application) stopSpeech(owner any) {
 	if owner != nil && a.speech.owner != owner {
@@ -49,10 +49,10 @@ func (a *application) invalidateSpeech() {
 }
 
 func (a *application) speechButton(c *ui.Context, owner any, word, language string, window *mygo.Window, report func(string), wordSize ...float32) {
-	a.speechButtonWithShortcut(c, owner, word, language, window, report, "", wordSize...)
+	a.speechButtonWithShortcut(c, owner, word, language, window, report, "", 100, wordSize...)
 }
 
-func (a *application) speechButtonWithShortcut(c *ui.Context, owner any, word, language string, window *mygo.Window, report func(string), shortcut string, wordSize ...float32) {
+func (a *application) speechButtonWithShortcut(c *ui.Context, owner any, word, language string, window *mygo.Window, report func(string), shortcut string, volume int, wordSize ...float32) {
 	label, icon := tr("朗读单词"), "speaker"
 	if a.speech.owner == owner {
 		label, icon = tr("停止朗读"), "stop"
@@ -72,16 +72,20 @@ func (a *application) speechButtonWithShortcut(c *ui.Context, owner any, word, l
 	if !button.Translate(0, offsetY).Disabled(language == "" || word == "").Clicked() {
 		return
 	}
-	a.toggleSpeech(owner, word, language, window, report)
+	a.toggleSpeech(owner, word, language, window, report, volume)
 }
 
-func (a *application) toggleSpeech(owner any, word, language string, window *mygo.Window, report func(string)) {
+func (a *application) toggleSpeech(owner any, word, language string, window *mygo.Window, report func(string), volume ...int) {
 	if language == "" || word == "" {
 		return
 	}
+	level := 100
+	if len(volume) > 0 {
+		level = max(0, min(100, volume[0]))
+	}
 	playing := a.speech.owner == owner
 	a.stopSpeech(nil)
-	if playing {
+	if playing || level == 0 {
 		return
 	}
 	ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
@@ -90,7 +94,7 @@ func (a *application) toggleSpeech(owner any, word, language string, window *myg
 	a.invalidateSpeech()
 	go func() {
 		defer cancel()
-		err := speechSpeak(ctx, word, language)
+		err := speechSpeak(ctx, word, language, level)
 		if window == nil {
 			return
 		}

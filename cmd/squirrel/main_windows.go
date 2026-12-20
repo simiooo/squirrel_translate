@@ -251,5 +251,5 @@ type application struct {
 	overview                                    service.ReviewOverview
 	reviewDirty                                 bool
 	study                                       studyState
-	studySound                                  func(studyCue)
+	studySound                                  func(studyCue, float64)
 }
