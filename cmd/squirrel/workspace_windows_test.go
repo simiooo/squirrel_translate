@@ -18,6 +18,7 @@ import (
 	"unsafe"
 
 	"github.com/egoist/mygo"
+	"github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 	"github.com/simiooo/squirrel_translate/design"
 	"github.com/simiooo/squirrel_translate/internal/core"
@@ -29,7 +30,7 @@ func TestWorkspaceNavigationAndSettingsRemainReachable(t *testing.T) {
 	a := &application{cfg: core.DefaultConfig(), draft: core.DefaultConfig(), mode: "自动", target: "自动", timeoutDraft: "90"}
 	tt := ui.NewTester(a.view, 1040, 704)
 	for _, size := range [][2]int{{1040, 704}, {640, 480}} {
-		tt.SetSize(size[0], size[1])
+		tt.Resize(float32(size[0]), float32(size[1]))
 		for _, label := range []string{"设置", "最小化", "最大化或还原", "隐藏到托盘", "开始翻译", "目标语言"} {
 			r, ok := tt.Find(label)
 			if !ok || r.W <= 0 || r.H <= 0 || r.X < 0 || r.Y < 0 || r.X+r.W > float32(size[0])+1 || r.Y+r.H > float32(size[1])+1 {
@@ -120,7 +121,7 @@ func TestSettingsParameterFieldsUseResponsiveTwoColumnGrid(t *testing.T) {
 	a.editModel(a.draft.CurrentModelID)
 	a.modelForm.more = true
 	for _, size := range [][2]int{{1040, 704}, {640, 480}} {
-		tt := ui.NewTester(a.view, size[0], size[1])
+		tt := ui.NewTester(a.view, float32(size[0]), float32(size[1]))
 		reasoning, ok := settingsControlRect(tt, "思考等级")
 		if !ok {
 			t.Fatalf("reasoning field missing at %v", size)
@@ -142,7 +143,7 @@ func TestSettingsParameterFieldsUseResponsiveTwoColumnGrid(t *testing.T) {
 }
 
 func settingsControlRect(tt *ui.Tester, name string) (ui.Rect, bool) {
-	for _, role := range []ui.Role{ui.RoleTextField, ui.RolePopUpButton, ui.RoleComboBox} {
+	for _, role := range []ui.AccessRole{ui.RoleTextField, ui.RolePopUpButton, ui.RoleComboBox} {
 		if info, ok := tt.AccessByRole(role, name); ok && info.Bounds.W > 0 {
 			return info.Bounds, true
 		}
@@ -189,12 +190,12 @@ func absRectDelta(a, b float32) float32 {
 
 func TestSettingsAdaptiveFieldWidthStaysBounded(t *testing.T) {
 	var empty, short, long float32
-	ui.NewTester(func(c *ui.Context) {
-		minimalTheme(c)
-		empty = settingsAdaptiveWidth(c, "", 160, 300)
-		short = settingsAdaptiveWidth(c, "DeepSeek", 160, 300)
-		long = settingsAdaptiveWidth(c, strings.Repeat("W", 200), 160, 300)
-		ui.Spacer(c)
+	ui.NewTester(func() {
+		minimalTheme()
+		empty = settingsAdaptiveWidth("", 160, 300)
+		short = settingsAdaptiveWidth("DeepSeek", 160, 300)
+		long = settingsAdaptiveWidth(strings.Repeat("W", 200), 160, 300)
+		ui.Spacer()
 	}, 300, 100)
 	if empty != 160 || short < empty || short > 300 || long != 300 {
 		t.Fatalf("adaptive widths = empty %g short %g long %g", empty, short, long)
@@ -214,15 +215,15 @@ func TestSettingsSelectorsStayCompactAndPickerListUsesWindowHeight(t *testing.T)
 		}
 	}
 	var short, tall float32
-	ui.NewTester(func(c *ui.Context) {
-		minimalTheme(c)
-		short = settingsPickerListHeight(c)
-		ui.Spacer(c)
+	ui.NewTester(func() {
+		minimalTheme()
+		short = settingsPickerListHeight()
+		ui.Spacer()
 	}, 320, 480)
-	ui.NewTester(func(c *ui.Context) {
-		minimalTheme(c)
-		tall = settingsPickerListHeight(c)
-		ui.Spacer(c)
+	ui.NewTester(func() {
+		minimalTheme()
+		tall = settingsPickerListHeight()
+		ui.Spacer()
 	}, 320, 870)
 	if short < 200 || tall <= short || tall > 560 {
 		t.Fatalf("picker list height is not responsive: short=%g tall=%g", short, tall)
@@ -294,6 +295,7 @@ func TestSettingsSwitchesUseYesNoLabelsAndStayBesideThem(t *testing.T) {
 		{4, [][2]string{{tr("是否自动检查更新"), tr("是否自动检查更新（仅提示）")}}},
 	} {
 		a.settingsTab = tc.tab
+		a.bump()
 		tt.Frame()
 		for _, labels := range tc.labels {
 			check(tt, labels[0], labels[1])
@@ -301,13 +303,16 @@ func TestSettingsSwitchesUseYesNoLabelsAndStayBesideThem(t *testing.T) {
 	}
 	a.settingsTab = 0
 	a.showModelOverview()
+	a.bump()
 	tt.Frame()
 	check(tt, tr("是否显示连接选项"), tr("是否显示连接选项"))
 	a.editModel(a.draft.CurrentModelID)
+	a.bump()
 	tt.Frame()
 	check(tt, tr("是否支持图片输入"), tr("是否支持图片输入"))
 	check(tt, tr("是否显示更多选项"), tr("是否显示更多选项"))
 	a.editProvider(a.draft.Providers[0].ID)
+	a.bump()
 	tt.Frame()
 	check(tt, tr("是否显示更多选项"), tr("是否显示更多选项"))
 }
@@ -346,7 +351,7 @@ func TestWorkspaceNavigationCollapsesWithAnimation(t *testing.T) {
 		second.Y-first.Y-first.H != uiSpacing.Main.NavGap || third.Y-second.Y-second.H != uiSpacing.Main.NavGap {
 		t.Fatalf("navigation spacing is uneven: nav=%+v first=%+v second=%+v third=%+v", nav, first, second, third)
 	}
-	expandedInset := a.contentInsetX(nil)
+	expandedInset := a.contentInsetX()
 	if err := tt.Click("收起导航"); err != nil {
 		t.Fatal(err)
 	}
@@ -355,7 +360,7 @@ func TestWorkspaceNavigationCollapsesWithAnimation(t *testing.T) {
 	if !a.navCollapsed || a.navProgress > .01 {
 		t.Fatalf("navigation did not collapse: collapsed=%v progress=%g", a.navCollapsed, a.navProgress)
 	}
-	if a.contentInsetX(nil) >= expandedInset {
+	if a.contentInsetX() >= expandedInset {
 		t.Fatal("content did not reclaim navigation space")
 	}
 	if err := tt.Click("展开导航"); err != nil {
@@ -419,6 +424,7 @@ func TestWorkspaceHomeUsesCompactControls(t *testing.T) {
 		t.Fatalf("target language = %q, want English", a.target)
 	}
 	a.input = "clear me"
+	a.bump()
 	tt.Frame()
 	if err := tt.Click("清空"); err != nil {
 		t.Fatal(err)
@@ -466,7 +472,7 @@ func TestWorkspaceTranslationAreasDifferentiateWithThemeColor(t *testing.T) {
 	check := func(label string, x, y int, hex string) {
 		t.Helper()
 		got := img.At(x, y)
-		want := ui.Hex(hex)
+		want := style.Hex(hex)
 		gr, gg, gb, _ := got.RGBA()
 		if gr != uint32(want.R)*257 || gg != uint32(want.G)*257 || gb != uint32(want.B)*257 {
 			t.Fatalf("%s fill = %v, want %s", label, got, hex)
@@ -556,7 +562,7 @@ func TestCompactWorkspaceKeepsCardCornersAndIconActions(t *testing.T) {
 				t.Fatalf("missing %s", label)
 			}
 			img := tt.Image()
-			canvas := ui.Hex(design.Tokens.Colors[map[bool]string{false: "Light/", true: "Dark/"}[dark]+"Canvas"])
+			canvas := style.Hex(design.Tokens.Colors[map[bool]string{false: "Light/", true: "Dark/"}[dark]+"Canvas"])
 			cr, cg, cb := uint32(canvas.R)*257, uint32(canvas.G)*257, uint32(canvas.B)*257
 			for _, xy := range [][2]int{{int(r.X) + 1, int(r.Y+r.H) - 2}, {int(r.X+r.W) - 2, int(r.Y+r.H) - 2}} {
 				gr, gg, gb, _ := img.At(xy[0], xy[1]).RGBA()
@@ -616,7 +622,7 @@ func TestInputImageNormalizesAndCanBeRemoved(t *testing.T) {
 	if !ok {
 		t.Fatal("image thumbnail is missing")
 	}
-	tt.Move(item.X+item.W/2, item.Y+item.H/2)
+	tt.MoveTo(ui.Point{X: item.X + item.W/2, Y: item.Y + item.H/2})
 	tt.Frame()
 	if _, ok := tt.Find("移除图片"); !ok {
 		t.Fatal("image preview remove control missing on hover")
@@ -674,7 +680,7 @@ func TestInputImagesFormHoverableHorizontalStrip(t *testing.T) {
 	if _, ok := tt.Find("移除图片"); ok {
 		t.Fatal("remove control is visible before any thumbnail is hovered")
 	}
-	tt.Move(rects[1].X+rects[1].W/2, rects[1].Y+rects[1].H/2)
+	tt.MoveTo(ui.Point{X: rects[1].X + rects[1].W/2, Y: rects[1].Y + rects[1].H/2})
 	tt.Frame()
 	if _, ok := tt.Find("移除图片"); !ok {
 		t.Fatal("hovering a thumbnail did not reveal its remove control")
@@ -731,7 +737,7 @@ func TestVocabularyListDetailAndNarrowBack(t *testing.T) {
 	if a.selectedEntry != "phrase" {
 		t.Fatal("selection did not reach detail")
 	}
-	tt.SetSize(640, 480)
+	tt.Resize(640, 480)
 	if _, ok := tt.Find("移除词条"); !ok {
 		t.Fatal("narrow detail missing")
 	}
@@ -757,6 +763,7 @@ func TestVocabularySearchFiltersEntries(t *testing.T) {
 		t.Fatal("search hid the matching entry")
 	}
 	a.search = "zzz"
+	a.bump()
 	tt.Frame()
 	if _, ok := tt.Find("没有匹配的词汇"); !ok {
 		t.Fatal("no-match state missing")
@@ -831,7 +838,7 @@ func nativeWorkspaceProbe() error {
 					failure = fmt.Errorf("embedded stream incomplete: done=%v mode=%s err=%s", s.done, s.mode, s.err)
 				}
 				a.tab = 1
-				a.window.Invalidate()
+				a.bump()
 				a.tab = 0
 				if a.workspace != s {
 					failure = fmt.Errorf("navigation lost the session")

@@ -3,6 +3,7 @@
 package main
 
 import (
+	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 	"github.com/simiooo/squirrel_translate/internal/theme"
 )
@@ -11,134 +12,134 @@ import (
 // while the rest of the app keeps its calm monochrome workspace tokens.
 // Light and dark variants share the same roles so every state stays legible.
 type studyPalette struct {
-	Primary        ui.Color
-	PrimaryHover   ui.Color
-	PrimaryPressed ui.Color
-	OnPrimary      ui.Color
-	PrimarySoft    ui.Color
-	PrimaryBorder  ui.Color
+	Primary        s.Color
+	PrimaryHover   s.Color
+	PrimaryPressed s.Color
+	OnPrimary      s.Color
+	PrimarySoft    s.Color
+	PrimaryBorder  s.Color
 
-	Mint       ui.Color
-	MintSoft   ui.Color
-	MintBorder ui.Color
-	MintInk    ui.Color
-	OnMint     ui.Color
+	Mint       s.Color
+	MintSoft   s.Color
+	MintBorder s.Color
+	MintInk    s.Color
+	OnMint     s.Color
 
-	Coral       ui.Color
-	CoralSoft   ui.Color
-	CoralBorder ui.Color
-	CoralInk    ui.Color
-	OnCoral     ui.Color
+	Coral       s.Color
+	CoralSoft   s.Color
+	CoralBorder s.Color
+	CoralInk    s.Color
+	OnCoral     s.Color
 
-	Amber     ui.Color
-	AmberSoft ui.Color
-	AmberInk  ui.Color
-	OnAmber   ui.Color
+	Amber     s.Color
+	AmberSoft s.Color
+	AmberInk  s.Color
+	OnAmber   s.Color
 
-	Sky     ui.Color
-	SkySoft ui.Color
-	SkyInk  ui.Color
-	OnSky   ui.Color
+	Sky     s.Color
+	SkySoft s.Color
+	SkyInk  s.Color
+	OnSky   s.Color
 
-	Card       ui.Color
-	CardBorder ui.Color
-	CardLip    ui.Color
-	Ink        ui.Color
-	InkMuted   ui.Color
-	Rule       ui.Color
-	Track      ui.Color
+	Card       s.Color
+	CardBorder s.Color
+	CardLip    s.Color
+	Ink        s.Color
+	InkMuted   s.Color
+	Rule       s.Color
+	Track      s.Color
 }
 
 // studyOnColor picks the neutral ink or white foreground that keeps the
 // strongest WCAG contrast against the bright game surface underneath it.
-func studyOnColor(background, ink string) ui.Color {
+func studyOnColor(background, ink string) s.Color {
 	best, err := theme.BestContrastAgainst([]string{background}, ink, "#FFFFFF")
 	if err != nil {
-		return ui.Hex(ink)
+		return s.Hex(ink)
 	}
-	return ui.Hex(best)
+	return s.Hex(best)
 }
 
 var lightStudyPalette = studyPalette{
-	Primary:        ui.Hex("#2547FF"),
-	PrimaryHover:   ui.Hex("#1C38E8"),
-	PrimaryPressed: ui.Hex("#1429C4"),
+	Primary:        s.Hex("#2547FF"),
+	PrimaryHover:   s.Hex("#1C38E8"),
+	PrimaryPressed: s.Hex("#1429C4"),
 	OnPrimary:      studyOnColor("#2547FF", "#111014"),
-	PrimarySoft:    ui.Hex("#EEF1FF"),
-	PrimaryBorder:  ui.Hex("#B7C2FF"),
+	PrimarySoft:    s.Hex("#EEF1FF"),
+	PrimaryBorder:  s.Hex("#B7C2FF"),
 
-	Mint:       ui.Hex("#3D7A14"),
-	MintSoft:   ui.Hex("#F3FAD4"),
-	MintBorder: ui.Hex("#D2EE70"),
-	MintInk:    ui.Hex("#35530A"),
+	Mint:       s.Hex("#3D7A14"),
+	MintSoft:   s.Hex("#F3FAD4"),
+	MintBorder: s.Hex("#D2EE70"),
+	MintInk:    s.Hex("#35530A"),
 	OnMint:     studyOnColor("#3D7A14", "#111014"),
 
-	Coral:       ui.Hex("#DC2859"),
-	CoralSoft:   ui.Hex("#FFF0F5"),
-	CoralBorder: ui.Hex("#FFB6C8"),
-	CoralInk:    ui.Hex("#A1103D"),
+	Coral:       s.Hex("#DC2859"),
+	CoralSoft:   s.Hex("#FFF0F5"),
+	CoralBorder: s.Hex("#FFB6C8"),
+	CoralInk:    s.Hex("#A1103D"),
 	OnCoral:     studyOnColor("#DC2859", "#111014"),
 
-	Amber:     ui.Hex("#C2410C"),
-	AmberSoft: ui.Hex("#FFF6DC"),
-	AmberInk:  ui.Hex("#7C4B00"),
+	Amber:     s.Hex("#C2410C"),
+	AmberSoft: s.Hex("#FFF6DC"),
+	AmberInk:  s.Hex("#7C4B00"),
 	OnAmber:   studyOnColor("#C2410C", "#111014"),
 
-	Sky:     ui.Hex("#007F8E"),
-	SkySoft: ui.Hex("#E4FAFC"),
-	SkyInk:  ui.Hex("#00525B"),
+	Sky:     s.Hex("#007F8E"),
+	SkySoft: s.Hex("#E4FAFC"),
+	SkyInk:  s.Hex("#00525B"),
 	OnSky:   studyOnColor("#007F8E", "#111014"),
 
-	Card:       ui.Hex("#FFFDF8"),
-	CardBorder: ui.Hex("#E4DDEC"),
-	CardLip:    ui.Hex("#C9C0D7"),
-	Ink:        ui.Hex("#16131D"),
-	InkMuted:   ui.Hex("#6E657C"),
-	Rule:       ui.Hex("#F0EBF6"),
-	Track:      ui.Hex("#E9E3F2"),
+	Card:       s.Hex("#FFFDF8"),
+	CardBorder: s.Hex("#E4DDEC"),
+	CardLip:    s.Hex("#C9C0D7"),
+	Ink:        s.Hex("#16131D"),
+	InkMuted:   s.Hex("#6E657C"),
+	Rule:       s.Hex("#F0EBF6"),
+	Track:      s.Hex("#E9E3F2"),
 }
 
 var darkStudyPalette = studyPalette{
-	Primary:        ui.Hex("#7C8CFF"),
-	PrimaryHover:   ui.Hex("#95A3FF"),
-	PrimaryPressed: ui.Hex("#6373F5"),
+	Primary:        s.Hex("#7C8CFF"),
+	PrimaryHover:   s.Hex("#95A3FF"),
+	PrimaryPressed: s.Hex("#6373F5"),
 	OnPrimary:      studyOnColor("#7C8CFF", "#0D0B12"),
-	PrimarySoft:    ui.Hex("#1B1D3A"),
-	PrimaryBorder:  ui.Hex("#3D47A8"),
+	PrimarySoft:    s.Hex("#1B1D3A"),
+	PrimaryBorder:  s.Hex("#3D47A8"),
 
-	Mint:       ui.Hex("#C6F04A"),
-	MintSoft:   ui.Hex("#1D2A11"),
-	MintBorder: ui.Hex("#5B7D24"),
-	MintInk:    ui.Hex("#D7F88F"),
+	Mint:       s.Hex("#C6F04A"),
+	MintSoft:   s.Hex("#1D2A11"),
+	MintBorder: s.Hex("#5B7D24"),
+	MintInk:    s.Hex("#D7F88F"),
 	OnMint:     studyOnColor("#C6F04A", "#0D0B12"),
 
-	Coral:       ui.Hex("#FF6B8D"),
-	CoralSoft:   ui.Hex("#34131E"),
-	CoralBorder: ui.Hex("#8F334B"),
-	CoralInk:    ui.Hex("#FFB8C8"),
+	Coral:       s.Hex("#FF6B8D"),
+	CoralSoft:   s.Hex("#34131E"),
+	CoralBorder: s.Hex("#8F334B"),
+	CoralInk:    s.Hex("#FFB8C8"),
 	OnCoral:     studyOnColor("#FF6B8D", "#0D0B12"),
 
-	Amber:     ui.Hex("#FFC65A"),
-	AmberSoft: ui.Hex("#2E2211"),
-	AmberInk:  ui.Hex("#FFDD9A"),
+	Amber:     s.Hex("#FFC65A"),
+	AmberSoft: s.Hex("#2E2211"),
+	AmberInk:  s.Hex("#FFDD9A"),
 	OnAmber:   studyOnColor("#FFC65A", "#0D0B12"),
 
-	Sky:     ui.Hex("#35C8D8"),
-	SkySoft: ui.Hex("#0D2830"),
-	SkyInk:  ui.Hex("#9CEAF4"),
+	Sky:     s.Hex("#35C8D8"),
+	SkySoft: s.Hex("#0D2830"),
+	SkyInk:  s.Hex("#9CEAF4"),
 	OnSky:   studyOnColor("#35C8D8", "#0D0B12"),
 
-	Card:       ui.Hex("#17141F"),
-	CardBorder: ui.Hex("#353044"),
-	CardLip:    ui.Hex("#514A66"),
-	Ink:        ui.Hex("#F8F4FF"),
-	InkMuted:   ui.Hex("#B2AABF"),
-	Rule:       ui.Hex("#272233"),
-	Track:      ui.Hex("#2D273A"),
+	Card:       s.Hex("#17141F"),
+	CardBorder: s.Hex("#353044"),
+	CardLip:    s.Hex("#514A66"),
+	Ink:        s.Hex("#F8F4FF"),
+	InkMuted:   s.Hex("#B2AABF"),
+	Rule:       s.Hex("#272233"),
+	Track:      s.Hex("#2D273A"),
 }
 
-func studyColors(c *ui.Context) studyPalette {
-	if c.Theme().Dark {
+func studyColors() studyPalette {
+	if ui.Untrack(func() bool { return ui.Current().Theme().Dark }) {
 		return darkStudyPalette
 	}
 	return lightStudyPalette

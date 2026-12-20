@@ -3,110 +3,163 @@
 package main
 
 import (
+	"github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 )
 
 // One palette and one set of control metrics for every application surface.
 // The base controls retain their keyboard, focus and accessibility behavior.
-func minimalTheme(c *ui.Context) *ui.Theme {
-	return provideTheme(c).ui
+func minimalTheme() *ui.Theme {
+	return provideTheme().ui
 }
 
-func textButton(c *ui.Context, label string, icon ...string) ui.Element {
-	return toneButton(c, label, neutralAction, icon...)
+func textButton(label string, icon ...string) ui.Element {
+	return toneButton(label, neutralAction, icon...)
 }
-func toneButton(c *ui.Context, label string, tone actionTone, icon ...string) ui.Element {
+func toneButton(label string, tone actionTone, icon ...string) ui.Element {
 	s := uiSpacing.Controls
-	b := ui.ButtonBase(c).Label(tr(label)).Padding(s.ButtonY, s.ButtonX).MinHeight(metric("Control/Height")).Gap(s.IconGap).FontSize(metric("Type/Label"))
-	color := actionAppearance(c, b, tone)
+	b := ui.ButtonBase().Label(tr(label)).Style(
+		style.Padding(s.ButtonY, s.ButtonX),
+		style.MinHeight(metric("Control/Height")),
+		style.Gap(s.IconGap),
+		style.FontSize(metric("Type/Label")),
+	)
+	fg := colorToken(colorFg(tone))
 	if tone == primaryAction {
-		color = c.Theme().AccentText
-		b.Draw(func(p *ui.Painter, r ui.Rect) {
-			radius := metric("Radius/Control")
-			fill := c.Theme().Accent
-			switch {
-			case b.IsDisabled():
-				fill = colorToken(c, "Disabled")
-			case b.Pressed():
-				fill = colorToken(c, "AccentPressed")
-			case b.Hovered():
-				fill = colorToken(c, "AccentHover")
-			}
-			p.Fill(r, fill, radius)
-		})
+		fg = colorToken("AccentText")
+		b.Style(
+			style.Background(style.Palette.Accent),
+			style.Hover(style.Background(style.Palette.AccentHover)),
+			style.Pressed(style.Background(style.Palette.AccentPressed)),
+			style.Disabled(style.Background(colorToken("Disabled"))),
+			style.TextColor(fg),
+		)
+	} else {
+		_, hover, pressed := toneColors(tone)
+		b.Style(
+			style.Background(style.Transparent),
+			style.Radius(metric("Radius/Control")),
+			style.TextColor(fg),
+			style.Hover(style.Background(colorToken(hover))),
+			style.Pressed(style.Background(colorToken(pressed))),
+			style.Disabled(style.TextColor(colorToken("Disabled"))),
+		)
 	}
-	b.TextColor(color)
 	b.Children(func() {
 		if len(icon) > 0 {
-			ui.Box(c).Size(metric("Icon/Size"), metric("Icon/Size")).Shrink(0).Draw(func(p *ui.Painter, r ui.Rect) { drawIcon(p, r, icon[0], color) })
+			ui.Box().Style(style.Width(metric("Icon/Size")), style.Height(metric("Icon/Size")), style.NoShrink(true)).Draw(func(p *ui.Painter, r ui.Rect) {
+				c := fg
+				if p.Disabled() {
+					c = colorToken("Disabled")
+				}
+				drawIcon(p, r, icon[0], c)
+			})
 		}
-		ui.Text(c, tr(label)).SingleLine()
+		ui.Text(tr(label)).Style(style.SingleLine(true))
 	})
 	return b
 }
-func actionColor(c *ui.Context, b ui.Element) ui.Color { return colorToken(c, "Secondary") }
+
+func colorFg(tone actionTone) string {
+	fg, _, _ := toneColors(tone)
+	return fg
+}
+
+func actionColor(b ui.Element) style.Color { return colorToken("Secondary") }
 
 // Text alone is the disclosure affordance. Expanded state remains available
 // to assistive technology; weight distinguishes an open section visually.
-func disclosure(c *ui.Context, label string, open *bool) ui.Element {
-	b := textButton(c, label)
-	if b.Clicked() {
-		*open = !*open
-	}
-	b.Expanded(*open)
-	if *open {
-		b.Bold()
-	}
+func disclosure(label string, open *bool) ui.Element {
+	sig := ui.NewSignal(*open)
+	b := textButton(label)
+	b.OnClick(func() {
+		next := !sig.Peek()
+		*open = next
+		sig.Set(next)
+	})
+	b.Expanded(func() bool { return sig.Get() })
+	b.Style(style.Dynamic(func() style.Attr {
+		if sig.Get() {
+			return style.FontWeight(style.Bold)
+		}
+		return style.Attr{}
+	}))
 	return b
 }
 
-func field(c *ui.Context, value *string, placeholder string) ui.Element {
-	s := uiSpacing.Controls
-	return inputAppearance(c, ui.TextInputBase(c, value)).Placeholder(tr(placeholder)).Padding(s.InputY, s.InputX)
+func pointerString(p *string) *ui.Signal[string] {
+	return ui.NewSignal(*p)
 }
 
-func textArea(c *ui.Context, value *string, placeholder string) ui.Element {
-	s := uiSpacing.Controls
-	return inputAppearance(c, ui.TextAreaBase(c, value)).Placeholder(tr(placeholder)).Padding(s.InputY, s.InputX)
+func pointerBool(p *bool) *ui.Signal[bool] {
+	return ui.NewSignal(*p)
 }
 
-// State feedback changes only the fill, keeping glyphs, carets and rows still.
-func inputAppearance(c *ui.Context, e ui.Element) ui.Element {
-	t := c.Theme()
-	e.Background(t.Background).Radius(t.Radius).FocusRing(false)
-	if e.Hovered() || e.Focused() {
-		e.Background(t.SurfaceHover)
-	}
+func inputStyle() style.Attr {
+	t := minimalTheme()
+	return style.Of(
+		style.Background(style.Palette.Background),
+		style.Radius(t.Radius),
+		style.Hover(style.Background(style.Palette.SurfaceHover)),
+		style.Focused(style.Background(style.Palette.SurfaceHover)),
+	)
+}
+
+func field(value *string, placeholder string) *ui.TextInputElement {
+	s := uiSpacing.Controls
+	sig := pointerString(value)
+	e := ui.TextInputBase(sig).Placeholder(tr(placeholder))
+	e.OnChange(func() { *value = sig.Peek() })
+	e.Style(inputStyle(), style.Padding(s.InputY, s.InputX)).FocusRing(false)
 	return e
 }
 
-func check(c *ui.Context, value *bool, label string) ui.Element {
-	t := c.Theme()
+func textArea(value *string, placeholder string) *ui.TextAreaElement {
 	s := uiSpacing.Controls
-	row := ui.CheckboxBase(c, value).Label(tr(label)).Gap(s.ToggleGap).AlignItems(ui.Center).
-		Padding(s.ToggleY, s.ToggleX).Margin(0, -s.ToggleX).MinHeight(s.ToggleMinHeight).
-		Radius(t.Radius).FontSize(metric("Type/Body")).TextColor(t.Text).FocusRing(false)
-	accent := actionColor(c, row)
-	if row.Pressed() {
-		row.Background(t.SurfacePressed)
-	} else if row.Hovered() || row.FocusVisible() {
-		row.Background(t.SurfaceHover)
-	}
-	on := *value
+	sig := pointerString(value)
+	e := ui.TextAreaBase(sig).Placeholder(tr(placeholder))
+	e.OnChange(func() { *value = sig.Peek() })
+	e.Style(inputStyle(), style.Padding(s.InputY, s.InputX)).FocusRing(false)
+	return e
+}
+
+func check(value *bool, label string) ui.Element {
+	t := minimalTheme()
+	s := uiSpacing.Controls
+	sig := pointerBool(value)
+	row := ui.CheckboxBase(sig).Label(tr(label)).Style(
+		style.Gap(s.ToggleGap),
+		style.Align(style.Center),
+		style.Padding(s.ToggleY, s.ToggleX),
+		style.Margin(0, -s.ToggleX),
+		style.MinHeight(s.ToggleMinHeight),
+		style.Radius(t.Radius),
+		style.FontSize(metric("Type/Body")),
+		style.TextColor(style.Palette.Text),
+		style.Hover(style.Background(style.Palette.SurfaceHover)),
+		style.Pressed(style.Background(style.Palette.SurfacePressed)),
+		style.FocusVisible(style.Background(style.Palette.SurfaceHover)),
+	).FocusRing(false)
+	row.OnChange(func() { *value = sig.Peek() })
+	accent := colorToken("Secondary")
+	tickColor := colorToken("AccentText")
 	row.Children(func() {
-		ui.Box(c).Size(s.ToggleSize, s.ToggleSize).Shrink(0).Draw(func(p *ui.Painter, r ui.Rect) {
-			radius := min(float32(4), r.W*.28)
-			if on {
-				p.Fill(r, accent, radius)
-				var tick ui.Path
-				tick.MoveTo(r.X+r.W*.23, r.Y+r.H*.51).LineTo(r.X+r.W*.43, r.Y+r.H*.71).LineTo(r.X+r.W*.78, r.Y+r.H*.30)
-				p.StrokePath(&tick, 1.5, t.AccentText)
-			} else {
-				p.Fill(r, t.SurfaceHover, radius)
-			}
+		ui.Dynamic(func() {
+			on := sig.Get()
+			ui.Box().Style(style.Width(s.ToggleSize), style.Height(s.ToggleSize), style.NoShrink(true)).Draw(func(p *ui.Painter, r ui.Rect) {
+				radius := min(float32(4), r.W*.28)
+				if on {
+					p.Fill(r, accent, radius)
+					var tick ui.Path
+					tick.MoveTo(r.X+r.W*.23, r.Y+r.H*.51).LineTo(r.X+r.W*.43, r.Y+r.H*.71).LineTo(r.X+r.W*.78, r.Y+r.H*.30)
+					p.StrokePath(&tick, 1.5, tickColor)
+				} else {
+					p.Fill(r, style.Palette.SurfaceHover, radius)
+				}
+			})
 		})
 		if label != "" {
-			ui.Text(c, tr(label)).SingleLine()
+			ui.Text(tr(label)).Style(style.SingleLine(true))
 		}
 	})
 	return row
@@ -114,25 +167,25 @@ func check(c *ui.Context, value *bool, label string) ui.Element {
 
 // The trigger has no permanent field outline. Only the floating option list
 // needs a surface so it remains readable over the content below it.
-func selectField(c *ui.Context, value *string, options []string, caption ...string) ui.Element {
-	return selectControl(c, value, options, true, caption...)
+func selectField(value *string, options []string, caption ...string) ui.Element {
+	return selectControl(value, options, true, caption...)
 }
 
-func plainSelect(c *ui.Context, value *string, options []string, caption ...string) ui.Element {
-	return selectControl(c, value, options, false, caption...)
+func plainSelect(value *string, options []string, caption ...string) ui.Element {
+	return selectControl(value, options, false, caption...)
 }
 
-func selectControl(c *ui.Context, value *string, options []string, arrow bool, caption ...string) ui.Element {
-	return selectControlWithLabels(c, value, options, nil, arrow, caption...)
+func selectControl(value *string, options []string, arrow bool, caption ...string) ui.Element {
+	return selectControlWithLabels(value, options, nil, arrow, caption...)
 }
 
-func formSelectLabeled(c *ui.Context, value *string, options []string, labels map[string]string, caption ...string) ui.Element {
+func formSelectLabeled(value *string, options []string, labels map[string]string, caption ...string) ui.Element {
 	s := uiSpacing.Controls
-	return selectControlWithLabels(c, value, options, labels, true, caption...).Margin(0, s.InputX-s.SelectX)
+	return selectControlWithLabels(value, options, labels, true, caption...).Style(style.Margin(0, s.InputX-s.SelectX))
 }
 
-func selectControlWithLabels(c *ui.Context, value *string, options []string, labels map[string]string, arrow bool, caption ...string) ui.Element {
-	t := c.Theme()
+func selectControlWithLabels(value *string, options []string, labels map[string]string, arrow bool, caption ...string) ui.Element {
+	t := minimalTheme()
 	s := uiSpacing.Controls
 	labelFor := func(option string) string {
 		if labels != nil {
@@ -143,28 +196,33 @@ func selectControlWithLabels(c *ui.Context, value *string, options []string, lab
 		return tr(option)
 	}
 	// Bind the control to a localized display value; persist the original domain value.
-	display := labelFor(*value)
-	sel := ui.SelectBase(c, &display)
+	sig := ui.NewSignal(labelFor(*value))
+	sel := ui.SelectBase(sig)
 	b := sel.Trigger
-	b.Padding(s.SelectY, s.SelectX).Radius(t.Radius).AlignItems(ui.Center)
+	b.Style(
+		style.Padding(s.SelectY, s.SelectX),
+		style.Radius(t.Radius),
+		style.Align(style.Center),
+		style.Background(style.Transparent),
+		style.TextColor(colorToken("Secondary")),
+		style.Hover(style.Background(style.Palette.SurfaceHover)),
+		style.Pressed(style.Background(style.Palette.SurfacePressed)),
+		style.Disabled(style.TextColor(colorToken("Disabled"))),
+	)
 	if arrow {
-		b.MinWidth(s.SelectMinWidth).Gap(s.SelectGap).Justify(ui.SpaceBetween)
+		b.Style(style.MinWidth(s.SelectMinWidth), style.Gap(s.SelectGap), style.Justify(style.SpaceBetween))
 	}
-	color := actionAppearance(c, b, neutralAction)
-	b.TextColor(color)
-	if b.Hovered() {
-		b.Background(t.SurfaceHover)
-	}
-	label := *value
-	if len(caption) > 0 && caption[0] != "" {
-		label = caption[0]
-	} else {
-		label = labelFor(*value)
+	color := colorToken("Secondary")
+	shown := func() string {
+		if len(caption) > 0 && caption[0] != "" {
+			return caption[0]
+		}
+		return labelFor(sig.Get())
 	}
 	b.Children(func() {
-		ui.Text(c, label).SingleLine()
+		ui.Text(shown).Style(style.SingleLine(true))
 		if arrow {
-			ui.Box(c).Size(metric("Control/ArrowSize"), metric("Control/ArrowSize")).Shrink(0).Draw(func(p *ui.Painter, r ui.Rect) {
+			ui.Box().Style(style.Width(metric("Control/ArrowSize")), style.Height(metric("Control/ArrowSize")), style.NoShrink(true)).Draw(func(p *ui.Painter, r ui.Rect) {
 				var path ui.Path
 				path.MoveTo(r.X+1, r.Y+3).LineTo(r.X+5, r.Y+7).LineTo(r.X+9, r.Y+3)
 				p.StrokePath(&path, 1, color)
@@ -172,148 +230,191 @@ func selectControlWithLabels(c *ui.Context, value *string, options []string, lab
 		}
 	})
 	sel.Popup(func(panel ui.Element) {
-		panel.Margin(s.MenuOffset, 0, 0, 0).Padding(s.MenuInset).Radius(t.Radius+2).Background(t.Background).Shadow(0, 4, 20, 0, colorToken(c, "Shadow").Alpha(.14))
-		_, height := c.Size()
+		panel.Style(
+			style.Margin(s.MenuOffset, 0, 0, 0),
+			style.Padding(s.MenuInset),
+			style.Radius(t.Radius+2),
+			style.Background(style.Palette.Background),
+			style.Shadow(style.BoxShadow{Y: 4, Blur: 20, Color: colorToken("Shadow").Alpha(.14)}),
+		)
+		height := ui.Current().Size().Peek().Height
 		anchor := b.Bounds()
 		room := max(anchor.Y, height-anchor.Y-anchor.H) - s.MenuOffset - 3*s.MenuInset
-		ui.Scroll(c).MaxHeight(min(metric("Layout/MenuMaxHeight"), max(metric("Layout/MenuMinHeight"), room))).MinHeight(0).Children(func() {
+		ui.ScrollView().Style(style.MaxHeight(min(metric("Layout/MenuMaxHeight"), max(metric("Layout/MenuMinHeight"), room))), style.MinHeight(0)).Children(func() {
 			for _, opt := range options {
 				text := labelFor(opt)
-				item := sel.Item(text).Label(text).Padding(s.MenuItemY, s.MenuItemX).Radius(t.Radius).TextColor(t.Text)
-				if item.Highlighted() {
-					item.Background(t.SurfaceHover)
-				}
-				if opt == *value {
-					item.Bold().Background(colorToken(c, "Selection")).TextColor(colorToken(c, "SelectionText"))
-				}
-				item.Children(func() { ui.Text(c, text).SingleLine() })
+				item := sel.Item(text).Label(text).Style(
+					style.Padding(s.MenuItemY, s.MenuItemX),
+					style.Radius(t.Radius),
+					style.TextColor(style.Palette.Text),
+					style.Hover(style.Background(style.Palette.SurfaceHover)),
+					style.Focused(style.Background(style.Palette.SurfaceHover)),
+					style.Checked(
+						style.FontWeight(style.Bold),
+						style.Background(colorToken("Selection")),
+						style.TextColor(colorToken("SelectionText")),
+					),
+				)
+				item.Children(func() { ui.Text(text).Style(style.SingleLine(true)) })
 			}
 		})
 	})
-	if b.Changed() {
+	b.OnChange(func() {
+		display := sig.Peek()
 		for _, opt := range options {
 			if labelFor(opt) == display {
 				*value = opt
 				break
 			}
 		}
-	}
+	})
 	return b
 }
 
-func iconSelect(c *ui.Context, value *string, options []string, icon, label, tooltip string) ui.Element {
-	t := c.Theme()
+func iconSelect(value *string, options []string, icon, label, tooltip string) ui.Element {
+	t := minimalTheme()
 	s := uiSpacing.Controls
-	display := tr(*value)
-	sel := ui.SelectBase(c, &display)
+	sig := ui.NewSignal(tr(*value))
+	sel := ui.SelectBase(sig)
 	b := sel.Trigger
-	b.Label(tr(label)).Tooltip(tr(tooltip)+": "+tr(*value)).Size(s.IconButtonSize, s.IconButtonSize).AlignItems(ui.Center).Justify(ui.Center)
-	color := actionAppearance(c, b, neutralAction)
-	b.Radius(iconButtonRadius(s.IconButtonSize))
-	b.DrawOver(func(p *ui.Painter, r ui.Rect) { drawIcon(p, r, icon, color) })
+	b.Label(tr(label)).Tooltip(func() string { return tr(tooltip) + ": " + sig.Get() }).Style(
+		style.Width(s.IconButtonSize), style.Height(s.IconButtonSize),
+		style.Align(style.Center), style.Justify(style.Center),
+		style.Radius(iconButtonRadius(s.IconButtonSize)),
+		style.Background(style.Transparent),
+		style.Hover(style.Background(style.Palette.SurfaceHover)),
+		style.Pressed(style.Background(style.Palette.SurfacePressed)),
+		style.Disabled(style.TextColor(colorToken("Disabled"))),
+	)
+	color := colorToken("Secondary")
+	b.DrawOver(func(p *ui.Painter, r ui.Rect) {
+		c := color
+		if p.Disabled() {
+			c = colorToken("Disabled")
+		} else if p.Hovered() || p.Pressed() {
+			c = colorToken("Text")
+		}
+		drawIcon(p, r, icon, c)
+	})
 	sel.Popup(func(panel ui.Element) {
-		panel.Margin(s.MenuOffset, 0, 0, 0).Padding(s.MenuInset).Radius(t.Radius+2).Background(t.Background).Shadow(0, 4, 16, 0, colorToken(c, "Shadow").Alpha(.12))
-		_, height := c.Size()
+		panel.Style(
+			style.Margin(s.MenuOffset, 0, 0, 0),
+			style.Padding(s.MenuInset),
+			style.Radius(t.Radius+2),
+			style.Background(style.Palette.Background),
+			style.Shadow(style.BoxShadow{Y: 4, Blur: 16, Color: colorToken("Shadow").Alpha(.12)}),
+		)
+		height := ui.Current().Size().Peek().Height
 		anchor := b.Bounds()
 		room := max(anchor.Y, height-anchor.Y-anchor.H) - s.MenuOffset - 3*s.MenuInset
-		ui.Scroll(c).MaxHeight(min(metric("Layout/IconMenuMaxHeight"), max(metric("Layout/MenuMinHeight"), room))).MinHeight(0).Children(func() {
+		ui.ScrollView().Style(style.MaxHeight(min(metric("Layout/IconMenuMaxHeight"), max(metric("Layout/MenuMinHeight"), room))), style.MinHeight(0)).Children(func() {
 			for _, opt := range options {
-				item := sel.Item(tr(opt)).Label(tr(opt)).Padding(s.MenuItemY, s.MenuItemX).Radius(t.Radius).TextColor(t.Text)
-				if item.Highlighted() {
-					item.Background(t.SurfaceHover)
-				}
-				if opt == *value {
-					item.Bold().Background(colorToken(c, "Selection")).TextColor(colorToken(c, "SelectionText"))
-				}
-				item.Children(func() { ui.Text(c, tr(opt)).SingleLine() })
+				item := sel.Item(tr(opt)).Label(tr(opt)).Style(
+					style.Padding(s.MenuItemY, s.MenuItemX),
+					style.Radius(t.Radius),
+					style.TextColor(style.Palette.Text),
+					style.Hover(style.Background(style.Palette.SurfaceHover)),
+					style.Focused(style.Background(style.Palette.SurfaceHover)),
+					style.Checked(
+						style.FontWeight(style.Bold),
+						style.Background(colorToken("Selection")),
+						style.TextColor(colorToken("SelectionText")),
+					),
+				)
+				item.Children(func() { ui.Text(tr(opt)).Style(style.SingleLine(true)) })
 			}
 		})
 	})
-	if b.Changed() {
+	b.OnChange(func() {
+		display := sig.Peek()
 		for _, opt := range options {
 			if tr(opt) == display {
 				*value = opt
 				break
 			}
 		}
-	}
+	})
 	return b
 }
 
 // Preserve the select's hit padding while aligning its text with inputs.
-func formSelect(c *ui.Context, value *string, options []string, caption ...string) ui.Element {
+func formSelect(value *string, options []string, caption ...string) ui.Element {
 	s := uiSpacing.Controls
-	return selectField(c, value, options, caption...).Margin(0, s.InputX-s.SelectX)
+	return selectField(value, options, caption...).Style(style.Margin(0, s.InputX-s.SelectX))
 }
 
-func iconButton(c *ui.Context, icon, label string, size ...float32) ui.Element {
+func iconButton(icon, label string, size ...float32) ui.Element {
 	buttonSize := uiSpacing.Controls.IconButtonSize
 	if len(size) > 0 {
 		buttonSize = size[0]
 	}
-	b := ui.ButtonBase(c).Label(tr(label)).Tooltip(tr(label)).Size(buttonSize, buttonSize)
-	color := colorToken(c, "Secondary")
-	b.Radius(iconButtonRadius(buttonSize))
+	b := ui.ButtonBase().Label(tr(label)).Tooltip(tr(label)).Style(
+		style.Width(buttonSize), style.Height(buttonSize),
+		style.Radius(iconButtonRadius(buttonSize)),
+		style.Background(style.Transparent),
+		style.Hover(style.Background(colorToken("Hover"))),
+		style.Pressed(style.Background(colorToken("Pressed"))),
+		style.FocusVisible(style.Background(colorToken("Hover"))),
+	)
+	base := colorToken("Secondary")
 	switch {
-	case b.IsDisabled():
-		color = colorToken(c, "Disabled")
 	case icon == "close":
-		color = colorToken(c, "Close")
+		base = colorToken("Close")
 	case icon == "star-filled" || icon == "check":
-		color = colorToken(c, "Success")
+		base = colorToken("Success")
 	}
-	if !b.IsDisabled() && icon != "star-filled" && icon != "check" && (b.Hovered() || b.Pressed() || b.FocusVisible()) {
-		color = colorToken(c, "Text")
-	}
-	if b.Pressed() {
-		b.Background(colorToken(c, "Pressed"))
-	} else if b.Hovered() || b.FocusVisible() {
-		b.Background(colorToken(c, "Hover"))
-	}
-	b.DrawOver(func(p *ui.Painter, r ui.Rect) { drawIcon(p, r, icon, color) })
+	special := icon == "star-filled" || icon == "check"
+	b.DrawOver(func(p *ui.Painter, r ui.Rect) {
+		c := base
+		switch {
+		case p.Disabled():
+			c = colorToken("Disabled")
+		case !special && (p.Hovered() || p.Pressed() || b.FocusVisible()):
+			c = colorToken("Text")
+		}
+		drawIcon(p, r, icon, c)
+	})
 	return b
 }
 
-func primaryIconButton(c *ui.Context, icon, label string) ui.Element {
+func primaryIconButton(icon, label string) ui.Element {
 	size := uiSpacing.Controls.IconButtonSize
-	b := ui.ButtonBase(c).Label(tr(label)).Tooltip(tr(label)).Size(size, size)
-	color := actionAppearance(c, b, primaryAction)
-	color = c.Theme().AccentText
-	b.Draw(func(p *ui.Painter, r ui.Rect) {
-		fill := c.Theme().Accent
-		switch {
-		case b.IsDisabled():
-			fill = colorToken(c, "Disabled")
-		case b.Pressed():
-			fill = colorToken(c, "AccentPressed")
-		case b.Hovered():
-			fill = colorToken(c, "AccentHover")
-		}
-		p.Fill(r, fill, iconButtonRadius(size))
-	})
-	b.Radius(iconButtonRadius(size))
+	b := ui.ButtonBase().Label(tr(label)).Tooltip(tr(label)).Style(
+		style.Width(size), style.Height(size),
+		style.Radius(iconButtonRadius(size)),
+		style.Background(style.Palette.Accent),
+		style.Hover(style.Background(style.Palette.AccentHover)),
+		style.Pressed(style.Background(style.Palette.AccentPressed)),
+		style.Disabled(style.Background(colorToken("Disabled"))),
+	)
+	color := colorToken("AccentText")
 	b.DrawOver(func(p *ui.Painter, r ui.Rect) { drawIcon(p, r, icon, color) })
 	return b
 }
 
 // accentIconButton highlights only the glyph itself. It is used where a filled
 // button would be too heavy for a compact floating surface.
-func accentIconButton(c *ui.Context, icon, label string, size ...float32) ui.Element {
+func accentIconButton(icon, label string, size ...float32) ui.Element {
 	buttonSize := uiSpacing.Controls.IconButtonSize
 	if len(size) > 0 {
 		buttonSize = size[0]
 	}
-	b := ui.ButtonBase(c).Label(tr(label)).Tooltip(tr(label)).Size(buttonSize, buttonSize).Radius(iconButtonRadius(buttonSize))
-	color := c.Theme().Accent
-	if b.IsDisabled() {
-		color = colorToken(c, "Disabled")
-	}
-	if b.Pressed() {
-		b.Background(colorToken(c, "Pressed"))
-	} else if b.Hovered() || b.FocusVisible() {
-		b.Background(colorToken(c, "Hover"))
-	}
-	b.DrawOver(func(p *ui.Painter, r ui.Rect) { drawIcon(p, r, icon, color) })
+	b := ui.ButtonBase().Label(tr(label)).Tooltip(tr(label)).Style(
+		style.Width(buttonSize), style.Height(buttonSize),
+		style.Radius(iconButtonRadius(buttonSize)),
+		style.Background(style.Transparent),
+		style.Hover(style.Background(colorToken("Hover"))),
+		style.Pressed(style.Background(colorToken("Pressed"))),
+		style.FocusVisible(style.Background(colorToken("Hover"))),
+	)
+	color := colorToken("Accent")
+	b.DrawOver(func(p *ui.Painter, r ui.Rect) {
+		c := color
+		if p.Disabled() {
+			c = colorToken("Disabled")
+		}
+		drawIcon(p, r, icon, c)
+	})
 	return b
 }
 
@@ -321,29 +422,46 @@ func iconButtonRadius(size float32) float32 {
 	return min(size/2, metric("Radius/Control"))
 }
 
-func pinToggle(c *ui.Context, value *bool, size ...float32) ui.Element {
+func pinToggle(value *bool, size ...float32) ui.Element {
 	buttonSize := uiSpacing.Controls.IconButtonSize
 	if len(size) > 0 {
 		buttonSize = size[0]
 	}
-	b := ui.CheckboxBase(c, value).Label(tr("置顶")).Size(buttonSize, buttonSize).Radius(iconButtonRadius(buttonSize))
-	color := colorToken(c, "Secondary")
-	icon, label := "pin", tr("置顶")
-	if *value {
-		icon, label = "pinned", tr("取消置顶")
-		color = c.Theme().Accent
-	}
-	b.Tooltip(tr(label))
-	if b.Pressed() {
-		b.Background(colorToken(c, "Pressed"))
-	} else if b.Hovered() || b.FocusVisible() {
-		b.Background(colorToken(c, "Hover"))
-	}
-	b.DrawOver(func(p *ui.Painter, r ui.Rect) { drawIcon(p, r, icon, color) })
+	sig := pointerBool(value)
+	b := ui.CheckboxBase(sig).Label(tr("置顶")).Tooltip(func() string {
+		if sig.Get() {
+			return tr("取消置顶")
+		}
+		return tr("置顶")
+	}).Style(
+		style.Width(buttonSize), style.Height(buttonSize),
+		style.Radius(iconButtonRadius(buttonSize)),
+		style.Background(style.Transparent),
+		style.Hover(style.Background(colorToken("Hover"))),
+		style.Pressed(style.Background(colorToken("Pressed"))),
+		style.FocusVisible(style.Background(colorToken("Hover"))),
+	)
+	b.OnChange(func() {
+		*value = sig.Peek()
+		b.Repaint()
+	})
+	b.DrawOver(func(p *ui.Painter, r ui.Rect) {
+		on := sig.Peek()
+		icon := "pin"
+		color := colorToken("Secondary")
+		if on {
+			icon = "pinned"
+			color = colorToken("Accent")
+		}
+		if p.Disabled() {
+			color = colorToken("Disabled")
+		}
+		drawIcon(p, r, icon, color)
+	})
 	return b
 }
 
-func drawIcon(p *ui.Painter, r ui.Rect, name string, color ui.Color) {
+func drawIcon(p *ui.Painter, r ui.Rect, name string, color style.Color) {
 	icon := iconSVG(name, color)
 	if icon == nil {
 		return

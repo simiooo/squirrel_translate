@@ -24,7 +24,7 @@ func hoverSettingsLabel(t *testing.T, tt *ui.Tester, label string) {
 	if !ok {
 		t.Fatalf("cannot hover missing %q", label)
 	}
-	tt.Move(rect.X+rect.W/2, rect.Y+rect.H/2)
+	tt.MoveTo(ui.Point{X: rect.X + rect.W/2, Y: rect.Y + rect.H/2})
 	tt.Frame()
 }
 
@@ -279,6 +279,7 @@ func TestModelAndProviderFormsStartMinimal(t *testing.T) {
 		t.Fatal("provider form shows the API key before More")
 	}
 	a.providerForm.more = true
+	a.bump()
 	tt.Frame()
 	if _, ok := tt.Find("API 地址"); !ok {
 		t.Fatal("provider More did not reveal the API endpoint")
@@ -307,6 +308,7 @@ func TestModelAndProviderFormsStartMinimal(t *testing.T) {
 		t.Fatal("model form shows request parameters before More")
 	}
 	a.modelForm.more = true
+	a.bump()
 	tt.Frame()
 	if _, ok := tt.Find("模型名称"); !ok {
 		t.Fatal("model More did not reveal the model name")

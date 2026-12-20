@@ -9,6 +9,7 @@ import (
 	"time"
 
 	"github.com/egoist/mygo"
+	"github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 	"github.com/egoist/mygo/ui/markdown"
 	"github.com/simiooo/squirrel_translate/internal/core"
@@ -33,6 +34,7 @@ const (
 //   - Closing deterministically cancels the LLM stream, detaches native hooks,
 //     destroys the window, and drops the image snapshot to prevent leaks.
 type screenshotResult struct {
+	rev            *ui.Signal[int]
 	app            *application
 	id             uint64
 	window         *mygo.Window
@@ -53,13 +55,13 @@ type screenshotResult struct {
 	answerStarted  bool
 	dragging       bool
 	nativeBorder   bool
-	accentColor    ui.Color
+	accentColor    style.Color
 	activated      bool
 	openedAt       time.Time
 	copiedUntil    time.Time
 	generation     uint64
 	cancel         context.CancelFunc
-	body           ui.ListState
+	body           *ui.ScrollState
 	md             markdown.Options
 	loading        thoughtLine
 	sourceHover    sourceState
@@ -71,6 +73,31 @@ type screenshotResult struct {
 	controlsBounds     ui.Rect
 	closeBounds        ui.Rect
 	errorActionsBounds ui.Rect
+}
+
+func (s *screenshotResult) bump() {
+	if s == nil {
+		return
+	}
+	if s.rev == nil {
+		s.rev = ui.NewSignal(0)
+		return
+	}
+	s.rev.Update(func(n int) int { return n + 1 })
+}
+
+func (s *screenshotResult) scrollState() *ui.ScrollState {
+	if s.body == nil {
+		s.body = ui.NewScrollState()
+	}
+	return s.body
+}
+
+func (s *screenshotResult) atEnd() bool {
+	if s == nil || s.body == nil {
+		return false
+	}
+	return s.body.Y() >= s.body.MaxY()-0.5
 }
 
 func (a *application) openScreenshotTranslation(pngBytes, contextPNG []byte, bounds core.Rect) *screenshotResult {
@@ -101,6 +128,7 @@ func (a *application) openImageTranslation(pngBytes, contextPNG []byte, bounds c
 		Bounds:          bounds,
 	}
 	s := &screenshotResult{
+		rev:          ui.NewSignal(0),
 		app:          a,
 		id:           a.next,
 		selection:    sel,
@@ -108,6 +136,7 @@ func (a *application) openImageTranslation(pngBytes, contextPNG []byte, bounds c
 		demo:         a.demo,
 		openedAt:     time.Now(),
 		cancel:       func() {},
+		body:         ui.NewScrollState(),
 	}
 	s.md.ShareSelection = true
 	s.md.Reveal = &markdown.Reveal{Unit: markdown.AtOnce, Fade: -1}
@@ -156,7 +185,7 @@ func (a *application) openImageTranslation(pngBytes, contextPNG []byte, bounds c
 					native.ResetBorderColor(h)
 					s.nativeBorder = false
 				}
-				s.window.Invalidate()
+				s.bump()
 			}
 		},
 	})
@@ -302,7 +331,7 @@ func (s *screenshotResult) run() {
 	s.sourceComplete = false
 	s.answerStarted = false
 	s.loading = thoughtLine{}
-	s.body = ui.ListState{}
+	s.body = ui.NewScrollState()
 	s.sourceHover.closeLookup()
 
 	cfg := core.DefaultConfig()
@@ -355,8 +384,10 @@ func (s *screenshotResult) run() {
 					s.err = err.Error()
 				}
 			}
+			s.bump()
 		})
 	}()
+	s.bump()
 }
 
 func (s *screenshotResult) applyEvent(e llm.Event) {
@@ -383,6 +414,7 @@ func (s *screenshotResult) applyEvent(e llm.Event) {
 			s.cancel()
 		}
 	}
+	s.bump()
 }
 
 func (s *screenshotResult) finishThinking() {
@@ -441,11 +473,7 @@ func (s *screenshotResult) saveWord() {
 	if s.closed || !s.done || s.dictionary == nil {
 		return
 	}
-	defer func() {
-		if s.window != nil {
-			s.window.Invalidate()
-		}
-	}()
+	defer s.bump()
 	s.saveFailed = true
 	if s.err != "" || core.Validate.Struct(s.dictionary) != nil {
 		s.notice = tr("释义尚不完整，请重新翻译后收藏")
@@ -484,19 +512,7 @@ func (s *screenshotResult) saveWord() {
 		return
 	}
 	s.app.entries = entries
-	if s.app.window != nil {
-		s.app.window.Invalidate()
-	}
-	for _, session := range s.app.sessions {
-		if session.window != nil && !session.closed {
-			session.window.Invalidate()
-		}
-	}
-	for _, session := range s.app.imageSessions {
-		if session.window != nil && !session.closed {
-			session.window.Invalidate()
-		}
-	}
+	s.app.invalidateResultWindows()
 	if added {
 		s.notice = tr("已加入词汇表")
 	} else {
@@ -504,92 +520,123 @@ func (s *screenshotResult) saveWord() {
 	}
 }
 
-func (s *screenshotResult) view(c *ui.Context) {
-	t := minimalTheme(c)
+func (s *screenshotResult) view() {
+	c := ui.Current()
+	if s.rev == nil {
+		s.rev = ui.NewSignal(0)
+	}
+	rev := s.rev
+	ui.Dynamic(func() {
+		_ = rev.Get()
+		_ = c.Size().Get()
+		_ = c.Theme()
+		_ = c.Preferences()
+		s.render(c)
+	})
+}
+
+func (s *screenshotResult) render(c *ui.Context) {
+	t := minimalTheme()
 	space := uiSpacing.Translation
-	viewW, viewH := c.Size()
+	size := c.Size().Get()
+	viewW, viewH := size.Width, size.Height
 	s.md.Theme = &markdown.Theme{
 		FontSize:     metric("Type/Reading"),
 		LineHeight:   space.BodyLineHeight,
 		BlockSpacing: space.ParagraphGap / 16,
 		ItemSpacing:  space.ListItemGap / 16,
 	}
-
-	s.accentColor = colorToken(c, "Secondary")
-	root := ui.Column(c).Fill().MinHeight(0).Radius(metric("Radius/Window")).Background(t.Surface).Clip()
-	if s.sourceHover.open && c.Shortcut(0, ui.KeyEscape) {
-		s.sourceHover.closeLookup()
-		return
-	}
-	if !s.pinned && !s.sourceHover.open && root.Shortcut(0, ui.KeyEscape) {
-		s.close()
-		return
+	s.md.PreserveLineBreaks = true
+	s.sourceHover.bump = s.bump
+	s.accentColor = colorToken("Secondary")
+	root := ui.Column().Style(style.Width(style.Fill), style.Height(style.Fill), style.MinHeight(0), style.Radius(metric("Radius/Window")), style.Background(t.Surface), style.Overflow(style.Clip))
+	if s.sourceHover.open {
+		ui.Shortcut(0, ui.KeyEscape, func() {
+			s.sourceHover.closeLookup()
+			s.bump()
+		})
+	} else if !s.pinned {
+		ui.Shortcut(0, ui.KeyEscape, func() {
+			s.close()
+		})
 	}
 	// On Windows 11, DWMWA_BORDER_COLOR highlights the true outer rounded border
 	// with zero gap. Only paint a flush edge fallback on older Windows builds.
 	if s.dragging && !s.nativeBorder {
 		accent := s.accentColor
 		root.DrawOver(func(p *ui.Painter, r ui.Rect) {
-			p.Stroke(ui.Rect{X: r.X + 0.5, Y: r.Y + 0.5, W: r.W - 1, H: r.H - 1}, accent, metric("Radius/Window"), 1.5)
+			p.Border(ui.Rect{X: r.X + 0.5, Y: r.Y + 0.5, W: r.W - 1, H: r.H - 1}, accent, 1.5, metric("Radius/Window"))
 		})
 	}
 	var controlsRect, closeRect, errActionsRect ui.Rect
 	root.Children(func() {
-		ui.Row(c).Height(space.HeaderTop+screenshotActionSize+space.HeaderBottom).Shrink(0).Padding(space.HeaderTop, space.InsetX, space.HeaderBottom, space.InsetX).Gap(space.HeaderGap).AlignItems(ui.Center).Children(func() {
-			actions := ui.Row(c).Gap(space.HeaderGap).AlignItems(ui.Center).Children(func() {
+		ui.Row().Style(style.Height(space.HeaderTop+screenshotActionSize+space.HeaderBottom), style.NoShrink(true), style.Padding(space.HeaderTop, space.InsetX, space.HeaderBottom, space.InsetX), style.Gap(space.HeaderGap), style.Align(style.Center)).Children(func() {
+			actions := ui.Row().Style(style.Gap(space.HeaderGap), style.Align(style.Center)).Children(func() {
 				copyIcon, copyLabel := "copy", tr("复制")
 				if c.Now().Before(s.copiedUntil) {
 					copyIcon, copyLabel = "check", tr("已复制")
-					c.After(s.copiedUntil.Sub(c.Now()))
 				}
-				copyBtn := iconButton(c, copyIcon, copyLabel, screenshotActionSize).Label(tr("复制")).Disabled(strings.TrimSpace(s.copyText()) == "")
-				if copyBtn.Clicked() {
-					c.WriteClipboard(s.copyText())
-					s.copiedUntil = c.Now().Add(2 * time.Second)
-				}
+				copyBtn := iconButton(copyIcon, tr("复制"), screenshotActionSize).Tooltip(copyLabel).Disabled(strings.TrimSpace(s.copyText()) == "")
+				copyBtn.OnClick(func() {
+					c.Clipboard().SetText(s.copyText())
+					until := c.Now().Add(2 * time.Second)
+					s.copiedUntil = until
+					s.bump()
+					c.After(2*time.Second, func() {
+						if !s.closed && s.copiedUntil.Equal(until) {
+							s.copiedUntil = time.Time{}
+							s.bump()
+						}
+					})
+				})
 				if s.dictionary != nil {
 					saveLabel, saveHint := s.collectionLabel()
 					saveIcon := "star"
 					if saveLabel == tr("已收藏") {
 						saveIcon = "star-filled"
 					}
-					if iconButton(c, saveIcon, tr("加入词汇表"), screenshotActionSize).Tooltip(saveLabel + " · " + saveHint).Disabled(!s.done).Clicked() {
+					iconButton(saveIcon, tr("加入词汇表"), screenshotActionSize).Tooltip(saveLabel + " · " + saveHint).Disabled(!s.done).OnClick(func() {
 						s.saveWord()
+					})
+				}
+				pinToggle(&s.pinned, screenshotActionSize).OnChange(func() {
+					if s.window != nil {
+						s.window.SetAlwaysOnTop(s.pinned)
 					}
-				}
-				if pinToggle(c, &s.pinned, screenshotActionSize).Changed() && s.window != nil {
-					s.window.SetAlwaysOnTop(s.pinned)
-				}
+					s.bump()
+				})
 				if !s.done {
-					if iconButton(c, "stop", tr("停止"), screenshotActionSize).Clicked() {
+					iconButton("stop", tr("停止"), screenshotActionSize).OnClick(func() {
 						s.stop()
-					}
-				} else if iconButton(c, "refresh", tr("重新翻译"), screenshotActionSize).Clicked() {
-					s.run()
+						s.bump()
+					})
+				} else {
+					iconButton("refresh", tr("重新翻译"), screenshotActionSize).OnClick(func() {
+						s.run()
+					})
 				}
 			})
 			controlsRect = actions.Bounds()
-			ui.Box(c).Grow(1).Height(screenshotActionSize).DragWindow()
-			closeBtn := iconButton(c, "close", tr("关闭"), screenshotActionSize)
+			ui.Box().Style(style.Grow(1), style.Height(screenshotActionSize)).DragWindow()
+			closeBtn := iconButton("close", tr("关闭"), screenshotActionSize)
 			closeRect = closeBtn.Bounds()
 			if closeRect.W <= 0 {
 				closeRect = ui.Rect{X: max(0, viewW-space.InsetX-screenshotActionSize), Y: space.HeaderTop, W: screenshotActionSize, H: screenshotActionSize}
 			}
-			if closeBtn.Clicked() {
+			closeBtn.OnClick(func() {
 				s.close()
-			}
+			})
 		})
 
 		contentHeight := viewH - (space.HeaderTop + screenshotActionSize + space.HeaderBottom)
-		ui.Column(c).Grow(1).MinHeight(0).Children(func() {
-			s.sourceHover.content(c, viewW, contentHeight, func() {
+		ui.Column().Style(style.Grow(1), style.MinHeight(0)).Children(func() {
+			s.sourceHover.content(viewW, contentHeight, func() {
 				if strings.TrimSpace(s.sourceText) != "" {
 					free := contentHeight - 2*space.ContentY - space.BodyMinHeight
 					sourceMax := min(200, max(24, free*0.5))
-					ui.Column(c).Shrink(0).Padding(space.ContentY, space.InsetX, 0, space.InsetX).Children(func() {
-						ui.Scroll(c).MaxHeight(sourceMax).MinHeight(0).Shrink(0).
-							Padding(0, sourceScrollGutter(), 0, 0).Children(func() {
-							s.sourceHover.view(c, sourceView{
+					ui.Column().Style(style.NoShrink(true), style.Padding(space.ContentY, space.InsetX, 0, space.InsetX)).Children(func() {
+						ui.ScrollView().Style(style.MaxHeight(sourceMax), style.MinHeight(0), style.NoShrink(true), style.Padding(0, sourceScrollGutter(), 0, 0)).Children(func() {
+							s.sourceHover.view(sourceView{
 								app:         s.app,
 								window:      s.window,
 								text:        s.sourceText,
@@ -606,68 +653,80 @@ func (s *screenshotResult) view(c *ui.Context) {
 					})
 				}
 
-				ui.List(c, &s.body, 1, func(int) {
-					if !s.done && !s.answerStarted {
-						s.loading.view(c, s.reasoning, tr("识别并翻译中"), max(120, viewW-2*space.InsetX))
-					}
-
-					if s.text != "" || s.dictionary != nil {
-						bodyCol := ui.Column(c).Selectable().MinWidth(0)
-						bodyCol.ContextMenu(func(m *ui.Menu) {
-							if m.Item(tr("重新翻译")).Chosen() {
-								s.run()
-							}
-							if m.Item(tr("复制全部译文")).Chosen() {
-								c.WriteClipboard(s.copyText())
-								s.copiedUntil = c.Now().Add(2 * time.Second)
-							}
-							m.Separator()
-							m.EditItems()
-						})
-						bodyCol.Children(func() {
-							if s.dictionary != nil {
-								viewDictionary(c, s.dictionary, func(word, language string) {
-									if s.app != nil {
-										s.app.speechButton(c, s, word, language, s.window, func(message string) { s.notice = message }, metric("Type/Word"))
-									}
-								})
-								return
-							}
-							if s.done {
-								markdown.View(c, markdownWithLineBreaks(s.text), &s.md)
-							} else {
-								markdown.Stream(c, markdownWithLineBreaks(s.text), &s.md)
-							}
-						})
-					}
-					if !s.done && s.text == "" && s.dictionary == nil && s.answerStarted {
-						thinkingStatus(c, tr("翻译中"))
-					}
-
-					if s.err != "" {
-						ui.Column(c).Gap(metric("Space/12")).Margin(metric("Space/8"), 0, 0).Children(func() {
-							failure(c, s.err)
-							actions := ui.Row(c).Gap(metric("Space/8")).AlignItems(ui.Center)
-							actions.Children(func() {
-								if primaryIconButton(c, "refresh", tr("重试")).Clicked() {
+				ui.ScrollView().TrackScroll(s.scrollState()).Style(style.Grow(1), style.MinHeight(space.BodyMinHeight), style.Padding(space.ContentY, space.InsetX+metric("Space/8"), space.ContentY, space.InsetX)).Children(func() {
+					ui.Column().Style(style.MinWidth(0)).Children(func() {
+						if !s.done && !s.answerStarted {
+							s.loading.view(s.reasoning, tr("识别并翻译中"), max(120, viewW-2*space.InsetX))
+						}
+						if s.text != "" || s.dictionary != nil {
+							bodyCol := ui.Column().Selectable().Style(style.MinWidth(0))
+							bodyCol.ContextMenu(func(m *ui.Menu) {
+								m.Item(tr("重新翻译")).OnClick(func() {
 									s.run()
+								})
+								m.Item(tr("复制全部译文")).OnClick(func() {
+									c.Clipboard().SetText(s.copyText())
+									until := c.Now().Add(2 * time.Second)
+									s.copiedUntil = until
+									s.bump()
+									c.After(2*time.Second, func() {
+										if !s.closed && s.copiedUntil.Equal(until) {
+											s.copiedUntil = time.Time{}
+											s.bump()
+										}
+									})
+								})
+								m.Separator()
+								m.EditItems()
+							})
+							bodyCol.Children(func() {
+								if s.dictionary != nil {
+									viewDictionary(s.dictionary, func(word, language string) {
+										if s.app != nil {
+											s.app.speechButton(s, word, language, s.window, func(message string) {
+												s.notice = message
+												s.bump()
+											}, metric("Type/Word"))
+										}
+									})
+									return
 								}
-								if iconButton(c, "settings", tr("模型设置")).Clicked() && s.app != nil {
-									s.app.tab = 2
-									s.app.settingsTab = 0
-									s.app.resetModelSettings()
-									s.app.window.Show()
+								if s.done {
+									markdown.View(s.text, &s.md)
+								} else {
+									markdown.Stream(s.text, false, &s.md)
 								}
 							})
-							errActionsRect = actions.Bounds()
-						})
-					}
-
-					if s.notice != "" {
-						ui.Text(c, s.notice).FontSize(metric("Type/Body")).Margin(metric("Space/8"), 0, 0).TextColor(statusColor(c, s.notice))
-					}
-				}).Grow(1).MinHeight(space.BodyMinHeight).Padding(space.ContentY, space.InsetX).
-					PaddingRight(space.InsetX + metric("Space/8"))
+						}
+						if !s.done && s.text == "" && s.dictionary == nil && s.answerStarted {
+							thinkingStatus(tr("翻译中"))
+						}
+						if s.err != "" {
+							ui.Column().Style(style.Gap(metric("Space/12")), style.Margin(metric("Space/8"), 0, 0)).Children(func() {
+								failure(s.err)
+								actions := ui.Row().Style(style.Gap(metric("Space/8")), style.Align(style.Center))
+								actions.Children(func() {
+									primaryIconButton("refresh", tr("重试")).OnClick(func() {
+										s.run()
+									})
+									iconButton("settings", tr("模型设置")).OnClick(func() {
+										if s.app != nil {
+											s.app.tab = 2
+											s.app.settingsTab = 0
+											s.app.resetModelSettings()
+											s.app.window.Show()
+											s.app.bump()
+										}
+									})
+								})
+								errActionsRect = actions.Bounds()
+							})
+						}
+						if s.notice != "" {
+							ui.Text(s.notice).Style(style.FontSize(metric("Type/Body")), style.TextColor(statusColor(s.notice)), style.Margin(metric("Space/8"), 0, 0))
+						}
+					})
+				})
 			})
 		})
 

@@ -9,6 +9,7 @@ import (
 	"time"
 
 	"github.com/egoist/mygo"
+	"github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 	"github.com/egoist/mygo/ui/markdown"
 	"github.com/simiooo/squirrel_translate/internal/core"
@@ -18,6 +19,7 @@ import (
 )
 
 type translation struct {
+	rev                                        *ui.Signal[int]
 	app                                        *application
 	id                                         uint64
 	window                                     *mygo.Window
@@ -32,20 +34,49 @@ type translation struct {
 	saveFailed                                 bool
 	embedded                                   bool
 	dragging                                   bool
-	accentColor                                ui.Color
+	accentColor                                style.Color
 	availableWidth                             float32
 	copiedUntil                                time.Time
 	focusOrigin                                uintptr
 	activated                                  bool
 	generation                                 uint64
 	cancel                                     context.CancelFunc
-	body                                       ui.ListState
+	body                                       *ui.ScrollState
 	md                                         markdown.Options
 	loading                                    thoughtLine
 	sourceHover                                sourceState
 	unsub                                      []func()
 	geomMu                                     sync.RWMutex
 	viewW, viewH                               float32
+}
+
+func (s *translation) bump() {
+	if s == nil {
+		return
+	}
+	if s.embedded && s.app != nil {
+		s.app.bump()
+		return
+	}
+	if s.rev == nil {
+		s.rev = ui.NewSignal(0)
+		return
+	}
+	s.rev.Update(func(n int) int { return n + 1 })
+}
+
+func (s *translation) scrollState() *ui.ScrollState {
+	if s.body == nil {
+		s.body = ui.NewScrollState()
+	}
+	return s.body
+}
+
+func (s *translation) atEnd() bool {
+	if s == nil || s.body == nil {
+		return false
+	}
+	return s.body.Y() >= s.body.MaxY()-0.5
 }
 
 func (a *application) openTranslation(sel core.Selection, mode, target string) *translation {
@@ -66,7 +97,7 @@ func (a *application) newTranslation(sel core.Selection, mode, target string, st
 		}
 	}
 	a.next++
-	s := &translation{app: a, id: a.next, selection: sel, modeChoice: mode, targetChoice: target, includeContext: a.cfg.IncludeContext, demo: a.demo, focusOrigin: native.Foreground(), cancel: func() {}}
+	s := &translation{rev: ui.NewSignal(0), app: a, id: a.next, selection: sel, modeChoice: mode, targetChoice: target, includeContext: a.cfg.IncludeContext, demo: a.demo, focusOrigin: native.Foreground(), cancel: func() {}, body: ui.NewScrollState()}
 	s.md.ShareSelection = true
 	s.md.Reveal = &markdown.Reveal{Unit: markdown.AtOnce, Fade: -1}
 	work, scale := native.WorkArea(sel.Bounds.X, sel.Bounds.Y)
@@ -98,7 +129,7 @@ func (a *application) newTranslation(sel core.Selection, mode, target string, st
 				} else {
 					native.ResetBorderColor(h)
 				}
-				s.window.Invalidate()
+				s.bump()
 			}
 		},
 		OnBoundsChanged: func(r core.Rect) {
@@ -205,7 +236,7 @@ func (a *application) openStored(entry core.Entry) *translation {
 	s.dictionary = &entry.Definition
 	s.note = entry.Note
 	s.demo = strings.HasPrefix(entry.Source, "本地演示")
-	s.window.Invalidate()
+	s.bump()
 	return s
 }
 func (s *translation) run() {
@@ -232,7 +263,7 @@ func (s *translation) run() {
 	s.dictionary = nil
 	s.sourceText = ""
 	s.sourceComplete = false
-	s.body = ui.ListState{}
+	s.body = ui.NewScrollState()
 	if core.HasImage(s.selection) {
 		s.mode = "image"
 		s.target = s.targetChoice
@@ -282,8 +313,10 @@ func (s *translation) run() {
 					s.err = err.Error()
 				}
 			}
+			s.bump()
 		})
 	}()
+	s.bump()
 }
 
 // The first answer delta ends thinking, even when a dictionary is still
@@ -312,6 +345,7 @@ func (s *translation) applyEvent(e llm.Event) {
 			s.cancel()
 		}
 	}
+	s.bump()
 }
 
 func (s *translation) finishThinking() {
@@ -320,44 +354,71 @@ func (s *translation) finishThinking() {
 	s.loading = thoughtLine{}
 }
 
-func (s *translation) view(c *ui.Context) {
-	t := minimalTheme(c)
-	s.accentColor = colorToken(c, "Secondary")
+func (s *translation) view() {
+	c := ui.Current()
+	if s.rev == nil {
+		s.rev = ui.NewSignal(0)
+	}
+	rev := s.rev
+	ui.Dynamic(func() {
+		_ = rev.Get()
+		_ = c.Size().Get()
+		_ = c.Theme()
+		_ = c.Preferences()
+		s.render(c)
+	})
+}
+
+func (s *translation) render(c *ui.Context) {
+	t := minimalTheme()
+	s.accentColor = colorToken("Secondary")
 	space := uiSpacing.Translation
-	vw, vh := c.Size()
+	size := c.Size().Get()
+	vw, vh := size.Width, size.Height
 	s.geomMu.Lock()
 	s.viewW, s.viewH = vw, vh
 	s.geomMu.Unlock()
 	s.md.Theme = &markdown.Theme{FontSize: metric("Type/Reading"), LineHeight: space.BodyLineHeight, BlockSpacing: space.ParagraphGap / 16, ItemSpacing: space.ListItemGap / 16}
-	root := ui.Column(c).Fill().MinHeight(0).Radius(metric("Radius/Window")).Background(t.Surface).Clip()
+	s.md.PreserveLineBreaks = true
+	s.sourceHover.bump = s.bump
+	if s.sourceHover.open {
+		ui.Shortcut(0, ui.KeyEscape, func() {
+			s.sourceHover.closeLookup()
+			s.bump()
+		})
+	}
+	bg := t.Surface
 	if s.embedded {
-		root.Background(ui.Transparent) // Let the workspace card provide the tinted canvas.
+		// Let the workspace card provide the tinted canvas.
+		bg = style.Transparent
 	}
-	if s.sourceHover.open && c.Shortcut(0, ui.KeyEscape) {
-		s.sourceHover.closeLookup()
-		return
-	}
+	root := ui.Column().Style(style.Width(style.Fill), style.Height(style.Fill), style.MinHeight(0), style.Radius(metric("Radius/Window")), style.Background(bg), style.Overflow(style.Clip))
 	root.Children(func() {
 		if !s.embedded {
-			ui.Row(c).Padding(space.HeaderTop, space.InsetX, space.HeaderBottom).Gap(space.HeaderGap).AlignItems(ui.Center).Children(func() {
-				ui.Text(c, tr("翻译")).FontSize(metric("Type/Reading")).Bold().DragWindow()
-				if iconButton(c, "refresh", tr("重新翻译")).Clicked() {
+			ui.Row().Style(style.Padding(space.HeaderTop, space.InsetX, space.HeaderBottom), style.Gap(space.HeaderGap), style.Align(style.Center)).Children(func() {
+				ui.Text(tr("翻译")).Style(style.FontSize(metric("Type/Reading")), style.FontWeight(style.Bold)).DragWindow()
+				iconButton("refresh", tr("重新翻译")).OnClick(func() {
 					s.run()
-				}
-				ui.Box(c).Grow(1).Height(uiSpacing.Controls.IconButtonSize).DragWindow()
+				})
+				ui.Box().Style(style.Grow(1), style.Height(uiSpacing.Controls.IconButtonSize)).DragWindow()
 				language := s.targetChoice
 				if language == "自动" && s.target != "" {
 					language = s.target
 				}
-				if plainSelect(c, &s.targetChoice, core.Languages, language).Label(tr("目标语言")).Tooltip(tr("目标语言")).Changed() {
+				plainSelect(&s.targetChoice, core.Languages, language).Label(tr("目标语言")).Tooltip(tr("目标语言")).OnChange(func() {
 					s.run()
-				}
-				if pinToggle(c, &s.pinned).Changed() {
-					s.window.SetAlwaysOnTop(s.pinned)
-				}
-				if iconButton(c, "close", tr("关闭")).Clicked() {
-					s.window.Close()
-				}
+				})
+				pinToggle(&s.pinned).OnChange(func() {
+					if s.window != nil {
+						s.window.SetAlwaysOnTop(s.pinned)
+					}
+					s.bump()
+				})
+				iconButton("close", tr("关闭")).OnClick(func() {
+					if s.window != nil {
+						s.window.Close()
+					}
+				})
 			})
 		}
 		inset := space.InsetX
@@ -373,7 +434,7 @@ func (s *translation) view(c *ui.Context) {
 		}
 		footerHeight := space.FooterY + uiSpacing.Controls.IconButtonSize + footerBottom
 		contentHeight := vh - headerHeight - footerHeight
-		s.sourceHover.content(c, vw, contentHeight, func() {
+		s.sourceHover.content(vw, contentHeight, func() {
 			listTop := contentY
 			source := s.selection.Text
 			sourceInteractive := true
@@ -384,39 +445,43 @@ func (s *translation) view(c *ui.Context) {
 			showSource := s.mode == "sentence" || s.mode == "image"
 			if showSource && strings.TrimSpace(source) != "" {
 				sourceMax := min(200, max(24, vh*0.28))
-				s.sourceArea(c, inset, contentY, sourceMax, source, sourceInteractive)
+				s.sourceArea(inset, contentY, sourceMax, source, sourceInteractive)
 				listTop = space.ContentY
 			}
-			ui.List(c, &s.body, 1, func(i int) {
-				if !s.done && !s.answerStarted {
-					contentWidth := max(1, vw-2*inset)
-					if s.embedded && s.availableWidth > 0 {
-						contentWidth = max(1, s.availableWidth-2*inset)
+			ui.ScrollView().TrackScroll(s.scrollState()).Style(style.Grow(1), style.MinHeight(space.BodyMinHeight), style.Padding(listTop, inset+metric("Space/8"), listTop, inset)).Children(func() {
+				ui.Column().Style(style.MinWidth(0)).Children(func() {
+					if !s.done && !s.answerStarted {
+						contentWidth := max(1, vw-2*inset)
+						if s.embedded && s.availableWidth > 0 {
+							contentWidth = max(1, s.availableWidth-2*inset)
+						}
+						s.loading.view(s.reasoning, tr("翻译中"), contentWidth)
 					}
-					s.loading.view(c, s.reasoning, tr("翻译中"), contentWidth)
-				}
-				s.result(c)
-				if s.err != "" {
-					failure(c, s.err)
-				}
-			}).Grow(1).MinHeight(space.BodyMinHeight).Padding(listTop, inset).
-				PaddingRight(inset + metric("Space/8"))
+					s.result()
+					if s.err != "" {
+						failure(s.err)
+					}
+				})
+			})
 			if s.notice != "" {
-				ui.Text(c, s.notice).FontSize(metric("Type/Body")).Padding(space.FooterY, inset).MaxHeight(metric("Layout/NoticeMaxHeight")).TextColor(statusColor(c, s.notice))
+				ui.Text(s.notice).Style(style.FontSize(metric("Type/Body")), style.Padding(space.FooterY, inset), style.MaxHeight(metric("Layout/NoticeMaxHeight")), style.TextColor(statusColor(s.notice)))
 			}
 		})
-		ui.Row(c).Padding(space.FooterY, inset, footerBottom).Gap(space.ActionGap).AlignItems(ui.Center).Children(func() {
+		ui.Row().Style(style.Padding(space.FooterY, inset, footerBottom), style.Gap(space.ActionGap), style.Align(style.Center)).Children(func() {
 			if s.err != "" {
-				if iconButton(c, "settings", tr("模型设置")).Clicked() && s.app != nil {
-					s.app.tab = 2
-					s.app.settingsTab = 0
-					s.app.resetModelSettings()
-					s.app.window.Show()
-				}
-				ui.Spacer(c)
-				if primaryIconButton(c, "refresh", tr("重试")).Clicked() {
+				iconButton("settings", tr("模型设置")).OnClick(func() {
+					if s.app != nil {
+						s.app.tab = 2
+						s.app.settingsTab = 0
+						s.app.resetModelSettings()
+						s.app.window.Show()
+						s.app.bump()
+					}
+				})
+				ui.Spacer()
+				primaryIconButton("refresh", tr("重试")).OnClick(func() {
 					s.run()
-				}
+				})
 				return
 			}
 			if core.IsLexical(s.mode) || (s.mode == "image" && s.dictionary != nil) {
@@ -425,50 +490,62 @@ func (s *translation) view(c *ui.Context) {
 				if label == tr("已收藏") {
 					icon = "star-filled"
 				}
-				if iconButton(c, icon, tr("加入词汇表")).Tooltip(label + " · " + hint).Disabled(!s.done).Clicked() {
+				iconButton(icon, tr("加入词汇表")).Tooltip(label + " · " + hint).Disabled(!s.done).OnClick(func() {
 					s.saveWord()
-				}
+				})
 			}
 			if !s.done {
-				if iconButton(c, "stop", tr("停止")).Clicked() {
+				iconButton("stop", tr("停止")).OnClick(func() {
 					s.cancel()
 					s.finishThinking()
-				}
+					s.bump()
+				})
 			}
-			ui.Spacer(c)
+			ui.Spacer()
 			if !core.HasImage(s.selection) {
-				if iconSelect(c, &s.modeChoice, core.Modes, "translate", tr("翻译类别"), tr("纠正单词、短语或句子识别")).Changed() {
+				iconSelect(&s.modeChoice, core.Modes, "translate", tr("翻译类别"), tr("纠正单词、短语或句子识别")).OnChange(func() {
 					s.run()
-				}
+				})
 			}
 			copyLabel, copyIcon := tr("复制"), "copy"
 			if c.Now().Before(s.copiedUntil) {
 				copyLabel, copyIcon = tr("已复制"), "check"
-				c.After(s.copiedUntil.Sub(c.Now()))
 			}
-			if iconButton(c, copyIcon, tr("复制")).Tooltip(copyLabel).Disabled(s.text == "" && s.dictionary == nil).Clicked() {
-				mygo.Clipboard.WriteText(s.copyText())
-				s.copiedUntil = c.Now().Add(2 * time.Second)
-			}
+			iconButton(copyIcon, tr("复制")).Tooltip(copyLabel).Disabled(s.text == "" && s.dictionary == nil).OnClick(func() {
+				c.Clipboard().SetText(s.copyText())
+				until := c.Now().Add(2 * time.Second)
+				s.copiedUntil = until
+				s.bump()
+				c.After(2*time.Second, func() {
+					if !s.closed && s.copiedUntil.Equal(until) {
+						s.copiedUntil = time.Time{}
+						s.bump()
+					}
+				})
+			})
 		})
 	})
 }
-func (s *translation) result(c *ui.Context) {
+
+func (s *translation) result() {
 	if s.dictionary != nil {
-		viewDictionary(c, s.dictionary, func(word, language string) {
+		viewDictionary(s.dictionary, func(word, language string) {
 			if s.app != nil {
-				s.app.speechButton(c, s, word, language, s.window, func(message string) { s.notice = message }, metric("Type/Word"))
+				s.app.speechButton(s, word, language, s.window, func(message string) {
+					s.notice = message
+					s.bump()
+				}, metric("Type/Word"))
 			}
 		})
 		if s.note != "" {
-			ui.Text(c, s.note).Label(tr("已有备注")).FontSize(metric("Type/Body")).TextColor(c.Theme().TextMuted).Selectable()
+			ui.Text(s.note).Label(tr("已有备注")).Style(style.FontSize(metric("Type/Body")), style.TextColor(style.Palette.TextMuted)).Selectable()
 		}
 		return
 	}
 	if s.mode == "sentence" || s.mode == "image" {
-		root := ui.Column(c).Selectable().MinWidth(0)
+		root := ui.Column().Selectable().Style(style.MinWidth(0))
 		root.ContextMenu(func(m *ui.Menu) {
-			if m.Item(tr("查询选词并收藏…")).Chosen() {
+			m.Item(tr("查询选词并收藏…")).OnClick(func() {
 				parts := root.SelectedTexts()
 				var text []string
 				for _, p := range parts {
@@ -482,7 +559,7 @@ func (s *translation) result(c *ui.Context) {
 				if core.HasText(word) {
 					s.lookupWord(word)
 				}
-			}
+			})
 			m.Separator()
 			m.EditItems()
 		})
@@ -490,73 +567,16 @@ func (s *translation) result(c *ui.Context) {
 			if s.text == "" {
 				return
 			} else if s.done {
-				markdown.View(c, markdownWithLineBreaks(s.text), &s.md)
+				markdown.View(s.text, &s.md)
 			} else {
-				markdown.Stream(c, markdownWithLineBreaks(s.text), &s.md)
+				markdown.Stream(s.text, false, &s.md)
 			}
 		})
 		return
 	}
 	if !s.done && s.answerStarted {
-		thinkingStatus(c, tr("正在生成释义"))
+		thinkingStatus(tr("正在生成释义"))
 	}
-}
-
-// markdownWithLineBreaks turns single line endings outside code blocks into
-// Markdown hard breaks, so plain model output keeps its paragraph line
-// structure instead of joining lines into one paragraph.
-func markdownWithLineBreaks(src string) string {
-	if !strings.ContainsAny(src, "\r\n") {
-		return src
-	}
-	src = strings.ReplaceAll(src, "\r\n", "\n")
-	src = strings.ReplaceAll(src, "\r", "\n")
-	lines := strings.Split(src, "\n")
-	var b strings.Builder
-	b.Grow(len(src) + len(lines)*2)
-	var fenceChar byte
-	fenceLen := 0
-	mathBlock := false
-	for i, line := range lines {
-		trimmed := strings.TrimSpace(line)
-		if fenceChar != 0 {
-			b.WriteString(line)
-			if n := strings.Count(trimmed, string(fenceChar)); n >= fenceLen && strings.Trim(trimmed, string(fenceChar)) == "" {
-				fenceChar, fenceLen = 0, 0
-			}
-		} else if c, n := markdownFence(trimmed); n > 0 {
-			fenceChar, fenceLen = c, n
-			b.WriteString(line)
-		} else if trimmed == "$$" {
-			mathBlock = !mathBlock
-			b.WriteString(line)
-		} else if !mathBlock && trimmed != "" && i < len(lines)-1 && !strings.HasSuffix(line, "  ") && !strings.HasSuffix(line, "\\") &&
-			!strings.HasPrefix(line, "    ") && !strings.HasPrefix(line, "\t") {
-			b.WriteString(strings.TrimRight(line, " \t"))
-			b.WriteString("  ")
-		} else {
-			b.WriteString(line)
-		}
-		if i < len(lines)-1 {
-			b.WriteByte('\n')
-		}
-	}
-	return b.String()
-}
-
-func markdownFence(trimmed string) (byte, int) {
-	if len(trimmed) < 3 || trimmed[0] != '`' && trimmed[0] != '~' {
-		return 0, 0
-	}
-	c := trimmed[0]
-	n := 0
-	for n < len(trimmed) && trimmed[n] == c {
-		n++
-	}
-	if n < 3 {
-		return 0, 0
-	}
-	return c, n
 }
 
 func (s *translation) sourceTarget() string {
@@ -574,14 +594,13 @@ func (s *translation) sourceTarget() string {
 	return core.Target(text, s.targetChoice, cfg)
 }
 
-func (s *translation) sourceArea(c *ui.Context, inset, top, maxHeight float32, source string, interactive bool) {
+func (s *translation) sourceArea(inset, top, maxHeight float32, source string, interactive bool) {
 	if strings.TrimSpace(source) == "" {
 		return
 	}
-	ui.Column(c).Shrink(0).Padding(top, inset, 0, inset).Children(func() {
-		ui.Scroll(c).MaxHeight(maxHeight).MinHeight(0).Shrink(0).
-			Padding(0, sourceScrollGutter(), 0, 0).Children(func() {
-			s.sourceHover.view(c, sourceView{
+	ui.Column().Style(style.NoShrink(true), style.Padding(top, inset, 0, inset)).Children(func() {
+		ui.ScrollView().Style(style.MaxHeight(maxHeight), style.MinHeight(0), style.NoShrink(true), style.Padding(0, sourceScrollGutter(), 0, 0)).Children(func() {
+			s.sourceHover.view(sourceView{
 				app:         s.app,
 				window:      s.window,
 				text:        source,
@@ -598,52 +617,51 @@ func (s *translation) sourceArea(c *ui.Context, inset, top, maxHeight float32, s
 	})
 }
 
-func viewDictionary(c *ui.Context, d *core.Dictionary, speak func(word, language string)) {
-	t := c.Theme()
+func viewDictionary(d *core.Dictionary, speak func(word, language string)) {
 	space := uiSpacing.Dictionary
-	ui.Column(c).Gap(space.SectionGap).Children(func() {
-		ui.Column(c).Gap(space.MetadataGap).Children(func() {
-			ui.Row(c).Gap(space.MetadataGap).AlignItems(ui.Center).Children(func() {
-				ui.Text(c, d.Word).FontSize(metric("Type/Word")).Bold().Selectable().Shrink(1).MinWidth(0)
+	ui.Column().Style(style.Gap(space.SectionGap)).Children(func() {
+		ui.Column().Style(style.Gap(space.MetadataGap)).Children(func() {
+			ui.Row().Style(style.Gap(space.MetadataGap), style.Align(style.Center)).Children(func() {
+				ui.Text(d.Word).Style(style.FontSize(metric("Type/Word")), style.FontWeight(style.Bold), style.Shrink(1), style.MinWidth(0)).Selectable()
 				if speak != nil {
 					speak(d.Word, d.SourceLanguage)
 				}
 			})
 			if d.Pronunciation != "" {
-				ui.Text(c, d.Pronunciation).TextColor(t.TextMuted).Selectable()
+				ui.Text(d.Pronunciation).Style(style.TextColor(style.Palette.TextMuted)).Selectable()
 			}
 			if d.Lemma != "" && d.Lemma != d.Word {
-				ui.Text(c, d.Lemma).FontSize(metric("Type/Body")).TextColor(t.TextMuted)
+				ui.Text(d.Lemma).Style(style.FontSize(metric("Type/Body")), style.TextColor(style.Palette.TextMuted))
 			}
 			if len(d.Forms) > 0 {
-				ui.Text(c, strings.Join(d.Forms, " · ")).FontSize(metric("Type/Body")).TextColor(t.TextMuted)
+				ui.Text(strings.Join(d.Forms, " · ")).Style(style.FontSize(metric("Type/Body")), style.TextColor(style.Palette.TextMuted))
 			}
 		})
-		ui.Column(c).Gap(space.SenseGap).Children(func() {
+		ui.Column().Style(style.Gap(space.SenseGap)).Children(func() {
 			for _, sense := range d.Senses {
-				ui.Column(c).Gap(space.DetailGap).Selectable().Children(func() {
+				ui.Column().Style(style.Gap(space.DetailGap)).Selectable().Children(func() {
 					label := sense.PartOfSpeech
 					if sense.InContext {
 						label += tr(" · 当前语境")
 					}
-					ui.Column(c).Gap(space.PairGap).Children(func() {
-						ui.Text(c, tr(label)).FontSize(metric("Type/Label")).TextColor(t.TextMuted)
-						ui.Text(c, sense.Meaning).FontSize(metric("Type/Reading"))
+					ui.Column().Style(style.Gap(space.PairGap)).Children(func() {
+						ui.Text(tr(label)).Style(style.FontSize(metric("Type/Label")), style.TextColor(style.Palette.TextMuted))
+						ui.Text(sense.Meaning).Style(style.FontSize(metric("Type/Reading")))
 					})
 					if sense.Usage != "" {
-						ui.Text(c, sense.Usage).FontSize(metric("Type/Body")).TextColor(t.TextMuted)
+						ui.Text(sense.Usage).Style(style.FontSize(metric("Type/Body")), style.TextColor(style.Palette.TextMuted))
 					}
 					for _, example := range sense.Examples {
-						ui.Column(c).Gap(space.PairGap).Children(func() {
-							ui.Text(c, example.Text).FontSize(metric("Type/Body"))
-							ui.Text(c, example.Translation).FontSize(metric("Type/Caption")).TextColor(t.TextMuted)
+						ui.Column().Style(style.Gap(space.PairGap)).Children(func() {
+							ui.Text(example.Text).Style(style.FontSize(metric("Type/Body")))
+							ui.Text(example.Translation).Style(style.FontSize(metric("Type/Caption")), style.TextColor(style.Palette.TextMuted))
 						})
 					}
 				})
 			}
 		})
 		if len(d.Collocations) > 0 {
-			ui.Text(c, tr("搭配：")+strings.Join(d.Collocations, " · ")).FontSize(metric("Type/Body"))
+			ui.Text(tr("搭配：") + strings.Join(d.Collocations, " · ")).Style(style.FontSize(metric("Type/Body")))
 		}
 	})
 }
@@ -690,11 +708,7 @@ func (s *translation) saveWord() {
 	if !s.done || (!core.IsLexical(s.mode) && s.mode != "image") {
 		return
 	}
-	defer func() {
-		if s.window != nil {
-			s.window.Invalidate()
-		}
-	}()
+	defer s.bump()
 	s.saveFailed = true
 	if s.err != "" || s.dictionary == nil || core.Validate.Struct(s.dictionary) != nil {
 		s.notice = tr("释义尚不完整，请重新翻译后收藏")
@@ -728,14 +742,7 @@ func (s *translation) saveWord() {
 		return
 	}
 	s.app.entries = entries
-	if s.app.window != nil {
-		s.app.window.Invalidate()
-	}
-	for _, session := range s.app.sessions {
-		if session.window != nil && !session.closed {
-			session.window.Invalidate()
-		}
-	}
+	s.app.invalidateResultWindows()
 	if added {
 		s.notice = tr("已加入词汇表")
 	} else {

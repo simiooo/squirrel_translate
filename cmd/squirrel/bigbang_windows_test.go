@@ -13,6 +13,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 	"github.com/simiooo/squirrel_translate/internal/core"
 	"github.com/simiooo/squirrel_translate/internal/llm"
@@ -44,7 +45,7 @@ func TestSourceWordHoverChangesItsAppearance(t *testing.T) {
 	beforeBounds := token
 	background := dominantColor(tt.Image(), token)
 	before := cloneRGBA(tt.Image())
-	tt.Move(token.X+token.W/2, token.Y+token.H/2)
+	tt.MoveTo(ui.Point{X: token.X + token.W/2, Y: token.Y + token.H/2})
 	tt.Frame()
 	tt.Advance(200 * time.Millisecond)
 	tt.Frame()
@@ -147,8 +148,8 @@ func TestScreenshotSourceWordOpensContextualLookupPane(t *testing.T) {
 	if !ok {
 		t.Fatal("source words are not independently hoverable")
 	}
-	tt.Move(token.X+token.W/2, token.Y+token.H/2)
-	if tt.Cursor() != ui.CursorPointer {
+	tt.MoveTo(ui.Point{X: token.X + token.W/2, Y: token.Y + token.H/2})
+	if tt.Cursor() != style.CursorPointer {
 		t.Fatalf("pointer over a source word is %v, want pointer", tt.Cursor())
 	}
 	clickSourceWord(t, tt, "quick")
@@ -169,6 +170,7 @@ func TestScreenshotSourceWordOpensContextualLookupPane(t *testing.T) {
 		SourceLanguage: "en",
 		Senses:         []core.Sense{{PartOfSpeech: "adj.", Meaning: "快的"}},
 	}
+	l.bump()
 	tt.Frame()
 	if _, ok := tt.Find("快的"); !ok {
 		t.Fatal("the lookup pane did not render its definition")
@@ -236,7 +238,7 @@ func TestSourceWordLongPressDragSelectsRangeWithDebounce(t *testing.T) {
 	if !ok {
 		t.Fatal("last drag source word not found")
 	}
-	tt.Press(one.X+one.W/2, one.Y+one.H/2)
+	tt.Press(ui.Point{X: one.X + one.W/2, Y: one.Y + one.H/2}, 0)
 	tt.Frame()
 	if s.sourceHover.open {
 		t.Fatal("pressing a source word opened lookup before the long press")
@@ -249,9 +251,9 @@ func TestSourceWordLongPressDragSelectsRangeWithDebounce(t *testing.T) {
 	if s.sourceHover.open {
 		t.Fatal("long-press drag opened lookup before the pointer was released")
 	}
-	tt.Move(three.X+three.W/2, three.Y+three.H/2)
+	tt.MoveTo(ui.Point{X: three.X + three.W/2, Y: three.Y + three.H/2})
 	tt.Frame()
-	tt.Release(three.X+three.W/2, three.Y+three.H/2)
+	tt.Release(ui.Point{X: three.X + three.W/2, Y: three.Y + three.H/2})
 	tt.Frame()
 	if s.sourceHover.open {
 		t.Fatal("long-press drag started lookup before the selection debounce")
@@ -354,7 +356,7 @@ func TestLookupPaneDocksRightAndStacksBelow(t *testing.T) {
 				targetChoice:   "自动",
 				cancel:         func() {},
 			}
-			tt := ui.NewTester(s.view, tc.width, tc.height)
+			tt := ui.NewTester(s.view, float32(tc.width), float32(tc.height))
 			clickSourceWord(t, tt, "quick")
 			setLookupDefinition(&s.sourceHover.lookup)
 			tt.Frame()
@@ -423,7 +425,7 @@ func TestTranslationLookupPaneUsesSameResponsiveLayout(t *testing.T) {
 				answerStarted: true,
 				cancel:        func() {},
 			}
-			tt := ui.NewTester(s.view, tc.width, tc.height)
+			tt := ui.NewTester(s.view, float32(tc.width), float32(tc.height))
 			clickSourceWord(t, tt, "Hello")
 			setLookupDefinition(&s.sourceHover.lookup)
 			tt.Frame()
@@ -448,6 +450,7 @@ func setLookupDefinition(l *wordLookup) {
 		SourceLanguage: "en",
 		Senses:         []core.Sense{{PartOfSpeech: "adj.", Meaning: "快的"}},
 	}
+	l.bump()
 }
 
 func assertLookupPaneGeometry(t *testing.T, tt *ui.Tester, source *sourceState, width, height int, wide bool, bodyText, sourceWord string) {
@@ -600,7 +603,7 @@ func TestLookupHeaderPlacesFavoriteButtonBesideTitle(t *testing.T) {
 			Senses:         []core.Sense{{PartOfSpeech: "n.", Meaning: "银行"}},
 		},
 	}
-	tt := ui.NewTester(func(c *ui.Context) { l.view(c, 320, func() {}) }, 320, 420)
+	tt := ui.NewTester(func() { l.view(320, func() {}) }, 320, 420)
 	title, ok := tt.Find(tr("查词"))
 	if !ok {
 		t.Fatal("lookup title missing")
@@ -669,10 +672,9 @@ func TestLookupStreamsReasoningThenDefinitions(t *testing.T) {
 		active:    true,
 		selection: core.Selection{Text: "quick"},
 		cancel:    func() {},
-		body:      ui.ListState{FollowEnd: true},
 	}
-	tt := ui.NewTester(func(c *ui.Context) {
-		l.view(c, 320, func() {})
+	tt := ui.NewTester(func() {
+		l.view(320, func() {})
 	}, 320, 420)
 
 	l.applyEvent(llm.Event{Kind: "reasoning", Text: "先判断原句的语境，再确定词义。"})
@@ -757,6 +759,7 @@ func TestLookupStreamsReasoningThenDefinitions(t *testing.T) {
 		t.Fatal("late reasoning reopened after the dictionary answer started")
 	}
 	l.done = true
+	l.bump()
 	tt.Frame()
 	if _, ok := tt.Find("正在查词"); ok {
 		t.Fatal("lookup progress status remained after completion")
@@ -768,10 +771,9 @@ func TestLookupPaneFollowsNewDefinitions(t *testing.T) {
 		active:    true,
 		selection: core.Selection{Text: "quick"},
 		cancel:    func() {},
-		body:      ui.ListState{FollowEnd: true},
 	}
-	tt := ui.NewTester(func(c *ui.Context) {
-		l.view(c, 280, func() {})
+	tt := ui.NewTester(func() {
+		l.view(280, func() {})
 	}, 280, 220)
 	l.applyEvent(llm.Event{Kind: "dictionary", Dictionary: &core.Dictionary{
 		Word:           "quick",
@@ -800,7 +802,7 @@ func TestLookupPaneFollowsNewDefinitions(t *testing.T) {
 		Senses:         senses,
 	}})
 	tt.Frame()
-	if !l.body.AtEnd() {
+	if !l.atEnd() {
 		t.Fatal("lookup pane did not follow newly streamed definitions")
 	}
 }
@@ -833,6 +835,7 @@ func TestStackedLookupPaneUsesRemainingHeightAndShowsDefinitionFromTop(t *testin
 	clickSourceWord(t, tt, "comprehensive")
 	s.sourceHover.lookup.dictionary = lookupScratchDefinition()
 	s.sourceHover.lookup.done = true
+	s.sourceHover.lookup.bump()
 	tt.Frame()
 	word, ok := tt.Find("comprehensive")
 	if !ok || word.H <= 0 || word.Y <= 0 || word.Y+word.H > 500 {
@@ -849,17 +852,17 @@ func TestLookupPaneReturnsToTopWhenCompletedAfterFollowingEnd(t *testing.T) {
 		active:    true,
 		selection: core.Selection{Text: "comprehensive"},
 		cancel:    func() {},
-		body:      ui.ListState{FollowEnd: true},
 	}
-	tt := ui.NewTester(func(c *ui.Context) {
-		l.view(c, 280, func() {})
+	tt := ui.NewTester(func() {
+		l.view(280, func() {})
 	}, 280, 240)
 	l.applyEvent(llm.Event{Kind: "dictionary", Dictionary: lookupScratchDefinition()})
 	tt.Frame()
-	if !l.body.AtEnd() {
+	if !l.atEnd() {
 		t.Fatal("streaming lookup did not follow the newest definitions")
 	}
 	l.done = true
+	l.bump()
 	tt.Frame()
 	word, ok := tt.Find("comprehensive")
 	if !ok || word.H <= 0 || word.Y <= 0 || word.Y+word.H > 240 {
@@ -872,10 +875,9 @@ func TestLookupPaneAfterThinkingShowsDefinitionFromTop(t *testing.T) {
 		active:    true,
 		selection: core.Selection{Text: "Bunny"},
 		cancel:    func() {},
-		body:      ui.ListState{FollowEnd: true},
 	}
-	tt := ui.NewTester(func(c *ui.Context) {
-		l.view(c, 280, func() {})
+	tt := ui.NewTester(func() {
+		l.view(280, func() {})
 	}, 280, 260)
 	l.applyEvent(llm.Event{Kind: "reasoning", Text: "先判断原文的含义。\n结合上下文，保留原句的语气与表达。"})
 	tt.Frame()
@@ -895,6 +897,7 @@ func TestLookupPaneAfterThinkingShowsDefinitionFromTop(t *testing.T) {
 		Senses:         []core.Sense{{PartOfSpeech: "noun · 当前语境", Meaning: "rabbit; bunny (diminutive of rabbit)"}},
 	}})
 	l.done = true
+	l.bump()
 	tt.Frame()
 	word, ok := tt.Find("Bunny")
 	if !ok || word.W <= 0 || word.H <= 0 {

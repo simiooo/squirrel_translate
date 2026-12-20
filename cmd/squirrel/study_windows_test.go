@@ -354,6 +354,31 @@ func TestStudyRecallAndCompletion(t *testing.T) {
 	saveStudyPreview(t, tt, "07-home-complete")
 }
 
+func TestStudyProgressBarAnimates(t *testing.T) {
+	a, _ := studyTestApplication(t, map[string]string{"alpha": "阿尔法", "beta": "贝塔"}, 2)
+	tt := ui.NewTester(a.view, 1040, 704)
+	if err := tt.Click(tr("开始学习")); err != nil {
+		t.Fatal(err)
+	}
+	tt.Frame()
+	if err := tt.Click(tr("开始练习")); err != nil {
+		t.Fatal(err)
+	}
+	tt.Frame()
+	want := float32(a.study.answered) / float32(a.study.answered+len(a.study.queue))
+	if a.studyProgress.Target() != want {
+		t.Fatalf("progress target = %v, want %v", a.studyProgress.Target(), want)
+	}
+	tt.Advance(30 * time.Millisecond)
+	if mid := a.studyProgress.Peek(); mid <= 0 || mid >= want {
+		t.Fatalf("progress jumped instead of animating: %v want between 0 and %v", mid, want)
+	}
+	tt.Advance(2 * time.Second)
+	if !a.studyProgress.Settled() || a.studyProgress.Peek() != want {
+		t.Fatalf("progress did not settle at %v: %v", want, a.studyProgress.Peek())
+	}
+}
+
 func TestStudyHomeEmptyVocabulary(t *testing.T) {
 	a, _ := studyTestApplication(t, map[string]string{}, 2)
 	tt := ui.NewTester(a.view, 1040, 704)
@@ -608,7 +633,7 @@ func TestStudySoundCues(t *testing.T) {
 	}
 	center := func(r ui.Rect) (float32, float32) { return r.X + r.W/2, r.Y + r.H/2 }
 	x, y := center(start)
-	tt.Move(x, y)
+	tt.MoveTo(ui.Point{X: x, Y: y})
 	tt.Frame()
 	if got := testStudyCueCount(cues, studyCueHover); got != 1 {
 		t.Fatalf("hover over start button played %d ticks, want 1", got)
@@ -622,9 +647,9 @@ func TestStudySoundCues(t *testing.T) {
 	if got := testStudyCueCount(cues, studyCueHover); got != 1 {
 		t.Fatalf("staying hovered replayed hover tick: %d", got)
 	}
-	tt.Move(1, 1)
+	tt.MoveTo(ui.Point{X: 1, Y: 1})
 	tt.Frame()
-	tt.Move(x, y)
+	tt.MoveTo(ui.Point{X: x, Y: y})
 	tt.Frame()
 	if got := testStudyCueCount(cues, studyCueHover); got != 2 {
 		t.Fatalf("re-entering start button played %d hover ticks, want 2", got)
@@ -646,7 +671,8 @@ func TestStudySoundCues(t *testing.T) {
 	if !ok {
 		t.Fatalf("option %q not found", ex.Options[0])
 	}
-	tt.Move(center(optionRect))
+	x, y = center(optionRect)
+	tt.MoveTo(ui.Point{X: x, Y: y})
 	tt.Frame()
 	if got := testStudyCueCount(cues, studyCueHover); got != hoverBefore+1 {
 		t.Fatalf("hover over option played %d new ticks, want 1", got-hoverBefore)
@@ -736,7 +762,7 @@ func TestStudyAudioShortcutAndTooltip(t *testing.T) {
 	if !ok {
 		t.Fatal("study speech button not found")
 	}
-	tt.Move(speaker.X+speaker.W/2, speaker.Y+speaker.H/2)
+	tt.MoveTo(ui.Point{X: speaker.X + speaker.W/2, Y: speaker.Y + speaker.H/2})
 	tt.Advance(time.Second)
 	wantTip := tr("朗读单词") + " (R)"
 	if !tt.HasText(wantTip) {

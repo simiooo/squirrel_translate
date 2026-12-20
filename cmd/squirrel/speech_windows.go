@@ -8,6 +8,7 @@ import (
 	"time"
 
 	"github.com/egoist/mygo"
+	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 	"github.com/simiooo/squirrel_translate/internal/speech"
 )
@@ -17,6 +18,8 @@ type speechUI struct {
 	owner      any
 	cancel     context.CancelFunc
 	generation uint64
+	// rev wakes speech buttons in every window when ownership changes.
+	rev *ui.Signal[int]
 }
 
 var speechSpeak = speech.SpeakVolume
@@ -28,51 +31,64 @@ func (a *application) stopSpeech(owner any) {
 	if a.speech.cancel != nil {
 		a.speech.cancel()
 	}
-	a.speech = speechUI{generation: a.speech.generation + 1}
+	rev := a.speech.rev
+	a.speech = speechUI{generation: a.speech.generation + 1, rev: rev}
 	a.invalidateSpeech()
 }
 
 func (a *application) invalidateSpeech() {
+	if a.speech.rev != nil {
+		a.speech.rev.Update(func(n int) int { return n + 1 })
+	}
 	if a.window != nil {
-		a.window.Invalidate()
+		a.window.Update(func() { a.bump() })
+	} else {
+		a.bump()
 	}
-	for _, s := range a.sessions {
-		if !s.closed && s.window != nil {
-			s.window.Invalidate()
+	for _, session := range a.sessions {
+		if session != nil && !session.closed && session.window != nil {
+			session.window.Update(func() { session.bump() })
 		}
 	}
-	for _, s := range a.imageSessions {
-		if !s.closed && s.window != nil {
-			s.window.Invalidate()
+	for _, session := range a.imageSessions {
+		if session != nil && !session.closed && session.window != nil {
+			session.window.Update(func() { session.bump() })
 		}
 	}
 }
 
-func (a *application) speechButton(c *ui.Context, owner any, word, language string, window *mygo.Window, report func(string), wordSize ...float32) {
-	a.speechButtonWithShortcut(c, owner, word, language, window, report, "", 100, wordSize...)
+func (a *application) speechButton(owner any, word, language string, window *mygo.Window, report func(string), wordSize ...float32) {
+	a.speechButtonWithShortcut(owner, word, language, window, report, "", 100, wordSize...)
 }
 
-func (a *application) speechButtonWithShortcut(c *ui.Context, owner any, word, language string, window *mygo.Window, report func(string), shortcut string, volume int, wordSize ...float32) {
-	label, icon := tr("朗读单词"), "speaker"
-	if a.speech.owner == owner {
-		label, icon = tr("停止朗读"), "stop"
+func (a *application) speechButtonWithShortcut(owner any, word, language string, window *mygo.Window, report func(string), shortcut string, volume int, wordSize ...float32) {
+	c := ui.Current()
+	if a.speech.rev == nil {
+		a.speech.rev = ui.NewSignal(0)
 	}
-	offsetY := float32(0)
-	if len(wordSize) > 0 {
-		// Move the whole button to the word baseline, keeping its icon,
-		// hover background and hit area together. Use the same position for stop.
-		metrics := (ui.Font{Family: c.Theme().Font, Size: wordSize[0], Weight: 700}).Metrics()
-		bottom := float32(6) // speaker path ends 6 DIPs below the icon center.
-		offsetY = (metrics.Ascent-metrics.Descent)/2 - bottom
-	}
-	button := iconButton(c, icon, label)
-	if shortcut != "" {
-		button = button.Tooltip(label + " (" + shortcut + ")")
-	}
-	if !button.Translate(0, offsetY).Disabled(language == "" || word == "").Clicked() {
-		return
-	}
-	a.toggleSpeech(owner, word, language, window, report, volume)
+	rev := a.speech.rev
+	ui.Dynamic(func() {
+		_ = rev.Get()
+		label, icon := tr("朗读单词"), "speaker"
+		if a.speech.owner == owner {
+			label, icon = tr("停止朗读"), "stop"
+		}
+		offsetY := float32(0)
+		if len(wordSize) > 0 {
+			// Move the whole button to the word baseline, keeping its icon,
+			// hover background and hit area together. Use the same position for stop.
+			metrics := (ui.Font{Family: c.Theme().Font, Size: wordSize[0], Weight: 700}).Metrics()
+			bottom := float32(6) // speaker path ends 6 DIPs below the icon center.
+			offsetY = (metrics.Ascent-metrics.Descent)/2 - bottom
+		}
+		button := iconButton(icon, label)
+		if shortcut != "" {
+			button = button.Tooltip(label + " (" + shortcut + ")")
+		}
+		button.Style(s.Translate(0, offsetY)).Disabled(language == "" || word == "").OnClick(func() {
+			a.toggleSpeech(owner, word, language, window, report, volume)
+		})
+	})
 }
 
 func (a *application) toggleSpeech(owner any, word, language string, window *mygo.Window, report func(string), volume ...int) {

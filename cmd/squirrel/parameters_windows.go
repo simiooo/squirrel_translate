@@ -65,7 +65,7 @@ func (d modelParameterDraft) apply(c core.ModelParameters) (core.ModelParameters
 	return c, c.Check()
 }
 
-func reasoningSelect(c *ui.Context, value *string) ui.Element {
+func reasoningSelect(value *string) ui.Element {
 	labels := []string{tr("默认"), tr("关闭"), tr("极低"), tr("低"), tr("中"), tr("高"), tr("极高"), tr("最高")}
 	display := *value
 	for i, v := range core.ReasoningEfforts {
@@ -73,13 +73,13 @@ func reasoningSelect(c *ui.Context, value *string) ui.Element {
 			display = labels[i]
 		}
 	}
-	b := formSelect(c, &display, labels).Label(tr("思考等级")).Tooltip(tr("按模型支持选择；默认不发送 reasoning_effort"))
-	if b.Changed() {
+	b := formSelect(&display, labels).Label(tr("思考等级")).Tooltip(tr("按模型支持选择；默认不发送 reasoning_effort"))
+	b.OnChange(func() {
 		for i, label := range labels {
 			if display == label {
 				*value = core.ReasoningEfforts[i]
 			}
 		}
-	}
+	})
 	return b
 }

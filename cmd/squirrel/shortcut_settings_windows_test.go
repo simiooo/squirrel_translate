@@ -137,7 +137,7 @@ func TestShortcutSettingsRecordCombinations(t *testing.T) {
 	if a.shortcutRecording == "" {
 		t.Fatal("second click did not start recording")
 	}
-	tt.ClickAt(760, 560)
+	tt.ClickAt(ui.Point{X: 760, Y: 560})
 	tt.Frame()
 	if a.shortcutRecording != "" || len(fake.registered) != 2 {
 		t.Fatalf("focus loss did not end recording: recording=%q registered=%+v", a.shortcutRecording, fake.registered)

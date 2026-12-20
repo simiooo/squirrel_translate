@@ -7,6 +7,7 @@ import (
 	"net/url"
 	"strings"
 
+	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 	"github.com/simiooo/squirrel_translate/internal/core"
 	"github.com/simiooo/squirrel_translate/internal/modelsdev"
@@ -68,6 +69,7 @@ func (a *application) resetModelSettings() {
 	a.settingsConfirmID = ""
 	a.providerForm = providerFormState{}
 	a.modelForm = modelFormState{}
+	a.bump()
 }
 
 func (a *application) showModelSelection() {
@@ -81,6 +83,7 @@ func (a *application) showModelOverview() {
 	a.clearSettingsConfirm()
 	a.providerForm = providerFormState{}
 	a.modelForm = modelFormState{}
+	a.bump()
 }
 
 func (a *application) showAddProviderPage() {
@@ -88,6 +91,7 @@ func (a *application) showAddProviderPage() {
 	a.settingsSearch = ""
 	a.clearSettingsConfirm()
 	a.providerForm = providerFormState{}
+	a.bump()
 }
 
 func (a *application) showAddModelPage(providerID string) {
@@ -96,38 +100,40 @@ func (a *application) showAddModelPage(providerID string) {
 	a.settingsSearch = ""
 	a.clearSettingsConfirm()
 	a.modelForm = modelFormState{}
+	a.bump()
 }
 
 func (a *application) clearSettingsConfirm() {
 	a.settingsConfirmOpen = false
 	a.settingsConfirmKind = settingsConfirmNone
 	a.settingsConfirmID = ""
+	a.bump()
 }
 
-func (a *application) modelSettings(c *ui.Context) {
+func (a *application) modelSettings() {
 	a.ensureModelSelection()
 	switch a.modelPage {
 	case modelPageProviders:
-		a.modelProvidersPage(c)
+		a.modelProvidersPage()
 	case modelPageAddProvider:
-		a.modelAddProviderPage(c)
+		a.modelAddProviderPage()
 	case modelPageAddModel:
-		a.modelAddModelPage(c)
+		a.modelAddModelPage()
 	case modelPageProviderForm:
-		a.modelProviderFormPage(c)
+		a.modelProviderFormPage()
 	case modelPageModelForm:
-		a.modelModelFormPage(c)
+		a.modelModelFormPage()
 	default:
-		a.modelSelectionPage(c)
+		a.modelSelectionPage()
 	}
 }
 
-func settingsPageHeader(c *ui.Context, title, subtitle string, actions func()) {
-	ui.Row(c).AlignItems(ui.Center).Gap(metric("Space/8")).Children(func() {
-		ui.Column(c).Grow(1).MinWidth(0).Gap(metric("Space/4")).Children(func() {
-			ui.Text(c, tr(title)).FontSize(metric("Type/Title")).Bold().SingleLine()
+func settingsPageHeader(title, subtitle string, actions func()) {
+	ui.Row().Style(s.Align(s.Center), s.Gap(metric("Space/8"))).Children(func() {
+		ui.Column().Style(s.Grow(1), s.MinWidth(0), s.Gap(metric("Space/4"))).Children(func() {
+			ui.Text(tr(title)).Style(s.FontSize(metric("Type/Title")), s.FontWeight(s.Bold), s.SingleLine(true))
 			if subtitle != "" {
-				ui.Text(c, tr(subtitle)).FontSize(metric("Type/Body")).TextColor(colorToken(c, "Muted")).SingleLine()
+				ui.Text(tr(subtitle)).Style(s.FontSize(metric("Type/Body")), s.TextColor(colorToken("Muted")), s.SingleLine(true))
 			}
 		})
 		if actions != nil {
@@ -136,11 +142,11 @@ func settingsPageHeader(c *ui.Context, title, subtitle string, actions func()) {
 	})
 }
 
-func (a *application) modelSelectionPage(c *ui.Context) {
+func (a *application) modelSelectionPage() {
 	provider := currentProviderPtr(&a.draft)
 	model := currentModelPtr(&a.draft)
-	ui.Column(c).Gap(metric("Space/16")).Children(func() {
-		settingsBreadcrumbBar(c, nil,
+	ui.Column().Style(s.Gap(metric("Space/16"))).Children(func() {
+		settingsBreadcrumbBar(nil,
 			settingsCrumb{Label: tr("设置")},
 			settingsCrumb{Label: tr("模型"), Current: true},
 		)
@@ -148,227 +154,233 @@ func (a *application) modelSelectionPage(c *ui.Context) {
 			if provider == nil || model == nil {
 				return
 			}
-			ui.Row(c).Gap(metric("Space/4")).AlignItems(ui.Center).Children(func() {
-				if textButton(c, tr("管理服务商与模型"), "settings").Clicked() {
+			ui.Row().Style(s.Gap(metric("Space/4")), s.Align(s.Center)).Children(func() {
+				textButton(tr("管理服务商与模型"), "settings").OnClick(func() {
 					a.showModelOverview()
-				}
+				})
 			})
 		}
-		settingsPageHeader(c, "模型", "选择当前用于翻译的服务商和模型", actions)
+		settingsPageHeader("模型", "选择当前用于翻译的服务商和模型", actions)
 		if len(a.draft.Providers) == 0 {
-			settingsEmptyState(c, "server", tr("还没有服务商"),
+			settingsEmptyState("server", tr("还没有服务商"),
 				tr("添加一个远程或自定义服务商，然后选择要使用的模型。"),
 				tr("添加服务商"), "plus", func() { a.showAddProviderPage() }, true)
 			return
 		}
 		if len(a.draft.Models) == 0 || provider == nil || model == nil {
-			settingsEmptyState(c, "chip", tr("还没有可用的模型"),
+			settingsEmptyState("chip", tr("还没有可用的模型"),
 				tr("服务商已经配置，但还没有可用的模型。"),
 				tr("管理服务商与模型"), "settings", func() { a.showModelOverview() }, true)
 			return
 		}
-		ui.Row(c).Gap(metric("Space/12")).AlignItems(ui.Center).Children(func() {
-			ui.Box(c).Size(metric("Icon/Size"), metric("Icon/Size")).Shrink(0).
-				Draw(func(p *ui.Painter, r ui.Rect) { drawIcon(p, r, "chip", colorToken(c, "Accent")) })
-			ui.Column(c).Grow(1).MinWidth(0).Gap(metric("Space/1")).Children(func() {
-				ui.Text(c, model.DisplayName()).FontSize(metric("Type/Reading")).Bold().
-					TextColor(colorToken(c, "Accent")).SingleLine()
-				ui.Text(c, provider.DisplayName()+" · "+model.ModelID).FontSize(metric("Type/Body")).
-					TextColor(colorToken(c, "Muted")).SingleLine()
+		ui.Row().Style(s.Gap(metric("Space/12")), s.Align(s.Center)).Children(func() {
+			ui.Box().Style(s.Width(metric("Icon/Size")), s.Height(metric("Icon/Size")), s.NoShrink(true)).
+				Draw(func(p *ui.Painter, r ui.Rect) { drawIcon(p, r, "chip", colorToken("Accent")) })
+			ui.Column().Style(s.Grow(1), s.MinWidth(0), s.Gap(metric("Space/1"))).Children(func() {
+				ui.Text(model.DisplayName()).Style(s.FontSize(metric("Type/Reading")), s.FontWeight(s.Bold), s.TextColor(colorToken("Accent")), s.SingleLine(true))
+				ui.Text(provider.DisplayName()+" · "+model.ModelID).Style(s.FontSize(metric("Type/Body")), s.TextColor(colorToken("Muted")), s.SingleLine(true))
 			})
 		})
-		settingsDivider(c)
-		ui.Column(c).Gap(uiSpacing.Main.InlineGap).Children(func() {
-			settingsStackedRow(c, "server", tr("服务商"), func() {
+		settingsDivider()
+		ui.Column().Style(s.Gap(uiSpacing.Main.InlineGap)).Children(func() {
+			settingsStackedRow("server", tr("服务商"), func() {
 				options, labels := configuredProviderOptions(&a.draft)
 				selected := provider.ID
-				if settingsAdaptiveSelect(c, &selected, options, labels, 180, 300).
-					Label(tr("切换服务商")).Tooltip(tr("切换服务商")).Changed() {
+				settingsAdaptiveSelect(&selected, options, labels, 180, 300).
+					Label(tr("切换服务商")).Tooltip(tr("切换服务商")).OnChange(func() {
 					a.chooseProvider(selected)
-				}
+					a.bump()
+				})
 			})
-			settingsStackedRow(c, "chip", tr("模型"), func() {
+			settingsStackedRow("chip", tr("模型"), func() {
 				options, labels := providerModelOptions(&a.draft, provider.ID)
 				selected := a.draft.CurrentModelID
-				if settingsAdaptiveSelect(c, &selected, options, labels, 180, 360).
-					Label(tr("切换模型")).Tooltip(tr("切换模型")).Changed() {
+				settingsAdaptiveSelect(&selected, options, labels, 180, 360).
+					Label(tr("切换模型")).Tooltip(tr("切换模型")).OnChange(func() {
 					a.chooseModel(selected)
-				}
+					a.bump()
+				})
 			})
 		})
 	})
 }
 
-func settingsEmptyState(c *ui.Context, icon, title, detail, actionLabel, actionIcon string, action func(), primary bool) {
-	ui.Column(c).Gap(metric("Space/8")).Padding(metric("Space/16"), 0).Children(func() {
-		ui.Box(c).Size(metric("Space/32"), metric("Space/32")).Shrink(0).
-			Draw(func(p *ui.Painter, r ui.Rect) { drawIcon(p, r, icon, colorToken(c, "Muted")) })
-		ui.Text(c, title).FontSize(metric("Type/Reading")).Bold().TextColor(colorToken(c, "Text"))
-		ui.Text(c, detail).FontSize(metric("Type/Body")).TextColor(colorToken(c, "Muted")).Wrap().MaxWidth(metric("Layout/IntroMaxWidth"))
+func settingsEmptyState(icon, title, detail, actionLabel, actionIcon string, action func(), primary bool) {
+	ui.Column().Style(s.Gap(metric("Space/8")), s.Padding(metric("Space/16"), 0)).Children(func() {
+		ui.Box().Style(s.Width(metric("Space/32")), s.Height(metric("Space/32")), s.NoShrink(true)).
+			Draw(func(p *ui.Painter, r ui.Rect) { drawIcon(p, r, icon, colorToken("Muted")) })
+		ui.Text(title).Style(s.FontSize(metric("Type/Reading")), s.FontWeight(s.Bold), s.TextColor(colorToken("Text")))
+		ui.Text(detail).Style(s.FontSize(metric("Type/Body")), s.TextColor(colorToken("Muted")), s.MaxWidth(metric("Layout/IntroMaxWidth")))
 		if actionLabel != "" && action != nil {
-			ui.Row(c).Children(func() {
+			ui.Row().Children(func() {
 				var button ui.Element
 				if primary {
-					button = primaryButton(c, actionLabel, actionIcon)
+					button = primaryButton(actionLabel, actionIcon)
 				} else {
-					button = textButton(c, actionLabel)
+					button = textButton(actionLabel)
 				}
-				if button.Clicked() {
+				button.OnClick(func() {
 					action()
-				}
+				})
 			})
 		}
 	})
 }
 
-func (a *application) modelProvidersPage(c *ui.Context) {
+func (a *application) modelProvidersPage() {
 	providers := append([]core.Provider(nil), a.draft.Providers...)
-	ui.Column(c).Gap(metric("Space/16")).Children(func() {
-		settingsBreadcrumbBar(c, a.showModelSelection,
+	ui.Column().Style(s.Gap(metric("Space/16"))).Children(func() {
+		settingsBreadcrumbBar(a.showModelSelection,
 			settingsCrumb{Label: tr("设置")},
 			settingsCrumb{Label: tr("模型"), Action: a.showModelSelection},
 			settingsCrumb{Label: tr("服务商与模型"), Current: true},
 		)
-		settingsPageHeader(c, "服务商与模型", "管理服务商、模型与连接参数", func() {
-			ui.Row(c).Gap(metric("Space/4")).AlignItems(ui.Center).Children(func() {
-				if textButton(c, tr("添加服务商"), "plus").Clicked() {
+		settingsPageHeader("服务商与模型", "管理服务商、模型与连接参数", func() {
+			ui.Row().Style(s.Gap(metric("Space/4")), s.Align(s.Center)).Children(func() {
+				textButton(tr("添加服务商"), "plus").OnClick(func() {
 					a.showAddProviderPage()
-				}
+				})
 			})
 		})
 		if len(providers) == 0 {
-			settingsEmptyState(c, "server", tr("还没有服务商"),
+			settingsEmptyState("server", tr("还没有服务商"),
 				tr("添加服务商后，可以在这里管理它的模型和连接配置。"), "", "", nil, false)
 		} else {
 			for i := range providers {
 				if i > 0 {
-					settingsDivider(c)
+					settingsDivider()
 				}
-				a.providerGroup(c, providers[i])
+				a.providerGroup(providers[i])
 			}
 		}
-		settingsDivider(c)
-		a.modelConnectionOptions(c)
+		settingsDivider()
+		a.modelConnectionOptions()
 	})
 }
 
-func (a *application) providerGroup(c *ui.Context, provider core.Provider) {
+func (a *application) providerGroup(provider core.Provider) {
 	models := make([]core.Model, 0)
 	for _, model := range a.draft.Models {
 		if model.ProviderID == provider.ID {
 			models = append(models, model)
 		}
 	}
-	ui.Column(c).Gap(metric("Space/8")).Children(func() {
-		heading := ui.Row(c).Gap(metric("Space/8")).AlignItems(ui.Center)
-		reveal := heading.Hovered() ||
-			(a.settingsConfirmOpen && a.settingsConfirmKind == settingsConfirmProvider && a.settingsConfirmID == provider.ID)
+	ui.Column().Style(s.Gap(metric("Space/8"))).Children(func() {
+		hover := ui.NewSignal(false)
+		confirmOpen := a.settingsConfirmOpen && a.settingsConfirmKind == settingsConfirmProvider && a.settingsConfirmID == provider.ID
+		reveal := func() bool { return hover.Get() || confirmOpen }
+		heading := ui.Row().Style(s.Gap(metric("Space/8")), s.Align(s.Center)).OnHover(func(in bool) { hover.Set(in) })
 		heading.Children(func() {
-			settingsIcon(c, "server", tr("服务商"))
-			ui.Column(c).Grow(1).MinWidth(0).Gap(metric("Space/1")).Children(func() {
-				ui.Text(c, provider.DisplayName()).FontSize(metric("Type/Reading")).Bold().
-					TextColor(colorToken(c, "Text")).SingleLine()
+			settingsIcon("server", tr("服务商"))
+			ui.Column().Style(s.Grow(1), s.MinWidth(0), s.Gap(metric("Space/1"))).Children(func() {
+				ui.Text(provider.DisplayName()).Style(s.FontSize(metric("Type/Reading")), s.FontWeight(s.Bold), s.TextColor(colorToken("Text")), s.SingleLine(true))
 				if provider.BaseURL != "" {
-					ui.Text(c, provider.BaseURL).FontSize(metric("Type/Caption")).
-						TextColor(colorToken(c, "Muted")).SingleLine()
+					ui.Text(provider.BaseURL).Style(s.FontSize(metric("Type/Caption")), s.TextColor(colorToken("Muted")), s.SingleLine(true))
 				}
 			})
-			ui.Row(c).Gap(metric("Space/2")).AlignItems(ui.Center).Children(func() {
+			ui.Row().Style(s.Gap(metric("Space/2")), s.Align(s.Center)).Children(func() {
 				name := provider.DisplayName()
-				edit := settingsRevealIcon(settingsIconButton(c, "pencil", tr("编辑服务商：")+name, tr("编辑服务商"), uiSpacing.Controls.IconButtonSize), reveal)
-				if edit.Clicked() {
+				edit := settingsRevealIcon(settingsIconButton("pencil", tr("编辑服务商：")+name, tr("编辑服务商"), uiSpacing.Controls.IconButtonSize), reveal)
+				edit.OnClick(func() {
 					a.editProvider(provider.ID)
-				}
-				trash := settingsRevealIcon(settingsIconButton(c, "trash", tr("删除服务商：")+name, tr("删除服务商"), uiSpacing.Controls.IconButtonSize), reveal)
-				if trash.Clicked() {
+				})
+				trash := settingsRevealIcon(settingsIconButton("trash", tr("删除服务商：")+name, tr("删除服务商"), uiSpacing.Controls.IconButtonSize), reveal)
+				trash.OnClick(func() {
 					a.requestProviderDelete(provider.ID)
-				}
-				if a.settingsConfirmOpen && a.settingsConfirmKind == settingsConfirmProvider && a.settingsConfirmID == provider.ID {
+				})
+				if confirmOpen {
 					detail := tr("删除后立即移出当前草稿，保存设置后生效。")
 					if len(models) > 0 {
 						detail = fmt.Sprintf(tr("将同时删除该服务商下的 %d 个模型。删除后保存设置生效。"), len(models))
 					}
-					a.settingsDeleteConfirm(c, trash, &a.settingsConfirmOpen, tr("删除服务商？"), detail, func() {
+					a.settingsDeleteConfirm(trash, ui.NewSignal(a.settingsConfirmOpen), tr("删除服务商？"), detail, func() {
 						a.deleteProviderByID(provider.ID)
 					})
 				}
-				add := settingsRevealIcon(settingsIconButton(c, "plus", tr("添加模型：")+name, tr("添加模型"), uiSpacing.Controls.IconButtonSize), reveal)
-				if add.Clicked() {
+				add := settingsRevealIcon(settingsIconButton("plus", tr("添加模型：")+name, tr("添加模型"), uiSpacing.Controls.IconButtonSize), reveal)
+				add.OnClick(func() {
 					a.showAddModelPage(provider.ID)
-				}
-				refresh := settingsRevealIcon(settingsIconButton(c, "refresh", tr("刷新模型列表：")+name, tr("从 models.dev 刷新模型目录"), uiSpacing.Controls.IconButtonSize).Disabled(a.catalogBusy), reveal)
-				if refresh.Clicked() {
+				})
+				refresh := settingsRevealIcon(settingsIconButton("refresh", tr("刷新模型列表：")+name, tr("从 models.dev 刷新模型目录"), uiSpacing.Controls.IconButtonSize).Disabled(a.catalogBusy), reveal)
+				refresh.OnClick(func() {
 					a.refreshModelsDev(true)
-				}
+				})
 			})
 		})
 		indent := metric("Icon/Size") + metric("Space/8")
 		if len(models) == 0 {
-			ui.Text(c, tr("暂无模型")).FontSize(metric("Type/Body")).TextColor(colorToken(c, "Muted")).
-				Padding(0, 0, 0, indent)
+			ui.Text(tr("暂无模型")).Style(s.FontSize(metric("Type/Body")), s.TextColor(colorToken("Muted")), s.Padding(0, 0, 0, indent))
 		} else {
-			ui.Column(c).Gap(metric("Space/4")).Padding(0, 0, 0, indent).Children(func() {
+			ui.Column().Style(s.Gap(metric("Space/4")), s.Padding(0, 0, 0, indent)).Children(func() {
 				for _, model := range models {
-					a.modelRow(c, model)
+					a.modelRow(model)
 				}
 			})
 		}
 	})
 }
 
-func (a *application) modelRow(c *ui.Context, model core.Model) {
+func (a *application) modelRow(model core.Model) {
 	current := model.ID == a.draft.CurrentModelID
-	row := ui.Row(c).WidthPercent(100).Padding(metric("Space/4"), metric("Space/8")).
-		Gap(metric("Space/8")).AlignItems(ui.Center).Radius(metric("Radius/Control"))
-	if current {
-		row.Background(colorToken(c, "Active"))
+	rowStyle := []s.Attr{
+		s.Width(s.Percent(100)),
+		s.Padding(metric("Space/4"), metric("Space/8")),
+		s.Gap(metric("Space/8")),
+		s.Align(s.Center),
+		s.Radius(metric("Radius/Control")),
 	}
-	reveal := row.Hovered() ||
-		(a.settingsConfirmOpen && a.settingsConfirmKind == settingsConfirmModel && a.settingsConfirmID == model.ID)
+	if current {
+		rowStyle = append(rowStyle, s.Background(colorToken("Active")))
+	}
+	hover := ui.NewSignal(false)
+	confirmOpen := a.settingsConfirmOpen && a.settingsConfirmKind == settingsConfirmModel && a.settingsConfirmID == model.ID
+	reveal := func() bool { return hover.Get() || confirmOpen }
+	row := ui.Row().Style(rowStyle...).OnHover(func(in bool) { hover.Set(in) })
 	row.Children(func() {
-		ui.Box(c).Size(metric("Icon/Size"), metric("Icon/Size")).Shrink(0).
+		ui.Box().Style(s.Width(metric("Icon/Size")), s.Height(metric("Icon/Size")), s.NoShrink(true)).
 			Draw(func(p *ui.Painter, r ui.Rect) {
-				color := colorToken(c, "Muted")
+				color := colorToken("Muted")
 				icon := "chip"
 				if current {
-					color = colorToken(c, "Accent")
+					color = colorToken("Accent")
 					icon = "check"
 				}
 				drawIcon(p, r, icon, color)
 			})
-		ui.Column(c).Grow(1).MinWidth(0).Gap(metric("Space/1")).Children(func() {
-			line := ui.Text(c, model.DisplayName()).FontSize(metric("Type/Body")).SingleLine()
+		ui.Column().Style(s.Grow(1), s.MinWidth(0), s.Gap(metric("Space/1"))).Children(func() {
+			lineStyle := []s.Attr{s.FontSize(metric("Type/Body")), s.SingleLine(true)}
 			if current {
-				line.Bold().TextColor(colorToken(c, "Accent"))
+				lineStyle = append(lineStyle, s.FontWeight(s.Bold), s.TextColor(colorToken("Accent")))
 			} else {
-				line.TextColor(colorToken(c, "Text"))
+				lineStyle = append(lineStyle, s.TextColor(colorToken("Text")))
 			}
+			ui.Text(model.DisplayName()).Style(lineStyle...)
 			apiID := model.ModelID
 			if apiID == "" {
 				apiID = "—"
 			}
-			ui.Text(c, apiID).FontSize(metric("Type/Caption")).TextColor(colorToken(c, "Muted")).SingleLine()
+			ui.Text(apiID).Style(s.FontSize(metric("Type/Caption")), s.TextColor(colorToken("Muted")), s.SingleLine(true))
 		})
 		name := model.DisplayName()
-		ui.Row(c).Gap(metric("Space/2")).AlignItems(ui.Center).Children(func() {
-			edit := settingsRevealIcon(settingsIconButton(c, "pencil", tr("编辑模型：")+name, tr("编辑模型"), uiSpacing.Controls.IconButtonSize), reveal)
-			if edit.Clicked() {
+		ui.Row().Style(s.Gap(metric("Space/2")), s.Align(s.Center)).Children(func() {
+			edit := settingsRevealIcon(settingsIconButton("pencil", tr("编辑模型：")+name, tr("编辑模型"), uiSpacing.Controls.IconButtonSize), reveal)
+			edit.OnClick(func() {
 				a.editModel(model.ID)
-			}
-			trash := settingsRevealIcon(settingsIconButton(c, "trash", tr("删除模型：")+name, tr("删除模型"), uiSpacing.Controls.IconButtonSize), reveal)
-			if trash.Clicked() {
+			})
+			trash := settingsRevealIcon(settingsIconButton("trash", tr("删除模型：")+name, tr("删除模型"), uiSpacing.Controls.IconButtonSize), reveal)
+			trash.OnClick(func() {
 				a.requestModelDelete(model.ID)
-			}
-			if a.settingsConfirmOpen && a.settingsConfirmKind == settingsConfirmModel && a.settingsConfirmID == model.ID {
-				a.settingsDeleteConfirm(c, trash, &a.settingsConfirmOpen, tr("删除模型？"),
+			})
+			if confirmOpen {
+				a.settingsDeleteConfirm(trash, ui.NewSignal(a.settingsConfirmOpen), tr("删除模型？"),
 					tr("删除后立即移出当前草稿，保存设置后生效。"), func() {
 						a.deleteModelByID(model.ID)
 					})
 			}
-			test := settingsRevealIcon(settingsIconButton(c, "signal", tr("测试模型：")+name, tr("使用已保存配置测试模型"), uiSpacing.Controls.IconButtonSize).Disabled(a.busy), reveal)
-			if test.Clicked() {
+			test := settingsRevealIcon(settingsIconButton("signal", tr("测试模型：")+name, tr("使用已保存配置测试模型"), uiSpacing.Controls.IconButtonSize).Disabled(a.busy), reveal)
+			test.OnClick(func() {
 				a.testModelByID(model.ID)
-			}
+			})
 		})
 	})
 }
@@ -376,26 +388,24 @@ func (a *application) modelRow(c *ui.Context, model core.Model) {
 // settingsRevealIcon keeps row actions in the accessibility tree and in the
 // layout, but makes them visible and pointer-active only while their row is
 // hovered or a confirmation anchored to them is open.
-func settingsRevealIcon(b ui.Element, reveal bool) ui.Element {
-	if reveal {
-		return b
-	}
-	return b.IgnoreInput(true).Opacity(0)
+func settingsRevealIcon(b ui.Element, reveal func() bool) ui.Element {
+	return b.IgnoreInput(func() bool { return !reveal() }).
+		Style(s.When(func() bool { return !reveal() }, s.Opacity(0)))
 }
 
-func (a *application) modelConnectionOptions(c *ui.Context) {
-	settingsToggleRow(c, "plug", tr("是否显示连接选项"), func() {
-		settingsIconToggle(c, &a.advanced, "settings", tr("是否显示连接选项"), uiSpacing.Controls.IconButtonSize)
+func (a *application) modelConnectionOptions() {
+	settingsToggleRow("plug", tr("是否显示连接选项"), func() {
+		settingsIconToggle(&a.advanced, "settings", tr("是否显示连接选项"), uiSpacing.Controls.IconButtonSize).OnChange(func() { a.bump() })
 	})
 	if a.advanced {
-		ui.Row(c).Wrap().Gap(metric("Space/12")).Children(func() {
-			settingsGridRow(c, "clock", tr("请求超时"), func() {
-				a.settingsTextField(c, &a.timeoutDraft, "90", tr("请求超时"),
-					tr("超时需要填写 10–600 的整数")).Grow(1)
+		ui.Row().Style(s.Wrap(true), s.Gap(metric("Space/12"))).Children(func() {
+			settingsGridRow("clock", tr("请求超时"), func() {
+				a.settingsTextField(&a.timeoutDraft, "90", tr("请求超时"),
+					tr("超时需要填写 10–600 的整数")).Style(s.Grow(1))
 			})
-			settingsGridRow(c, "code", tr("结构化输出"), func() {
-				formSelect(c, &a.draft.StructuredMode, []string{"prompt", "json_object", "json_schema"}).
-					Label(tr("结构化输出")).Tooltip(tr("结构化输出")).Grow(1)
+			settingsGridRow("code", tr("结构化输出"), func() {
+				formSelect(&a.draft.StructuredMode, []string{"prompt", "json_object", "json_schema"}).
+					Label(tr("结构化输出")).Tooltip(tr("结构化输出")).Style(s.Grow(1)).OnChange(func() { a.bump() })
 			})
 		})
 	}
@@ -408,6 +418,7 @@ func (a *application) requestProviderDelete(id string) {
 	a.settingsConfirmKind = settingsConfirmProvider
 	a.settingsConfirmID = id
 	a.settingsConfirmOpen = true
+	a.bump()
 }
 
 func (a *application) requestModelDelete(id string) {
@@ -417,50 +428,58 @@ func (a *application) requestModelDelete(id string) {
 	a.settingsConfirmKind = settingsConfirmModel
 	a.settingsConfirmID = id
 	a.settingsConfirmOpen = true
+	a.bump()
 }
 
-func (a *application) settingsDeleteConfirm(c *ui.Context, anchor ui.Element, open *bool, title, detail string, confirm func()) {
-	ui.Popover(c, anchor, open, func() {
+func (a *application) settingsDeleteConfirm(anchor ui.Element, open *ui.Signal[bool], title, detail string, confirm func()) {
+	ui.Watch(open.Get, func(on, _ bool) {
+		if !on && a.settingsConfirmOpen {
+			a.clearSettingsConfirm()
+		}
+	})
+	ui.Popover(anchor, open, func(panel ui.Element) {
 		// The shared popover skin adds only 4 DIP of padding. Give destructive
 		// confirmations their own breathing room instead of pinning the text to
 		// the panel edge.
-		ui.Column(c).Width(metric("Layout/SettingsActionWidth")).Padding(metric("Space/12")).Gap(metric("Space/8")).Children(func() {
-			ui.Text(c, title).FontSize(metric("Type/Body")).Bold().TextColor(colorToken(c, "Text")).Wrap()
-			ui.Text(c, detail).FontSize(metric("Type/Caption")).TextColor(colorToken(c, "Muted")).Wrap()
-			ui.Row(c).Justify(ui.End).Gap(metric("Space/4")).Children(func() {
-				if textButton(c, tr("取消")).Clicked() {
-					*open = false
+		ui.Column().Style(s.Width(metric("Layout/SettingsActionWidth")), s.Padding(metric("Space/12")), s.Gap(metric("Space/8"))).Children(func() {
+			ui.Text(title).Style(s.FontSize(metric("Type/Body")), s.FontWeight(s.Bold), s.TextColor(colorToken("Text")))
+			ui.Text(detail).Style(s.FontSize(metric("Type/Caption")), s.TextColor(colorToken("Muted")))
+			ui.Row().Style(s.Justify(s.End), s.Gap(metric("Space/4"))).Children(func() {
+				textButton(tr("取消")).OnClick(func() {
+					open.Set(false)
 					a.clearSettingsConfirm()
-				}
-				if dangerButton(c, tr("删除")).Clicked() {
+					a.bump()
+				})
+				dangerButton(tr("删除")).OnClick(func() {
+					open.Set(false)
 					a.clearSettingsConfirm()
 					confirm()
-				}
+					a.bump()
+				})
 			})
 		})
 	})
 }
 
-func (a *application) modelAddProviderPage(c *ui.Context) {
+func (a *application) modelAddProviderPage() {
 	query := a.settingsSearch
 	catalog := a.modelCatalog()
 	customMatches := catalogQueryMatches(query, tr("自定义服务商"), "custom")
-	ui.Column(c).Gap(metric("Space/12")).Children(func() {
-		settingsBreadcrumbBar(c, a.showModelOverview,
+	ui.Column().Style(s.Gap(metric("Space/12"))).Children(func() {
+		settingsBreadcrumbBar(a.showModelOverview,
 			settingsCrumb{Label: tr("设置")},
 			settingsCrumb{Label: tr("模型"), Action: a.showModelSelection},
 			settingsCrumb{Label: tr("服务商与模型"), Action: a.showModelOverview},
 			settingsCrumb{Label: tr("添加服务商"), Current: true},
 		)
-		settingsPageHeader(c, "添加服务商", "从模型目录添加远程服务商，或创建自定义服务商", nil)
-		a.settingsSearchField(c, tr("搜索服务商"))
-		ui.Scroll(c).MaxHeight(settingsPickerListHeight(c)).MinHeight(0).Children(func() {
-			ui.Column(c).Gap(metric("Space/4")).Children(func() {
+		settingsPageHeader("添加服务商", "从模型目录添加远程服务商，或创建自定义服务商", nil)
+		a.settingsSearchField(tr("搜索服务商"))
+		ui.ScrollView().Style(s.MaxHeight(settingsPickerListHeight()), s.MinHeight(0)).Children(func() {
+			ui.Column().Style(s.Gap(metric("Space/4"))).Children(func() {
 				matched := 0
 				available := 0
 				if query == "" {
-					ui.Text(c, tr("远程服务商")).FontSize(metric("Type/Caption")).
-						TextColor(colorToken(c, "Muted")).Padding(metric("Space/4"), metric("Space/4"))
+					ui.Text(tr("远程服务商")).Style(s.FontSize(metric("Type/Caption")), s.TextColor(colorToken("Muted")), s.Padding(metric("Space/4"), metric("Space/4")))
 				}
 				for _, provider := range catalog.Providers {
 					if _, exists := a.draft.FindProvider(provider.ID); exists {
@@ -478,25 +497,22 @@ func (a *application) modelAddProviderPage(c *ui.Context) {
 						break
 					}
 					provider := provider
-					settingsPickerRow(c, "server", provider.Name, provider.ID+" · "+provider.BaseURL,
+					settingsPickerRow("server", provider.Name, provider.ID+" · "+provider.BaseURL,
 						tr("添加服务商：")+provider.Name, func() {
 							a.startCatalogProviderForm(provider)
 						})
 				}
 				if query == "" && available == 0 {
-					ui.Text(c, tr("暂无可添加的远程服务商")).FontSize(metric("Type/Body")).
-						TextColor(colorToken(c, "Muted")).Padding(metric("Space/4"), metric("Space/4"))
+					ui.Text(tr("暂无可添加的远程服务商")).Style(s.FontSize(metric("Type/Body")), s.TextColor(colorToken("Muted")), s.Padding(metric("Space/4"), metric("Space/4")))
 				} else if query != "" && matched == 0 && !customMatches {
-					ui.Text(c, tr("没有匹配的服务商")).FontSize(metric("Type/Body")).
-						TextColor(colorToken(c, "Muted")).Padding(metric("Space/4"), metric("Space/4"))
+					ui.Text(tr("没有匹配的服务商")).Style(s.FontSize(metric("Type/Body")), s.TextColor(colorToken("Muted")), s.Padding(metric("Space/4"), metric("Space/4")))
 				}
 				if customMatches {
 					if query == "" {
-						settingsDivider(c)
-						ui.Text(c, tr("自定义")).FontSize(metric("Type/Caption")).
-							TextColor(colorToken(c, "Muted")).Padding(metric("Space/4"), metric("Space/4"))
+						settingsDivider()
+						ui.Text(tr("自定义")).Style(s.FontSize(metric("Type/Caption")), s.TextColor(colorToken("Muted")), s.Padding(metric("Space/4"), metric("Space/4")))
 					}
-					settingsPickerRow(c, "plus", tr("自定义服务商"), "", tr("自定义服务商"), func() {
+					settingsPickerRow("plus", tr("自定义服务商"), "", tr("自定义服务商"), func() {
 						a.startCustomProviderForm()
 					})
 				}
@@ -505,47 +521,45 @@ func (a *application) modelAddProviderPage(c *ui.Context) {
 	})
 }
 
-func (a *application) settingsSearchField(c *ui.Context, placeholder string) {
-	ui.Row(c).Gap(metric("Space/8")).AlignItems(ui.Center).Children(func() {
-		settingsIcon(c, "search", placeholder)
-		a.settingsTextField(c, &a.settingsSearch, placeholder, placeholder).Grow(1)
+func (a *application) settingsSearchField(placeholder string) {
+	ui.Row().Style(s.Gap(metric("Space/8")), s.Align(s.Center)).Children(func() {
+		settingsIcon("search", placeholder)
+		a.settingsTextField(&a.settingsSearch, placeholder, placeholder).Style(s.Grow(1)).OnChange(func() { a.bump() })
 	})
 }
 
-func (a *application) modelAddModelPage(c *ui.Context) {
+func (a *application) modelAddModelPage() {
 	provider, ok := a.draft.FindProvider(a.settingsAddModelProviderID)
 	if !ok {
-		ui.Column(c).Gap(metric("Space/12")).Children(func() {
-			settingsBreadcrumbBar(c, a.showModelOverview,
+		ui.Column().Style(s.Gap(metric("Space/12"))).Children(func() {
+			settingsBreadcrumbBar(a.showModelOverview,
 				settingsCrumb{Label: tr("设置")},
 				settingsCrumb{Label: tr("模型"), Action: a.showModelSelection},
 				settingsCrumb{Label: tr("服务商与模型"), Action: a.showModelOverview},
 				settingsCrumb{Label: tr("添加模型"), Current: true},
 			)
-			settingsPageHeader(c, "添加模型", "", nil)
-			ui.Text(c, tr("服务商不存在，请重新选择")).FontSize(metric("Type/Body")).
-				TextColor(colorToken(c, "Danger"))
+			settingsPageHeader("添加模型", "", nil)
+			ui.Text(tr("服务商不存在，请重新选择")).Style(s.FontSize(metric("Type/Body")), s.TextColor(colorToken("Danger")))
 		})
 		return
 	}
 	query := a.settingsSearch
 	customMatches := catalogQueryMatches(query, tr("自定义模型"), "custom")
 	catalogProvider, catalogOK := catalogProviderFor(provider, a.modelCatalog())
-	ui.Column(c).Gap(metric("Space/12")).Children(func() {
-		settingsBreadcrumbBar(c, a.showModelOverview,
+	ui.Column().Style(s.Gap(metric("Space/12"))).Children(func() {
+		settingsBreadcrumbBar(a.showModelOverview,
 			settingsCrumb{Label: tr("设置")},
 			settingsCrumb{Label: tr("模型"), Action: a.showModelSelection},
 			settingsCrumb{Label: tr("服务商与模型"), Action: a.showModelOverview},
 			settingsCrumb{Label: tr("添加模型"), Current: true},
 		)
-		settingsPageHeader(c, "添加模型", provider.DisplayName(), nil)
-		a.settingsSearchField(c, tr("搜索模型"))
-		ui.Scroll(c).MaxHeight(settingsPickerListHeight(c)).MinHeight(0).Children(func() {
-			ui.Column(c).Gap(metric("Space/4")).Children(func() {
+		settingsPageHeader("添加模型", provider.DisplayName(), nil)
+		a.settingsSearchField(tr("搜索模型"))
+		ui.ScrollView().Style(s.MaxHeight(settingsPickerListHeight()), s.MinHeight(0)).Children(func() {
+			ui.Column().Style(s.Gap(metric("Space/4"))).Children(func() {
 				matched := 0
 				if query == "" && catalogOK {
-					ui.Text(c, tr("模型目录")).FontSize(metric("Type/Caption")).
-						TextColor(colorToken(c, "Muted")).Padding(metric("Space/4"), metric("Space/4"))
+					ui.Text(tr("模型目录")).Style(s.FontSize(metric("Type/Caption")), s.TextColor(colorToken("Muted")), s.Padding(metric("Space/4"), metric("Space/4")))
 				}
 				if catalogOK {
 					for _, model := range catalogProvider.Models {
@@ -564,28 +578,24 @@ func (a *application) modelAddModelPage(c *ui.Context) {
 							break
 						}
 						model := model
-						settingsPickerRow(c, "chip", model.Name, model.ID, tr("添加模型：")+model.Name, func() {
+						settingsPickerRow("chip", model.Name, model.ID, tr("添加模型：")+model.Name, func() {
 							a.startCatalogModelForm(provider.ID, model)
 						})
 					}
 				}
 				if !catalogOK {
-					ui.Text(c, tr("当前服务商不在模型目录中")).FontSize(metric("Type/Body")).
-						TextColor(colorToken(c, "Muted")).Padding(metric("Space/4"), metric("Space/4"))
+					ui.Text(tr("当前服务商不在模型目录中")).Style(s.FontSize(metric("Type/Body")), s.TextColor(colorToken("Muted")), s.Padding(metric("Space/4"), metric("Space/4")))
 				} else if query == "" && matched == 0 {
-					ui.Text(c, tr("模型目录中暂无可添加的模型")).FontSize(metric("Type/Body")).
-						TextColor(colorToken(c, "Muted")).Padding(metric("Space/4"), metric("Space/4"))
+					ui.Text(tr("模型目录中暂无可添加的模型")).Style(s.FontSize(metric("Type/Body")), s.TextColor(colorToken("Muted")), s.Padding(metric("Space/4"), metric("Space/4")))
 				} else if query != "" && matched == 0 && !customMatches {
-					ui.Text(c, tr("没有匹配的模型")).FontSize(metric("Type/Body")).
-						TextColor(colorToken(c, "Muted")).Padding(metric("Space/4"), metric("Space/4"))
+					ui.Text(tr("没有匹配的模型")).Style(s.FontSize(metric("Type/Body")), s.TextColor(colorToken("Muted")), s.Padding(metric("Space/4"), metric("Space/4")))
 				}
 				if customMatches {
 					if query == "" {
-						settingsDivider(c)
-						ui.Text(c, tr("自定义")).FontSize(metric("Type/Caption")).
-							TextColor(colorToken(c, "Muted")).Padding(metric("Space/4"), metric("Space/4"))
+						settingsDivider()
+						ui.Text(tr("自定义")).Style(s.FontSize(metric("Type/Caption")), s.TextColor(colorToken("Muted")), s.Padding(metric("Space/4"), metric("Space/4")))
 					}
-					settingsPickerRow(c, "plus", tr("自定义模型"), "", tr("自定义模型"), func() {
+					settingsPickerRow("plus", tr("自定义模型"), "", tr("自定义模型"), func() {
 						a.startCustomModelForm(provider.ID)
 					})
 				}
@@ -885,7 +895,7 @@ func (a *application) applyModelForm(navigate bool) bool {
 	return true
 }
 
-func (a *application) modelProviderFormPage(c *ui.Context) {
+func (a *application) modelProviderFormPage() {
 	newForm := a.providerForm.isNew
 	title := "编辑服务商"
 	subtitle := "修改服务商 ID"
@@ -895,56 +905,57 @@ func (a *application) modelProviderFormPage(c *ui.Context) {
 		subtitle = "填写服务商 ID"
 		current = tr("添加服务商")
 	}
-	ui.Column(c).Gap(metric("Space/16")).Children(func() {
-		settingsBreadcrumbBar(c, a.cancelProviderForm,
+	ui.Column().Style(s.Gap(metric("Space/16"))).Children(func() {
+		settingsBreadcrumbBar(a.cancelProviderForm,
 			settingsCrumb{Label: tr("设置")},
 			settingsCrumb{Label: tr("模型"), Action: a.showModelSelection},
 			settingsCrumb{Label: tr("服务商与模型"), Action: a.showModelOverview},
 			settingsCrumb{Label: current, Current: true},
 		)
-		settingsPageHeader(c, title, subtitle, func() {
-			ui.Row(c).Gap(metric("Space/4")).AlignItems(ui.Center).Children(func() {
-				if textButton(c, tr("取消")).Clicked() {
+		settingsPageHeader(title, subtitle, func() {
+			ui.Row().Style(s.Gap(metric("Space/4")), s.Align(s.Center)).Children(func() {
+				textButton(tr("取消")).OnClick(func() {
 					a.cancelProviderForm()
-				}
-				if primaryButton(c, tr("完成"), "check").Clicked() {
+					a.bump()
+				})
+				primaryButton(tr("完成"), "check").OnClick(func() {
 					a.applyProviderForm(true)
-				}
+					a.bump()
+				})
 			})
 		})
-		ui.Column(c).Gap(metric("Space/12")).Children(func() {
-			settingsStackedRow(c, "tag", tr("服务商 ID"), func() {
-				a.settingsAdaptiveTextField(c, &a.providerForm.name, "例如 DeepSeek", tr("服务商 ID"), 180, 360)
+		ui.Column().Style(s.Gap(metric("Space/12"))).Children(func() {
+			settingsStackedRow("tag", tr("服务商 ID"), func() {
+				a.settingsAdaptiveTextField(&a.providerForm.name, "例如 DeepSeek", tr("服务商 ID"), 180, 360)
 			})
-			ui.Text(c, tr("API 地址与 API Key 请在「更多选项」中设置")).FontSize(metric("Type/Caption")).
-				TextColor(colorToken(c, "Muted")).Padding(0, 0, 0, metric("Icon/Size")+metric("Space/12")).Wrap()
-			settingsDivider(c)
-			settingsToggleRow(c, "sliders", tr("是否显示更多选项"), func() {
-				settingsIconToggle(c, &a.providerForm.more, "sliders", tr("是否显示更多选项"), uiSpacing.Controls.IconButtonSize)
+			ui.Text(tr("API 地址与 API Key 请在「更多选项」中设置")).Style(s.FontSize(metric("Type/Caption")), s.TextColor(colorToken("Muted")), s.Padding(0, 0, 0, metric("Icon/Size")+metric("Space/12")))
+			settingsDivider()
+			settingsToggleRow("sliders", tr("是否显示更多选项"), func() {
+				settingsIconToggle(&a.providerForm.more, "sliders", tr("是否显示更多选项"), uiSpacing.Controls.IconButtonSize).OnChange(func() { a.bump() })
 			})
 			if a.providerForm.more {
-				settingsStackedRow(c, "link", tr("API 地址"), func() {
-					a.settingsAdaptiveTextField(c, &a.providerForm.baseURL, "https://api.example.com/v1", tr("API 地址"), 220, 460)
+				settingsStackedRow("link", tr("API 地址"), func() {
+					a.settingsAdaptiveTextField(&a.providerForm.baseURL, "https://api.example.com/v1", tr("API 地址"), 220, 460)
 				})
-				settingsStackedRow(c, "key", "API Key", func() {
+				settingsStackedRow("key", "API Key", func() {
 					visible := a.providerForm.keyVisible
-					a.settingsAdaptiveSecretField(c, &a.providerForm.apiKey, "API Key", visible, 200, 420)
+					a.settingsAdaptiveSecretField(&a.providerForm.apiKey, "API Key", visible, 200, 420)
 					icon, label := "eye", tr("显示 API Key")
 					if visible {
 						icon, label = "eye-off", tr("隐藏 API Key")
 					}
-					if settingsIconButton(c, icon, label, label, uiSpacing.Controls.IconButtonSize).Clicked() {
+					settingsIconButton(icon, label, label, uiSpacing.Controls.IconButtonSize).OnClick(func() {
 						a.providerForm.keyVisible = !visible
-					}
+						a.bump()
+					})
 				})
-				ui.Text(c, tr("API Key 只保存在本机凭据存储中")).FontSize(metric("Type/Caption")).
-					TextColor(colorToken(c, "Muted")).Padding(0, 0, 0, metric("Icon/Size")+metric("Space/12")).Wrap()
+				ui.Text(tr("API Key 只保存在本机凭据存储中")).Style(s.FontSize(metric("Type/Caption")), s.TextColor(colorToken("Muted")), s.Padding(0, 0, 0, metric("Icon/Size")+metric("Space/12")))
 			}
 		})
 	})
 }
 
-func (a *application) modelModelFormPage(c *ui.Context) {
+func (a *application) modelModelFormPage() {
 	newForm := a.modelForm.isNew
 	title := "编辑模型"
 	subtitle := "修改模型 ID 与图片支持"
@@ -954,77 +965,82 @@ func (a *application) modelModelFormPage(c *ui.Context) {
 		subtitle = "填写模型 ID 与图片支持"
 		current = tr("添加模型")
 	}
-	ui.Column(c).Gap(metric("Space/16")).Children(func() {
-		settingsBreadcrumbBar(c, a.cancelModelForm,
+	ui.Column().Style(s.Gap(metric("Space/16"))).Children(func() {
+		settingsBreadcrumbBar(a.cancelModelForm,
 			settingsCrumb{Label: tr("设置")},
 			settingsCrumb{Label: tr("模型"), Action: a.showModelSelection},
 			settingsCrumb{Label: tr("服务商与模型"), Action: a.showModelOverview},
 			settingsCrumb{Label: current, Current: true},
 		)
-		settingsPageHeader(c, title, subtitle, func() {
-			ui.Row(c).Gap(metric("Space/4")).AlignItems(ui.Center).Children(func() {
-				if textButton(c, tr("取消")).Clicked() {
+		settingsPageHeader(title, subtitle, func() {
+			ui.Row().Style(s.Gap(metric("Space/4")), s.Align(s.Center)).Children(func() {
+				textButton(tr("取消")).OnClick(func() {
 					a.cancelModelForm()
-				}
-				if primaryButton(c, tr("完成"), "check").Clicked() {
+					a.bump()
+				})
+				primaryButton(tr("完成"), "check").OnClick(func() {
 					a.applyModelForm(true)
-				}
+					a.bump()
+				})
 			})
 		})
-		ui.Column(c).Gap(metric("Space/12")).Children(func() {
-			settingsStackedRow(c, "hash", tr("模型 ID"), func() {
-				a.settingsAdaptiveTextField(c, &a.modelForm.modelID, "gpt-5.4", tr("模型 ID"), 200, 440)
+		ui.Column().Style(s.Gap(metric("Space/12"))).Children(func() {
+			settingsStackedRow("hash", tr("模型 ID"), func() {
+				a.settingsAdaptiveTextField(&a.modelForm.modelID, "gpt-5.4", tr("模型 ID"), 200, 440)
 			})
-			settingsToggleRow(c, "image", tr("是否支持图片输入"), func() {
-				settingsIconToggle(c, &a.modelForm.vision, "image", tr("是否支持图片输入"), uiSpacing.Controls.IconButtonSize)
+			settingsToggleRow("image", tr("是否支持图片输入"), func() {
+				settingsIconToggle(&a.modelForm.vision, "image", tr("是否支持图片输入"), uiSpacing.Controls.IconButtonSize).OnChange(func() { a.bump() })
 			})
-			settingsDivider(c)
-			settingsToggleRow(c, "sliders", tr("是否显示更多选项"), func() {
-				settingsIconToggle(c, &a.modelForm.more, "sliders", tr("是否显示更多选项"), uiSpacing.Controls.IconButtonSize)
-				if a.modelForm.more && settingsIconButton(c, "refresh", tr("重置参数"), tr("重置参数"), uiSpacing.Controls.IconButtonSize).Clicked() {
-					a.modelForm.parameters = modelParameterDraft{}
-					a.modelForm.reasoningEffort = "default"
-					a.modelForm.tokenLimitField = "max_tokens"
-					a.status = tr("参数已重置")
+			settingsDivider()
+			settingsToggleRow("sliders", tr("是否显示更多选项"), func() {
+				settingsIconToggle(&a.modelForm.more, "sliders", tr("是否显示更多选项"), uiSpacing.Controls.IconButtonSize).OnChange(func() { a.bump() })
+				if a.modelForm.more {
+					settingsIconButton("refresh", tr("重置参数"), tr("重置参数"), uiSpacing.Controls.IconButtonSize).OnClick(func() {
+						a.modelForm.parameters = modelParameterDraft{}
+						a.modelForm.reasoningEffort = "default"
+						a.modelForm.tokenLimitField = "max_tokens"
+						a.status = tr("参数已重置")
+						a.bump()
+					})
 				}
 			})
 			if a.modelForm.more {
-				settingsStackedRow(c, "tag", tr("模型名称"), func() {
-					a.settingsAdaptiveTextField(c, &a.modelForm.name, tr("显示名称"), tr("模型名称"), 180, 360)
+				settingsStackedRow("tag", tr("模型名称"), func() {
+					a.settingsAdaptiveTextField(&a.modelForm.name, tr("显示名称"), tr("模型名称"), 180, 360)
 				})
-				ui.Row(c).Wrap().Gap(metric("Space/12")).Children(func() {
-					settingsGridRow(c, "bolt", tr("思考等级"), func() {
-						reasoningSelect(c, &a.modelForm.reasoningEffort).Label(tr("思考等级")).Tooltip(tr("思考等级")).Grow(1)
+				ui.Row().Style(s.Wrap(true), s.Gap(metric("Space/12"))).Children(func() {
+					settingsGridRow("bolt", tr("思考等级"), func() {
+						reasoningSelect(&a.modelForm.reasoningEffort).Label(tr("思考等级")).Tooltip(tr("思考等级")).Style(s.Grow(1)).OnChange(func() { a.bump() })
 					})
-					settingsGridRow(c, "thermometer", tr("温度"), func() {
-						a.settingsTextField(c, &a.modelForm.parameters.Temperature, tr("默认"), tr("温度"),
-							tr("0–2；留空不发送 temperature")).Grow(1)
+					settingsGridRow("thermometer", tr("温度"), func() {
+						a.settingsTextField(&a.modelForm.parameters.Temperature, tr("默认"), tr("温度"),
+							tr("0–2；留空不发送 temperature")).Style(s.Grow(1))
 					})
-					settingsGridRow(c, "layers", tr("输出上限"), func() {
-						a.settingsTextField(c, &a.modelForm.parameters.MaxOutputTokens, tr("默认"), tr("最大输出 Token"),
-							tr("正整数；留空使用模型默认上限")).Grow(1)
+					settingsGridRow("layers", tr("输出上限"), func() {
+						a.settingsTextField(&a.modelForm.parameters.MaxOutputTokens, tr("默认"), tr("最大输出 Token"),
+							tr("正整数；留空使用模型默认上限")).Style(s.Grow(1))
 					})
-					settingsGridRow(c, "code", tr("输出上限格式"), func() {
-						formSelect(c, &a.modelForm.tokenLimitField, []string{"max_tokens", "max_completion_tokens"}).
-							Label(tr("输出上限格式")).Tooltip(tr("按供应商支持选择上限字段")).Grow(1)
+					settingsGridRow("code", tr("输出上限格式"), func() {
+						formSelect(&a.modelForm.tokenLimitField, []string{"max_tokens", "max_completion_tokens"}).
+							Label(tr("输出上限格式")).Tooltip(tr("按供应商支持选择上限字段")).Style(s.Grow(1)).OnChange(func() { a.bump() })
 					})
 				})
-				ui.Row(c).Wrap().Gap(metric("Space/12")).Children(func() {
-					settingsGridRow(c, "sliders", "Top P", func() {
-						a.settingsTextField(c, &a.modelForm.parameters.TopP, tr("默认"), "Top P",
-							tr("0–1；通常只调整温度或 Top P 中的一项")).Grow(1)
+				ui.Row().Style(s.Wrap(true), s.Gap(metric("Space/12"))).Children(func() {
+					settingsGridRow("sliders", "Top P", func() {
+						a.settingsTextField(&a.modelForm.parameters.TopP, tr("默认"), "Top P",
+							tr("0–1；通常只调整温度或 Top P 中的一项")).Style(s.Grow(1))
 					})
-					settingsGridRow(c, "sliders", tr("频率惩罚"), func() {
-						a.settingsTextField(c, &a.modelForm.parameters.FrequencyPenalty, tr("默认"), tr("频率惩罚"),
-							tr("-2–2；正值降低重复内容的频率")).Grow(1)
+					settingsGridRow("sliders", tr("频率惩罚"), func() {
+						a.settingsTextField(&a.modelForm.parameters.FrequencyPenalty, tr("默认"), tr("频率惩罚"),
+							tr("-2–2；正值降低重复内容的频率")).Style(s.Grow(1))
 					})
-					settingsGridRow(c, "sliders", tr("存在惩罚"), func() {
-						a.settingsTextField(c, &a.modelForm.parameters.PresencePenalty, tr("默认"), tr("存在惩罚"),
-							tr("-2–2；正值鼓励使用尚未出现的内容")).Grow(1)
+					settingsGridRow("sliders", tr("存在惩罚"), func() {
+						a.settingsTextField(&a.modelForm.parameters.PresencePenalty, tr("默认"), tr("存在惩罚"),
+							tr("-2–2；正值鼓励使用尚未出现的内容")).Style(s.Grow(1))
 					})
-					settingsGridRow(c, "shuffle", tr("随机种子"), func() {
-						a.settingsTextField(c, &a.modelForm.parameters.Seed, tr("默认"), tr("随机种子"),
-							tr("整数；需要模型支持，不保证完全复现")).Grow(1)
+					settingsGridRow("shuffle", tr("随机种子"), func() {
+						a.settingsTextField(&a.modelForm.parameters.Seed, tr("默认"), tr("随机种子"),
+							tr("整数；需要模型支持，不保证完全复现")).Style(s.Grow(1))
 					})
 				})
 			}

@@ -187,6 +187,7 @@ func main() {
 		a.setupTray()
 		a.registerShortcuts("", "")
 		a.initUpdates(*cleanup)
+		a.bump()
 		go a.monitor()
 	})
 	ctx, cancel := signal.NotifyContext(context.Background(), os.Interrupt)
@@ -199,6 +200,7 @@ func main() {
 }
 
 type application struct {
+	rev                                         *ui.Signal[int]
 	speech                                      speechUI
 	window                                      *mygo.Window
 	tray                                        *mygo.Tray
@@ -226,7 +228,10 @@ type application struct {
 	demo, quitting, paused, busy                bool
 	navCollapsed                                bool
 	navProgress                                 float32
+	navTarget                                   *ui.Signal[float32]
+	navAnim                                     *ui.Animated
 	navInitialized                              bool
+	studyProgress                               *ui.Animated
 	tab                                         int
 	input, mode, target, status, search, lookup string
 	inputImages                                 []inputImage

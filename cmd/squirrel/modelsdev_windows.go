@@ -22,6 +22,7 @@ func (a *application) refreshModelsDev(manual bool) {
 	if manual {
 		a.status = tr("正在更新模型目录……")
 	}
+	a.bump()
 	go func() {
 		ctx, cancel := context.WithTimeout(context.Background(), 60*time.Second)
 		defer cancel()
@@ -50,7 +51,10 @@ func (a *application) refreshModelsDev(manual bool) {
 			finish()
 			return
 		}
-		a.window.Update(finish)
+		a.window.Update(func() {
+			finish()
+			a.bump()
+		})
 	}()
 }
 

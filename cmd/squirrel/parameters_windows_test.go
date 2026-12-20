@@ -39,9 +39,9 @@ func TestParameterDraftPreservesZeroAndClearsDefaultsWithoutMutatingSnapshot(t *
 
 func TestReasoningSelectorStoresCanonicalValue(t *testing.T) {
 	effort := "default"
-	tt := ui.NewTester(func(c *ui.Context) {
-		minimalTheme(c)
-		reasoningSelect(c, &effort)
+	tt := ui.NewTester(func() {
+		minimalTheme()
+		reasoningSelect(&effort)
 	}, 240, 300)
 	if err := tt.Click("思考等级"); err != nil {
 		t.Fatal(err)

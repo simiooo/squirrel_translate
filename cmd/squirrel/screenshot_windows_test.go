@@ -114,7 +114,7 @@ func TestScreenshotResultKeepsCompactControlsAboveText(t *testing.T) {
 	}
 
 	// Hovering must not reveal, hide, or move the fixed action bar.
-	tt.Move(120, 120)
+	tt.MoveTo(ui.Point{X: 120, Y: 120})
 	textAfter, ok := tt.Find("第一段截图译文，用于验证固定紧凑操作栏与文本选择互不干扰。")
 	if !ok || textAfter != textBefore {
 		t.Fatalf("hover shifted body text: before=%+v after=%+v", textBefore, textAfter)
@@ -176,9 +176,9 @@ func TestScreenshotResultTextSelectionWorksAndCopiesSelectedText(t *testing.T) {
 		t.Fatal("text not found")
 	}
 	// Quick drag across text selects it natively without being blocked.
-	tt.Press(r.X+2, r.Y+r.H/2)
-	tt.Move(r.X+r.W-2, r.Y+r.H/2)
-	tt.Release(r.X+r.W-2, r.Y+r.H/2)
+	tt.Press(ui.Point{X: r.X + 2, Y: r.Y + r.H/2}, 0)
+	tt.MoveTo(ui.Point{X: r.X + r.W - 2, Y: r.Y + r.H/2})
+	tt.Release(ui.Point{X: r.X + r.W - 2, Y: r.Y + r.H/2})
 	tt.Key(ui.Cmd, ui.KeyC)
 	if got := tt.Clipboard(); got == "" {
 		t.Fatal("dragging across screenshot translation text did not select text")
@@ -206,7 +206,7 @@ func TestScreenshotResultRendersDictionaryAndCopiesDetails(t *testing.T) {
 			t.Fatalf("dictionary detail %q was not rendered", text)
 		}
 	}
-	tt.Move(120, 120)
+	tt.MoveTo(ui.Point{X: 120, Y: 120})
 	if save, found := tt.Find("加入词汇表"); !found {
 		t.Fatal("dictionary screenshot did not expose vocabulary collection")
 	} else if save.W > screenshotActionSize || save.H > screenshotActionSize {
@@ -250,7 +250,7 @@ func TestScreenshotResultCollectionPersistsWordAndPhraseAndReportsState(t *testi
 			}
 			a.imageSessions[s.id] = s
 			tt := ui.NewTester(s.view, 420, 360)
-			tt.Move(120, 120)
+			tt.MoveTo(ui.Point{X: 120, Y: 120})
 			if label, _ := s.collectionLabel(); label != "收藏" {
 				t.Fatalf("initial collection state = %q", label)
 			}
@@ -325,7 +325,7 @@ func TestScreenshotOverlayEscAndRightClickCancelAndRelease(t *testing.T) {
 			if method == "esc" {
 				tt.Key(0, ui.KeyEscape)
 			} else {
-				tt.RightClickAt(50, 50)
+				tt.RightClickAt(ui.Point{X: 50, Y: 50})
 			}
 			if !ov.closed || ov.raw != nil || ov.bitmap != nil || a.screenshot != nil {
 				t.Fatalf("%s did not close and release overlay memory", method)
@@ -403,7 +403,7 @@ func TestScreenshotResultAfterThinkingStartsAtTop(t *testing.T) {
 	if !ok || first.W <= 0 || first.H <= 0 || first.Y < 0 {
 		t.Fatalf("result was displaced after thinking: %+v (found=%v)", first, ok)
 	}
-	if s.body.AtEnd() {
+	if s.atEnd() {
 		t.Fatal("result list stayed scrolled to the end after thinking")
 	}
 }

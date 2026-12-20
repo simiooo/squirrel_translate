@@ -8,6 +8,7 @@ import (
 	"time"
 
 	"github.com/egoist/mygo"
+	"github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 	"github.com/simiooo/squirrel_translate/internal/core"
 	"github.com/simiooo/squirrel_translate/internal/llm"
@@ -36,7 +37,39 @@ type wordLookup struct {
 	cancel        context.CancelFunc
 	generation    uint64
 	loading       thoughtLine
-	body          ui.ListState
+	scroll        *ui.ScrollState
+	scrolledTop   bool
+	rev           *ui.Signal[int]
+	bumpFn        func()
+}
+
+func (l *wordLookup) bump() {
+	if l == nil {
+		return
+	}
+	if l.bumpFn != nil {
+		l.bumpFn()
+		return
+	}
+	if l.rev == nil {
+		l.rev = ui.NewSignal(0)
+		return
+	}
+	l.rev.Update(func(n int) int { return n + 1 })
+}
+
+func (l *wordLookup) scrollState() *ui.ScrollState {
+	if l.scroll == nil {
+		l.scroll = ui.NewScrollState()
+	}
+	return l.scroll
+}
+
+func (l *wordLookup) atEnd() bool {
+	if l == nil || l.scroll == nil {
+		return false
+	}
+	return l.scroll.Y() >= l.scroll.MaxY()-0.5
 }
 
 func (l *wordLookup) stop() {
@@ -67,7 +100,8 @@ func (l *wordLookup) stop() {
 	l.saveFailed = false
 	l.copiedUntil = time.Time{}
 	l.loading = thoughtLine{}
-	l.body = ui.ListState{}
+	l.scroll = nil
+	l.scrolledTop = false
 }
 
 func (l *wordLookup) start(app *application, window *mygo.Window, word, contextText, target, locale, source string, demo bool, bounds core.Rect) {
@@ -80,7 +114,7 @@ func (l *wordLookup) start(app *application, window *mygo.Window, word, contextT
 	l.selection = core.Selection{Text: word, Context: contextText, Locale: locale, Source: source, Bounds: bounds}
 	l.cancel = func() {}
 	l.active = true
-	l.body = ui.ListState{FollowEnd: true}
+	l.scroll = ui.NewScrollState()
 	if window == nil || window.IsDestroyed() {
 		l.done = true
 		return
@@ -148,6 +182,7 @@ func (l *wordLookup) start(app *application, window *mygo.Window, word, contextT
 					l.err = err.Error()
 				}
 			}
+			l.bump()
 		})
 	}()
 }
@@ -171,6 +206,7 @@ func (l *wordLookup) applyEvent(e llm.Event) {
 			l.cancel()
 		}
 	}
+	l.bump()
 }
 
 func (l *wordLookup) finishThinking() {
@@ -179,18 +215,26 @@ func (l *wordLookup) finishThinking() {
 	l.loading = thoughtLine{}
 }
 
-func (l *wordLookup) copyButton(c *ui.Context) ui.Element {
+func (l *wordLookup) copyButton() ui.Element {
+	c := ui.Current()
 	icon := "copy"
 	if !l.copiedUntil.IsZero() && c.Now().Before(l.copiedUntil) {
 		icon = "check"
-		c.After(l.copiedUntil.Sub(c.Now()))
 	}
-	b := iconButton(c, icon, tr("复制"), 24).
+	b := iconButton(icon, tr("复制"), 24).
 		Disabled(strings.TrimSpace(dictionaryCopyText(l.dictionary)) == "")
-	if b.Clicked() {
-		c.WriteClipboard(dictionaryCopyText(l.dictionary))
-		l.copiedUntil = c.Now().Add(2 * time.Second)
-	}
+	b.OnClick(func() {
+		c.Clipboard().SetText(dictionaryCopyText(l.dictionary))
+		until := c.Now().Add(2 * time.Second)
+		l.copiedUntil = until
+		l.bump()
+		c.After(2*time.Second, func() {
+			if l.copiedUntil.Equal(until) {
+				l.copiedUntil = time.Time{}
+				l.bump()
+			}
+		})
+	})
 	return b
 }
 
@@ -202,6 +246,7 @@ func (l *wordLookup) retry() {
 	selection := l.selection
 	target, source, demo := l.target, l.source, l.demo
 	l.start(app, window, selection.Text, selection.Context, target, selection.Locale, source, demo, selection.Bounds)
+	l.bump()
 }
 
 func (l *wordLookup) collectionLabel() (string, string) {
@@ -272,92 +317,112 @@ func (a *application) invalidateResultWindows() {
 		return
 	}
 	if a.window != nil {
-		a.window.Invalidate()
+		a.window.Update(func() { a.bump() })
 	}
 	for _, s := range a.sessions {
 		if s != nil && !s.closed && s.window != nil {
-			s.window.Invalidate()
+			s.window.Update(func() { s.bump() })
 		}
 	}
 	for _, s := range a.imageSessions {
 		if s != nil && !s.closed && s.window != nil {
-			s.window.Invalidate()
+			s.window.Update(func() { s.bump() })
 		}
 	}
 }
 
-func (l *wordLookup) view(c *ui.Context, width float32, close func()) {
+func (l *wordLookup) view(width float32, close func()) {
+	if l.rev == nil {
+		l.rev = ui.NewSignal(0)
+	}
+	rev := l.rev
+	ui.Dynamic(func() {
+		c := ui.Current()
+		_ = rev.Get()
+		_ = c.Size().Get()
+		_ = c.Theme()
+		_ = c.Preferences()
+		l.viewContent(width, close)
+	})
+}
+
+func (l *wordLookup) viewContent(width float32, close func()) {
 	// While definitions stream the list follows the newest content. Once the
 	// lookup completes, return to the head so the word and first sense are not
 	// left scrolled above the viewport.
-	if l.done && l.body.FollowEnd {
-		l.body.FollowEnd = false
-		l.body.ScrollTo(0, ui.Start)
+	if l.done && !l.scrolledTop {
+		l.scrolledTop = true
+		l.scrollState().ScrollTo(0, 0)
+	} else if !l.done {
+		l.scrolledTop = false
 	}
-	t := minimalTheme(c)
+	t := minimalTheme()
 	insetRight := uiSpacing.Translation.InsetX
 	contentWidth := max(1, width-metric("Space/16")-insetRight)
-	ui.Column(c).Grow(1).MinWidth(0).MinHeight(0).Gap(metric("Space/8")).
-		Padding(metric("Space/16"), insetRight, metric("Space/16"), metric("Space/16")).Children(func() {
-		ui.Row(c).MinHeight(uiSpacing.Controls.IconButtonSize).AlignItems(ui.Center).Gap(metric("Space/4")).Children(func() {
-			ui.Text(c, tr("查词")).FontSize(metric("Type/Label")).TextColor(t.TextMuted).SingleLine()
+	ui.Column().Style(style.Grow(1), style.MinWidth(0), style.MinHeight(0), style.Gap(metric("Space/8")), style.Padding(metric("Space/16"), insetRight, metric("Space/16"), metric("Space/16"))).Children(func() {
+		ui.Row().Style(style.MinHeight(uiSpacing.Controls.IconButtonSize), style.Align(style.Center), style.Gap(metric("Space/4"))).Children(func() {
+			ui.Text(tr("查词")).Style(style.FontSize(metric("Type/Label")), style.TextColor(t.TextMuted), style.SingleLine(true))
 			if l.dictionary != nil && l.app != nil && l.app.store != nil {
 				label, hint := l.collectionLabel()
 				icon := "star"
 				if label == tr("已收藏") {
 					icon = "star-filled"
 				}
-				if iconButton(c, icon, tr("加入词汇表")).Tooltip(label + " · " + hint).Disabled(!l.done).Clicked() {
+				iconButton(icon, tr("加入词汇表")).Tooltip(label + " · " + hint).Disabled(!l.done).OnClick(func() {
 					l.save()
-				}
+					l.bump()
+				})
 			}
-			ui.Spacer(c)
-			if iconButton(c, "close", tr("关闭查词")).Clicked() {
+			ui.Spacer()
+			iconButton("close", tr("关闭查词")).OnClick(func() {
 				if close != nil {
 					close()
 				}
-				return
-			}
+				l.bump()
+			})
 		})
-		ui.Row(c).Grow(1).MinHeight(0).AlignItems(ui.Start).Children(func() {
-			ui.List(c, &l.body, 1, func(int) {
-				ui.Column(c).Gap(metric("Space/8")).MinWidth(0).Children(func() {
+		ui.Row().Style(style.Grow(1), style.MinHeight(0), style.Align(style.Start)).Children(func() {
+			scroller := ui.ScrollView().TrackScroll(l.scrollState()).Style(style.AlignSelf(style.Stretch), style.Grow(1), style.MinHeight(0), style.Padding(0, metric("Scrollbar/Width")+metric("Space/8"), 0, 0))
+			if !l.done {
+				scroller.FollowEnd()
+			}
+			scroller.Children(func() {
+				ui.Column().Style(style.Gap(metric("Space/8")), style.MinWidth(0)).Children(func() {
 					if l.dictionary != nil {
 						var speak func(word, language string)
 						if l.app != nil && l.window != nil {
 							speak = func(word, language string) {
-								l.app.speechButton(c, l, word, language, l.window, func(message string) { l.notice = message }, metric("Type/Word"))
+								l.app.speechButton(l, word, language, l.window, func(message string) { l.notice = message; l.bump() }, metric("Type/Word"))
 							}
 						}
-						viewDictionary(c, l.dictionary, speak)
+						viewDictionary(l.dictionary, speak)
 					} else {
-						ui.Text(c, l.selection.Text).FontSize(metric("Type/Word")).Bold().SingleLine().Selectable()
+						ui.Text(l.selection.Text).Style(style.FontSize(metric("Type/Word")), style.FontWeight(style.Bold), style.SingleLine(true)).Selectable()
 					}
 					if l.reasoning != "" && l.err == "" {
-						l.loading.view(c, l.reasoning, tr("正在查词"), contentWidth)
+						l.loading.view(l.reasoning, tr("正在查词"), contentWidth)
 					} else if !l.done && l.err == "" {
-						thinkingStatus(c, tr("正在查词"))
+						thinkingStatus(tr("正在查词"))
 					}
 					if l.err != "" {
-						ui.Column(c).Gap(metric("Space/8")).Children(func() {
-							failure(c, l.err)
-							if primaryIconButton(c, "refresh", tr("重试")).Clicked() {
+						ui.Column().Style(style.Gap(metric("Space/8"))).Children(func() {
+							failure(l.err)
+							primaryIconButton("refresh", tr("重试")).OnClick(func() {
 								l.retry()
-							}
+							})
 						})
 					}
 					if l.notice != "" {
-						ui.Text(c, l.notice).FontSize(metric("Type/Caption")).TextColor(statusColor(c, l.notice)).Selectable()
+						ui.Text(l.notice).Style(style.FontSize(metric("Type/Caption")), style.TextColor(statusColor(l.notice))).Selectable()
 					}
 				})
-			}).AlignSelf(ui.Stretch).Grow(1).MinHeight(0).Padding(0, metric("Scrollbar/Width")+metric("Space/8"), 0, 0)
+			})
 			if l.dictionary != nil {
 				// Match the close button's right edge optically: the copy
 				// glyph is wider inside its button, so its 24 DIP button sits
 				// a few DIPs in from the 28 DIP column used by the close icon.
-				ui.Column(c).Width(uiSpacing.Controls.IconButtonSize).Shrink(0).
-					Padding(0, metric("Space/4"), 0, 0).Children(func() {
-					l.copyButton(c)
+				ui.Column().Style(style.Width(uiSpacing.Controls.IconButtonSize), style.NoShrink(true), style.Padding(0, metric("Space/4"), 0, 0)).Children(func() {
+					l.copyButton()
 				})
 			}
 		})

@@ -17,37 +17,138 @@ const (
 	sourceLookupDebounce = 220 * time.Millisecond
 )
 
+// observeSourceToken wires a source word's pointer interaction. Hover styling
+// is handled by the element's style states; the handlers only track selection.
 func (s *sourceState) observeSourceToken(label ui.Element, index int) {
-	if label.Hovered() {
-		s.hoverToken = index
-		if x, y, over := label.PointerPosition(); over {
-			bounds := label.Bounds()
-			s.pointerX = bounds.X + x
-			s.pointerY = bounds.Y + y
-			s.pointerValid = true
-		}
-	}
-	if button, ok := label.PressedButton(); ok && button == 0 {
-		s.pressedToken = index
-		x, y, _ := label.PointerPosition()
-		bounds := label.Bounds()
-		s.pointerX = bounds.X + x
-		s.pointerY = bounds.Y + y
-		s.pointerValid = true
-	}
-	if index >= 0 && index < len(s.wordBounds) {
-		s.wordBounds[index] = label.Bounds()
-	}
-}
-
-func (s *sourceState) clickSourceToken(c *ui.Context, index int) {
-	if s.longPressed {
+	if index < 0 {
 		return
 	}
-	s.toggleSourceToken(c, index)
+	if index >= len(s.wordEls) {
+		next := make([]ui.Element, len(s.tokens))
+		copy(next, s.wordEls)
+		s.wordEls = next
+	}
+	if index < len(s.wordEls) {
+		s.wordEls[index] = label
+	}
+	if index < len(s.wordBounds) {
+		s.wordBounds[index] = label.Bounds()
+	}
+	label.OnClick(func() {
+		s.clickSourceToken(index)
+	})
 }
 
-func (s *sourceState) toggleSourceToken(c *ui.Context, index int) {
+// sourcePointerEvent receives pointer events from the paragraph holding all
+// source words, since rich-text runs take clicks but not per-run pointer events.
+func (s *sourceState) sourcePointerEvent(ev ui.PointerEvent) {
+	switch ev.Kind {
+	case ui.PointerPress:
+		if ev.Button == 0 {
+			s.pointerX, s.pointerY, s.pointerValid = ev.Window.X, ev.Window.Y, true
+			if target := s.sourceWordAtPointer(); target >= 0 {
+				s.sourcePointerDown(target, ev.Window)
+			}
+		}
+	case ui.PointerMove:
+		s.pointerX, s.pointerY, s.pointerValid = ev.Window.X, ev.Window.Y, true
+		if s.pressing {
+			s.sourcePointerMove(ev.Window)
+		}
+	case ui.PointerRelease:
+		s.pointerX, s.pointerY, s.pointerValid = ev.Window.X, ev.Window.Y, true
+		if s.pressing {
+			s.sourcePointerUp(ev.Window)
+		}
+	case ui.PointerCancel:
+		if s.pressing {
+			s.sourcePointerCancel()
+		}
+	}
+}
+
+func (s *sourceState) sourcePointerDown(index int, p ui.Point) {
+	s.pointerX, s.pointerY, s.pointerValid = p.X, p.Y, true
+	s.pressedToken = index
+	s.pressToken = index
+	s.pressing = true
+	s.longPressed = false
+	s.dragging = false
+	s.suppressClick = false
+	s.pressStart = ui.Current().Now()
+	ui.Current().After(sourceLongPressDelay, func() {
+		if !s.pressing || s.pressToken != index || s.longPressed {
+			return
+		}
+		s.longPressed = true
+		s.dragging = true
+		s.dragAnchor = index
+		s.dragEnd = index
+		if target := s.sourceWordAtPointer(); target >= 0 {
+			s.dragEnd = target
+		}
+		s.selectSourceRange(s.dragAnchor, s.dragEnd)
+		s.lastDrag = ui.Current().Now()
+		s.bumpSelection()
+	})
+}
+
+func (s *sourceState) sourcePointerMove(p ui.Point) {
+	s.pointerX, s.pointerY, s.pointerValid = p.X, p.Y, true
+	if !s.dragging {
+		return
+	}
+	target := s.sourceWordAtPointer()
+	if target < 0 || target == s.dragEnd {
+		return
+	}
+	if ui.Current().Now().Sub(s.lastDrag) >= sourceDragThrottle {
+		s.dragEnd = target
+		s.selectSourceRange(s.dragAnchor, s.dragEnd)
+		s.lastDrag = ui.Current().Now()
+		s.bumpSelection()
+	}
+}
+
+func (s *sourceState) sourcePointerUp(p ui.Point) {
+	s.pointerX, s.pointerY, s.pointerValid = p.X, p.Y, true
+	wasLong := s.longPressed
+	if wasLong {
+		if target := s.sourceWordAtPointer(); target >= 0 {
+			s.dragEnd = target
+		}
+		s.selectSourceRange(s.dragAnchor, s.dragEnd)
+		s.suppressClick = true
+		if len(s.selected) > 0 {
+			s.scheduleSourceLookup()
+		} else {
+			s.closeLookup()
+		}
+	}
+	s.pressing = false
+	s.longPressed = false
+	s.dragging = false
+	s.pressStart = time.Time{}
+	s.requestBump()
+}
+
+func (s *sourceState) sourcePointerCancel() {
+	s.pressing = false
+	s.longPressed = false
+	s.dragging = false
+	s.pressStart = time.Time{}
+	s.requestBump()
+}
+
+func (s *sourceState) clickSourceToken(index int) {
+	if s.longPressed || s.suppressClick {
+		s.suppressClick = false
+		return
+	}
+	s.toggleSourceToken(index)
+}
+
+func (s *sourceState) toggleSourceToken(index int) {
 	if index < 0 || index >= len(s.tokens) || !s.tokens[index].Word {
 		return
 	}
@@ -62,90 +163,23 @@ func (s *sourceState) toggleSourceToken(c *ui.Context, index int) {
 	if len(s.selected) == 0 {
 		s.closeLookup()
 	} else {
-		s.scheduleSourceLookup(c)
+		s.scheduleSourceLookup()
 	}
-	c.Invalidate()
+	s.bumpSelection()
+	s.requestBump()
 }
 
-func (s *sourceState) scheduleSourceLookup(c *ui.Context) {
+func (s *sourceState) scheduleSourceLookup() {
 	s.pendingLookup = true
-	s.lookupAt = c.Now().Add(sourceLookupDebounce)
-	c.After(sourceLookupDebounce)
-}
-
-// updateSourceSelection advances long-press and drag selection state from the
-// pointer state collected while the source tokens were built. Selection
-// changes during a drag are throttled and lookup requests are debounced, so
-// sweeping across a long sentence never starts one request per word.
-func (s *sourceState) updateSourceSelection(c *ui.Context, v sourceView) {
-	now := c.Now()
-	switch {
-	case s.pressedToken >= 0:
-		if !s.pressing {
-			s.pressing = true
-			s.pressToken = s.pressedToken
-			s.pressStart = now
-			s.longPressed = false
-			s.dragging = false
-			c.After(sourceLongPressDelay)
-		} else if !s.longPressed {
-			elapsed := now.Sub(s.pressStart)
-			if elapsed >= sourceLongPressDelay {
-				s.longPressed = true
-				s.dragging = true
-				s.dragAnchor = s.pressToken
-				s.dragEnd = s.pressToken
-				if target := s.sourceWordAtPointer(); target >= 0 {
-					s.dragEnd = target
-				}
-				s.selectSourceRange(s.dragAnchor, s.dragEnd)
-				s.lastDrag = now
-				c.Invalidate()
-			} else {
-				c.After(sourceLongPressDelay - elapsed)
-			}
-		} else if s.dragging {
-			if target := s.sourceWordAtPointer(); target >= 0 && target != s.dragEnd {
-				elapsed := now.Sub(s.lastDrag)
-				if elapsed >= sourceDragThrottle {
-					s.dragEnd = target
-					s.selectSourceRange(s.dragAnchor, s.dragEnd)
-					s.lastDrag = now
-					c.Invalidate()
-				} else {
-					c.After(sourceDragThrottle - elapsed)
-				}
-			}
+	s.lookupAt = ui.Current().Now().Add(sourceLookupDebounce)
+	ui.Current().After(sourceLookupDebounce, func() {
+		if !s.pendingLookup {
+			return
 		}
-	case s.pressing:
-		if s.longPressed {
-			if s.dragging {
-				if target := s.sourceWordAtPointer(); target >= 0 {
-					s.dragEnd = target
-				}
-				s.selectSourceRange(s.dragAnchor, s.dragEnd)
-			}
-			if len(s.selected) > 0 {
-				s.scheduleSourceLookup(c)
-			} else {
-				s.closeLookup()
-			}
-		}
-		s.pressing = false
-		s.longPressed = false
-		s.dragging = false
-		s.pressStart = time.Time{}
-		c.Invalidate()
-	}
-	if s.pendingLookup {
-		if !now.Before(s.lookupAt) {
-			s.pendingLookup = false
-			s.startSourceLookup(v)
-			c.Invalidate()
-		} else {
-			c.After(s.lookupAt.Sub(now))
-		}
-	}
+		s.pendingLookup = false
+		s.startSourceLookup(s.viewCtx)
+		s.requestBump()
+	})
 }
 
 func (s *sourceState) selectSourceRange(anchor, end int) {
@@ -160,23 +194,38 @@ func (s *sourceState) selectSourceRange(anchor, end int) {
 			s.selected[i] = true
 		}
 	}
+	s.bumpSelection()
+}
+
+func (s *sourceState) bumpSelection() {
+	if s != nil && s.selectRev != nil {
+		s.selectRev.Update(func(n int) int { return n + 1 })
+	}
 }
 
 func (s *sourceState) sourceWordAtPointer() int {
 	if !s.pointerValid {
 		return -1
 	}
-	for i, token := range s.tokens {
-		if !token.Word || i >= len(s.wordBounds) {
+	for _, block := range s.hitBlocks {
+		if !block.el.Valid() {
 			continue
 		}
-		bounds := s.wordBounds[i]
+		bounds := block.el.Bounds()
 		if bounds.W <= 0 || bounds.H <= 0 {
 			continue
 		}
-		if s.pointerX >= bounds.X && s.pointerX <= bounds.X+bounds.W &&
-			s.pointerY >= bounds.Y && s.pointerY <= bounds.Y+bounds.H {
-			return i
+		layout := ui.ShapeText(block.text, block.attrs, bounds.W)
+		for i, span := range block.tokens {
+			if i < 0 || i >= len(s.tokens) || !s.tokens[i].Word {
+				continue
+			}
+			for _, rect := range layout.Selection(span[0], span[1]) {
+				x, y := bounds.X+rect.X, bounds.Y+rect.Y
+				if s.pointerX >= x && s.pointerX <= x+rect.W && s.pointerY >= y && s.pointerY <= y+rect.H {
+					return i
+				}
+			}
 		}
 	}
 	return -1
@@ -244,6 +293,7 @@ func (s *sourceState) startSourceLookup(v sourceView) {
 		return
 	}
 	s.open = true
+	s.lookup.bumpFn = s.requestBump
 	s.lookup.start(v.app, v.window, word, lookupContextSpan(v.text, start, end, v.reference), v.target, v.locale, v.source, v.demo, v.bounds)
 }
 

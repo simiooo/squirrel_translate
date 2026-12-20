@@ -4,8 +4,11 @@ package main
 
 import (
 	"sort"
+	"strings"
 	"time"
+	"unicode/utf8"
 
+	style "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 	"github.com/egoist/mygo/ui/markdown"
 	"github.com/egoist/mygo/ui/markdown/parser"
@@ -17,17 +20,42 @@ import (
 // quotes, code and tables); this renderer replaces its paragraph/heading
 // leaves so each source word can still be hovered and clicked.
 type sourceMarkdownRenderer struct {
-	state *sourceState
-	view  sourceView
+	state     *sourceState
+	view      sourceView
+	hitText   strings.Builder
+	hitTokens map[int][2]int
+	hitRunes  int
 }
 
 type sourceInlineStyle struct {
 	size   float32
-	weight int
+	weight style.Weight
 	italic bool
 	strike bool
 	link   bool
-	color  ui.Color
+	color  style.Color
+}
+
+func (st sourceInlineStyle) attrs() []style.Attr {
+	ink := st.color
+	if st.link {
+		ink = colorToken("Accent")
+	}
+	attrs := []style.Attr{
+		style.FontSize(st.size),
+		style.FontWeight(st.weight),
+		style.TextColor(ink),
+	}
+	if st.italic {
+		attrs = append(attrs, style.Italic(true))
+	}
+	if st.strike {
+		attrs = append(attrs, style.Strikethrough(true))
+	}
+	if st.link {
+		attrs = append(attrs, style.Underline(true))
+	}
+	return attrs
 }
 
 func sourceMarkdownTheme() *markdown.Theme {
@@ -46,8 +74,8 @@ func sourceScrollGutter() float32 {
 	return metric("Scrollbar/Width") + metric("Space/12")
 }
 
-func (s *sourceState) renderMarkdownSource(c *ui.Context, v sourceView) {
-	ink := sourceTextColor(c)
+func (s *sourceState) renderMarkdownSource(v sourceView) {
+	ink := sourceTextColor()
 	s.md.ShareSelection = true
 	s.md.WrapCode = true
 	s.md.Theme = sourceMarkdownTheme()
@@ -57,73 +85,84 @@ func (s *sourceState) renderMarkdownSource(c *ui.Context, v sourceView) {
 	s.md.Reveal = &markdown.Reveal{Unit: markdown.AtOnce, Fade: -1}
 	renderer := &sourceMarkdownRenderer{state: s, view: v}
 	s.md.Block = renderer.block
-	ui.Column(c).Selectable().MinWidth(0).Children(func() {
-		markdown.View(c, v.text, &s.md)
+	ui.Column().Selectable().Style(style.MinWidth(0)).Children(func() {
+		markdown.View(v.text, &s.md)
 	})
 }
 
-func (r *sourceMarkdownRenderer) block(c *ui.Context, d *parser.Document, i int) bool {
+func (r *sourceMarkdownRenderer) block(d *parser.Document, i int) bool {
 	b := d.Block(i)
 	if b.Kind != parser.Paragraph && b.Kind != parser.Heading {
 		return false
 	}
-	style := sourceInlineStyle{
+	st := sourceInlineStyle{
 		size:   metric("Type/Reading"),
-		weight: 400,
-		color:  sourceTextColor(c),
+		weight: style.Regular,
+		color:  sourceTextColor(),
 	}
 	if b.Kind == parser.Heading && b.Level >= 1 && b.Level <= 6 {
 		// Same hierarchy as the default Markdown theme, so headings keep
 		// their semantic scale while their words stay lookup-enabled.
 		sizes := [...]float32{1.6, 1.35, 1.15, 1, .95, .9}
-		weights := [...]int{700, 650, 600, 600, 600, 600}
-		style.size *= sizes[b.Level-1]
-		style.weight = weights[b.Level-1]
+		weights := [...]style.Weight{style.Bold, 650, style.Semibold, style.Semibold, style.Semibold, style.Semibold}
+		st.size *= sizes[b.Level-1]
+		st.weight = weights[b.Level-1]
 	}
-	el := ui.RichText(c).FontSize(style.size).FontWeight(style.weight).TextColor(style.color).MinWidth(0)
+	r.hitText.Reset()
+	r.hitTokens = map[int][2]int{}
+	r.hitRunes = 0
+	el := ui.RichText(func() {
+		inlines := d.Inlines(i)
+		r.inlines(d, inlines, 0, len(inlines), st)
+	}).Style(style.FontSize(st.size), style.FontWeight(st.weight), style.TextColor(st.color), style.MinWidth(0))
+	if r.view.interactive {
+		el.OnPointer(r.state.sourcePointerEvent)
+		r.state.hitBlocks = append(r.state.hitBlocks, sourceHitBlock{
+			el:     el,
+			text:   r.hitText.String(),
+			attrs:  style.Of(style.Font(ui.Untrack(func() string { return ui.Current().Theme().Font })), style.FontSize(st.size), style.FontWeight(st.weight)),
+			tokens: r.hitTokens,
+		})
+	}
 	if b.Kind == parser.Heading {
 		el.Role(ui.RoleHeading).Level(b.Level)
 	}
-	el.Children(func() {
-		inlines := d.Inlines(i)
-		r.inlines(c, d, inlines, 0, len(inlines), style)
-	})
 	return true
 }
 
-func (r *sourceMarkdownRenderer) inlines(c *ui.Context, d *parser.Document, in []parser.Inline, start, end int, style sourceInlineStyle) {
+func (r *sourceMarkdownRenderer) inlines(d *parser.Document, in []parser.Inline, start, end int, st sourceInlineStyle) {
 	for k := start; k < end && k < len(in); {
 		n := in[k]
 		switch n.Kind {
 		case parser.Text:
-			r.textTokens(c, n, style)
+			r.textTokens(n, st)
 		case parser.SoftBreak:
-			r.styledText(c, " ", style, false)
+			r.styledText(" ", st, false)
 		case parser.LineBreak:
-			r.styledText(c, "\n", style, false)
+			r.styledText("\n", st, false)
 		case parser.Code:
-			r.styledText(c, n.Text, style, true)
+			r.styledText(n.Text, st, true)
 		case parser.Emphasis:
-			next := style
+			next := st
 			next.italic = true
-			r.inlines(c, d, in, k+1, min(n.Next, end), next)
+			r.inlines(d, in, k+1, min(n.Next, end), next)
 		case parser.Strong:
-			next := style
-			next.weight = max(next.weight, 600)
-			r.inlines(c, d, in, k+1, min(n.Next, end), next)
+			next := st
+			next.weight = max(next.weight, style.Semibold)
+			r.inlines(d, in, k+1, min(n.Next, end), next)
 		case parser.Strikethrough:
-			next := style
+			next := st
 			next.strike = true
-			r.inlines(c, d, in, k+1, min(n.Next, end), next)
+			r.inlines(d, in, k+1, min(n.Next, end), next)
 		case parser.Link:
-			next := style
+			next := st
 			next.link = true
-			r.inlines(c, d, in, k+1, min(n.Next, end), next)
+			r.inlines(d, in, k+1, min(n.Next, end), next)
 		case parser.Image:
 			start, stop := k+1, min(n.Next, len(in))
 			if start < stop {
 				if alt := parser.PlainText(in[start:stop]); alt != "" {
-					r.styledText(c, alt, style, false)
+					r.styledText(alt, st, false)
 				}
 			}
 		case parser.HTML:
@@ -131,7 +170,7 @@ func (r *sourceMarkdownRenderer) inlines(c *ui.Context, d *parser.Document, in [
 			// more readable when only its text content is shown.
 		default:
 			if n.Text != "" {
-				r.styledText(c, n.Text, style, false)
+				r.styledText(n.Text, st, false)
 			}
 		}
 		next := n.Next
@@ -142,7 +181,7 @@ func (r *sourceMarkdownRenderer) inlines(c *ui.Context, d *parser.Document, in [
 	}
 }
 
-func (r *sourceMarkdownRenderer) textTokens(c *ui.Context, in parser.Inline, style sourceInlineStyle) {
+func (r *sourceMarkdownRenderer) textTokens(in parser.Inline, st sourceInlineStyle) {
 	if in.Text == "" {
 		return
 	}
@@ -150,7 +189,7 @@ func (r *sourceMarkdownRenderer) textTokens(c *ui.Context, in parser.Inline, sty
 	if in.Start < 0 || in.End > len(raw) || in.Start > in.End || raw[in.Start:in.End] != in.Text {
 		// Decoded entities or escapes no longer map one-to-one to source
 		// offsets; show the decoded text instead of misplacing lookup words.
-		r.styledText(c, in.Text, style, false)
+		r.styledText(in.Text, st, false)
 		return
 	}
 	tokens := r.state.tokens
@@ -165,77 +204,80 @@ func (r *sourceMarkdownRenderer) textTokens(c *ui.Context, in parser.Inline, sty
 			break
 		}
 		if token.Start > pos {
-			r.styledText(c, raw[pos:token.Start], style, false)
+			r.styledText(raw[pos:token.Start], st, false)
 		}
-		r.token(c, i, token, style)
+		r.token(i, token, st)
 		pos = token.End
 	}
 	if pos < in.End {
-		r.styledText(c, raw[pos:in.End], style, false)
+		r.styledText(raw[pos:in.End], st, false)
 	}
 }
 
-func (r *sourceMarkdownRenderer) token(c *ui.Context, index int, token segment.Token, style sourceInlineStyle) {
-	ink := style.color
-	if style.link {
-		ink = colorToken(c, "Accent")
+func (r *sourceMarkdownRenderer) token(index int, token segment.Token, st sourceInlineStyle) {
+	r.recordHit(token.Text, index, token.Word)
+	ink := st.color
+	if st.link {
+		ink = colorToken("Accent")
 	}
-	label := ui.Text(c, token.Text).FontSize(style.size).FontWeight(style.weight).TextColor(ink)
-	if style.italic {
-		label.Italic()
-	}
-	if style.strike {
-		label.Strikethrough()
-	}
-	if style.link {
-		label.Underline()
-	}
+	label := ui.Text(token.Text).Style(st.attrs()...)
 	if !token.Word || !r.view.interactive {
-		if r.view.interactive && r.state.sourceGapSelected(index) {
-			label.Underline().DecorationColor(colorToken(c, "Accent"))
+		if r.view.interactive {
+			label.Style(style.Dynamic(func() style.Attr {
+				if r.state.selectRev != nil {
+					_ = r.state.selectRev.Get()
+				}
+				if r.state.sourceGapSelected(index) {
+					return style.Of(style.Underline(true), style.DecorationColor(colorToken("Accent")))
+				}
+				return style.Attr{}
+			}))
 		}
 		return
 	}
-	label.Cursor(ui.CursorPointer)
+	label.Style(style.Cursor(style.CursorPointer))
 	r.state.observeSourceToken(label, index)
-	if label.Clicked() {
-		r.state.clickSourceToken(c, index)
-	}
-	r.state.highlightSourceWord(c, label, index, ink)
+	r.state.highlightSourceWord(label, index, ink)
 }
 
-func (r *sourceMarkdownRenderer) styledText(c *ui.Context, text string, style sourceInlineStyle, code bool) {
+func (r *sourceMarkdownRenderer) styledText(text string, st sourceInlineStyle, code bool) {
 	if text == "" {
 		return
 	}
-	ink := style.color
-	if style.link {
-		ink = colorToken(c, "Accent")
-	}
-	el := ui.Text(c, text).FontSize(style.size).FontWeight(style.weight).TextColor(ink)
-	if style.italic {
-		el.Italic()
-	}
-	if style.strike {
-		el.Strikethrough()
-	}
-	if style.link {
-		el.Underline()
-	}
+	r.recordHit(text, -1, false)
+	el := ui.Text(text).Style(st.attrs()...)
 	if code {
-		el.Font("Consolas")
+		el.Style(style.Font("Consolas"))
+	}
+}
+
+func (r *sourceMarkdownRenderer) recordHit(text string, index int, word bool) {
+	start := r.hitRunes
+	r.hitText.WriteString(text)
+	r.hitRunes += utf8.RuneCountInString(text)
+	if word && index >= 0 {
+		r.hitTokens[index] = [2]int{start, r.hitRunes}
 	}
 }
 
 // highlightSourceWord changes only the hovered or open lookup word's ink and
 // underline; it deliberately paints no background so inline text stays clean.
-func (s *sourceState) highlightSourceWord(c *ui.Context, label ui.Element, index int, ink ui.Color) {
-	hovered := label.Hovered()
-	active := s.selected[index]
-	if hovered || active {
-		ink = colorToken(c, "Accent")
-		label.Underline()
-	}
-	animation := ui.Animation{Duration: 140 * time.Millisecond, Ease: ui.EaseInOut}
-	label.TextColor(label.AnimateColor("word-ink", ink, animation))
+func (s *sourceState) highlightSourceWord(label ui.Element, index int, ink style.Color) {
+	label.Style(
+		style.TextColor(ink),
+		style.Hover(style.TextColor(colorToken("Accent")), style.Underline(true)),
+		style.Dynamic(func() style.Attr {
+			if s.selectRev != nil {
+				_ = s.selectRev.Get()
+			}
+			if s.selected[index] {
+				return style.Of(style.TextColor(colorToken("Accent")), style.Underline(true))
+			}
+			return style.TextColor(ink)
+		}),
+		ui.Animate(&ui.Transition{
+			Animation: ui.Animation{Duration: 140 * time.Millisecond, Ease: ui.EaseInOut},
+			Colors:    true,
+		}),
+	)
 }

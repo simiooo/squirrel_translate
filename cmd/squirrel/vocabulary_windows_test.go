@@ -6,6 +6,7 @@ import (
 	"math"
 	"testing"
 
+	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 	"github.com/simiooo/squirrel_translate/design"
 	"github.com/simiooo/squirrel_translate/internal/core"
@@ -57,7 +58,7 @@ func TestVocabularyListWidthRespondsAndNarrows(t *testing.T) {
 	if wide.W >= 240 || wide.W < metric("Layout/VocabularyListMinWidth") || wide.W > metric("Layout/VocabularyListWidth") {
 		t.Fatalf("1040px list width = %g, want a narrow responsive column", wide.W)
 	}
-	tt.SetSize(1400, 704)
+	tt.Resize(1400, 704)
 	wider, ok := tt.Find("词汇列表")
 	if !ok {
 		t.Fatal("vocabulary list missing at 1400px")
@@ -65,7 +66,7 @@ func TestVocabularyListWidthRespondsAndNarrows(t *testing.T) {
 	if wider.W <= wide.W || wider.W > metric("Layout/VocabularyListWidth") {
 		t.Fatalf("1400px list width = %g, want it to grow up to the maximum", wider.W)
 	}
-	tt.SetSize(760, 704)
+	tt.Resize(760, 704)
 	narrowest, ok := tt.Find("词汇列表")
 	if !ok {
 		t.Fatal("vocabulary list missing at 760px")
@@ -188,7 +189,7 @@ func TestVocabularyDetailUsesFloatingTintedPanel(t *testing.T) {
 		t.Fatalf("detail panel missing or too small: %+v", card)
 	}
 	got := tt.Image().At(int(card.X+card.W/2), int(card.Y+8))
-	want := ui.Hex(panelColor)
+	want := s.Hex(panelColor)
 	gr, gg, gb, _ := got.RGBA()
 	if gr != uint32(want.R)*257 || gg != uint32(want.G)*257 || gb != uint32(want.B)*257 {
 		t.Fatalf("detail panel fill = %v, want %s", got, panelColor)

@@ -12,6 +12,7 @@ import (
 	"time"
 
 	"github.com/egoist/mygo"
+	"github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 	"github.com/simiooo/squirrel_translate/internal/core"
 	"github.com/simiooo/squirrel_translate/internal/native"
@@ -23,7 +24,36 @@ type inputImage struct {
 	preview *ui.Bitmap
 }
 
-func (a *application) view(c *ui.Context) {
+func (a *application) view() {
+	initial := float32(1)
+	if a.navCollapsed {
+		initial = 0
+	}
+	a.navTarget = ui.NewSignal(initial)
+	navTarget := a.navTarget
+	a.navAnim = ui.AnimateTo(func() float32 { return navTarget.Get() }, ui.Animation{Duration: 180 * time.Millisecond, Ease: ui.EaseInOut})
+	navAnim := a.navAnim
+	a.studyProgress = ui.NewAnimated(a.studyProgressValue(), ui.Snappy)
+	rev := a.ensureRev()
+	ui.Dynamic(func() {
+		c := ui.Current()
+		_ = rev.Get()
+		_ = c.Size().Get()
+		_ = c.Theme()
+		_ = c.Preferences()
+		a.navProgress = navAnim.Get()
+		a.render()
+	})
+}
+
+func (a *application) ensureRev() *ui.Signal[int] {
+	if a.rev == nil {
+		a.rev = ui.NewSignal(0)
+	}
+	return a.rev
+}
+
+func (a *application) render() {
 	if a.shortcutRecording != "" && (a.tab != 3 || a.settingsTab != 2) {
 		a.endShortcutRecording()
 	}
@@ -34,184 +64,224 @@ func (a *application) view(c *ui.Context) {
 		a.navProgress = 1
 		a.navInitialized = true
 	}
-	t := minimalTheme(c)
-	ui.Column(c).Fill().Background(t.Background).Children(func() {
-		a.titleBar(c)
-		ui.Column(c).Grow(1).MinWidth(0).MinHeight(0).Children(func() {
+	t := minimalTheme()
+	ui.Column().Style(style.Width(style.Fill), style.Height(style.Fill), style.Background(t.Background)).Children(func() {
+		a.titleBar()
+		ui.Column().Style(style.Grow(1), style.MinWidth(0), style.MinHeight(0)).Children(func() {
 			switch a.tab {
 			case 0:
-				a.home(c)
+				a.home()
 			case 1:
-				a.vocabulary(c)
+				a.vocabulary()
 			case 2:
-				a.studyPage(c)
+				a.studyPage()
 			case 3:
-				a.settings(c)
+				a.settings()
 			}
 			if r := a.updates.release; r != nil && !(a.tab == 3 && a.settingsTab == 4) {
-				ui.Row(c).Padding(metric("Space/8"), uiSpacing.Main.InsetX, metric("Space/8"), a.contentInsetX(c)).Gap(metric("Space/8")).AlignItems(ui.Center).Children(func() {
-					ui.Text(c, fmt.Sprintf(tr("发现新版本 %s"), r.Version())).FontSize(metric("Type/Body"))
-					if textButton(c, tr("查看更新")).Clicked() {
+				ui.Row().Style(style.Padding(metric("Space/8"), uiSpacing.Main.InsetX, metric("Space/8"), a.contentInsetX()), style.Gap(metric("Space/8")), style.Align(style.Center)).Children(func() {
+					ui.Textf(tr("发现新版本 %s"), r.Version()).Style(style.FontSize(metric("Type/Body")))
+					textButton(tr("查看更新")).OnClick(func() {
 						a.showUpdates()
-					}
+						a.bump()
+					})
 				})
 			}
 			if a.status != "" {
-				ui.Text(c, a.status).Label(tr("应用状态")).FontSize(metric("Type/Body")).TextColor(statusColor(c, a.status)).
-					Padding(metric("Space/8"), uiSpacing.Main.InsetX, metric("Space/8"), a.contentInsetX(c)).MaxHeight(metric("Layout/UpdateBannerMaxHeight")).Selectable()
+				ui.Text(a.status).Label(tr("应用状态")).Style(style.FontSize(metric("Type/Body")), style.TextColor(statusColor(a.status)), style.Padding(metric("Space/8"), uiSpacing.Main.InsetX, metric("Space/8"), a.contentInsetX()), style.MaxHeight(metric("Layout/UpdateBannerMaxHeight"))).Selectable()
 			}
 		})
-		ui.Overlay(c, func() { a.floatingNavigation(c) })
+		ui.Overlay(func() { a.floatingNavigation() })
 	})
 }
 
-func (a *application) contentInsetX(_ *ui.Context) float32 {
+func (a *application) contentInsetX() float32 {
 	navWidth := 2*metric("Space/4") + uiSpacing.Controls.IconButtonSize
 	expanded := metric("Space/8") + navWidth + metric("Space/12")
 	return uiSpacing.Main.InsetX + (expanded-uiSpacing.Main.InsetX)*a.navProgress
 }
 
-func statusColor(c *ui.Context, text string) ui.Color {
+func statusColor(text string) style.Color {
 	if strings.Contains(text, "失败") || strings.Contains(text, "错误") || strings.Contains(strings.ToLower(text), "failed") || strings.Contains(text, "Could not") {
-		return colorToken(c, "Danger")
+		return colorToken("Danger")
 	}
 	if strings.Contains(text, "成功") || strings.HasPrefix(text, "已") || strings.Contains(text, "已保存") || strings.Contains(text, "saved") || strings.HasPrefix(text, "Connected") {
-		return colorToken(c, "Success")
+		return colorToken("Success")
 	}
-	return colorToken(c, "Secondary")
+	return colorToken("Secondary")
 }
 
-func (a *application) titleBar(c *ui.Context) {
-	ui.Row(c).Height(metric("Layout/TitleBarHeight")).Shrink(0).Padding(metric("Space/4"), metric("Space/8")).Gap(metric("Space/4")).AlignItems(ui.Center).Children(func() {
+func (a *application) titleBar() {
+	ui.Row().Style(style.Height(metric("Layout/TitleBarHeight")), style.NoShrink(true), style.Padding(metric("Space/4"), metric("Space/8")), style.Gap(metric("Space/4")), style.Align(style.Center)).Children(func() {
 		navLabel := tr("展开导航")
 		if !a.navCollapsed {
 			navLabel = tr("收起导航")
 		}
-		if iconButton(c, "panel-left", navLabel).Clicked() {
+		iconButton("panel-left", navLabel).OnClick(func() {
 			a.navCollapsed = !a.navCollapsed
-		}
-		if iconButton(c, "settings", tr("设置")).Clicked() {
+			if a.navTarget != nil {
+				target := float32(1)
+				if a.navCollapsed {
+					target = 0
+				}
+				a.navTarget.Set(target)
+			}
+			a.bump()
+		})
+		iconButton("settings", tr("设置")).OnClick(func() {
 			a.tab = 3
 			if a.settingsTab == 0 {
 				a.resetModelSettings()
 			}
 			a.status = ""
-		}
-		ui.Row(c).Grow(1).Height(uiSpacing.Controls.IconButtonSize).AlignItems(ui.Center).Gap(metric("Space/8")).DragWindow().Label(tr("窗口拖动区")).ContextMenu(func(m *ui.Menu) {
-			if m.Item(tr("最小化")).Chosen() && a.window != nil {
+			a.bump()
+		})
+		ui.Row().Style(style.Grow(1), style.Height(uiSpacing.Controls.IconButtonSize), style.Align(style.Center), style.Gap(metric("Space/8"))).DragWindow().Label(tr("窗口拖动区")).ContextMenu(func(m *ui.Menu) {
+			m.Item(tr("最小化")).OnClick(func() {
+				if a.window != nil {
+					a.window.Minimize()
+				}
+			})
+			m.Item(tr("最大化 / 还原")).OnClick(func() {
+				if a.window != nil {
+					a.window.ToggleMaximize()
+					a.bump()
+				}
+			})
+			m.Separator()
+			m.Item(tr("隐藏到托盘")).OnClick(func() {
+				if a.window != nil {
+					a.window.Close()
+				}
+			})
+		})
+		iconButton("minus", tr("最小化")).OnClick(func() {
+			if a.window != nil {
 				a.window.Minimize()
 			}
-			if m.Item(tr("最大化 / 还原")).Chosen() && a.window != nil {
-				a.window.ToggleMaximize()
-			}
-			m.Separator()
-			if m.Item(tr("隐藏到托盘")).Chosen() && a.window != nil {
-				a.window.Close()
-			}
 		})
-		if iconButton(c, "minus", tr("最小化")).Clicked() && a.window != nil {
-			a.window.Minimize()
-		}
 		icon := "maximize"
 		if a.window != nil && a.window.IsMaximized() {
 			icon = "restore"
 		}
-		if iconButton(c, icon, tr("最大化或还原")).Clicked() && a.window != nil {
-			a.window.ToggleMaximize()
-		}
-		if iconButton(c, "close", tr("隐藏到托盘")).Clicked() && a.window != nil {
-			a.window.Close()
-		}
+		iconButton(icon, tr("最大化或还原")).OnClick(func() {
+			if a.window != nil {
+				a.window.ToggleMaximize()
+				a.bump()
+			}
+		})
+		iconButton("close", tr("隐藏到托盘")).OnClick(func() {
+			if a.window != nil {
+				a.window.Close()
+			}
+		})
 	})
 }
 
-func (a *application) floatingNavigation(c *ui.Context) {
-	t := minimalTheme(c)
+func (a *application) floatingNavigation() {
+	t := minimalTheme()
 	size := uiSpacing.Controls.IconButtonSize
 	fullWidth := 2*metric("Space/4") + size
-	nav := ui.Column(c).Absolute().Left(metric("Space/8")).Top(metric("Layout/TitleBarHeight") + metric("Space/8")).MinWidth(0).Clip().Label(tr("悬浮导航"))
-	target := float32(1)
-	if a.navCollapsed {
-		target = 0
-	}
-	progress := nav.AnimateTo("navigation", target, ui.Animation{Duration: 180 * time.Millisecond, Ease: ui.EaseInOut})
-	a.navProgress = progress
-	nav.Width(fullWidth*progress).Translate(-(1-progress)*fullWidth, 0).Opacity(progress).
-		Padding(metric("Space/4")).Gap(uiSpacing.Main.NavGap).AlignItems(ui.Center).
-		Radius(metric("Radius/Card")).Background(t.Surface.Alpha(.96)).Shadow(0, 4, 16, 0, colorToken(c, "Shadow").Alpha(.10)).Children(func() {
+	progress := a.navProgress
+	nav := ui.Column().Style(
+		style.Position(style.Absolute),
+		style.Left(metric("Space/8")),
+		style.Top(metric("Layout/TitleBarHeight")+metric("Space/8")),
+		style.MinWidth(0),
+		style.Overflow(style.Clip),
+		style.Width(fullWidth*progress),
+		style.Translate(-(1-progress)*fullWidth, 0),
+		style.Opacity(progress),
+		style.Padding(metric("Space/4")),
+		style.Gap(uiSpacing.Main.NavGap),
+		style.Align(style.Center),
+		style.Radius(metric("Radius/Card")),
+		style.Background(t.Surface.Alpha(.96)),
+		style.Shadow(style.BoxShadow{Y: 4, Blur: 16, Color: colorToken("Shadow").Alpha(.10)}),
+	).Label(tr("悬浮导航"))
+	nav.Children(func() {
 		for i, label := range []string{tr("翻译"), tr("词汇表"), tr("学习")} {
 			icon := []string{"translate", "book", "graduation-cap"}[i]
-			b := ui.ButtonBase(c).Label(tr("导航：")+label).Tooltip(tr(label)).Size(size, size).Radius(metric("Radius/Control"))
-			color := actionAppearance(c, b, neutralAction)
+			b := ui.ButtonBase().Label(tr("导航：")+label).Tooltip(tr(label)).Style(style.Width(size), style.Height(size), style.Radius(metric("Radius/Control")))
+			color := actionAppearance(b, neutralAction)
 			if a.tab == i {
-				color = c.Theme().Accent
+				color = style.Palette.Accent
 			}
 			b.DrawOver(func(p *ui.Painter, r ui.Rect) { drawIcon(p, r, icon, color) })
-			if b.Clicked() {
-				a.tab = i
-				if i == 2 {
+			tabIndex := i
+			b.OnClick(func() {
+				a.tab = tabIndex
+				if tabIndex == 2 {
 					a.reviewDirty = true
 				}
 				a.status = ""
-			}
+				a.bump()
+			})
 		}
 	})
 }
 
-func pageHeading(c *ui.Context, title string, actions func()) {
-	ui.Row(c).MinHeight(metric("Control/Height")).AlignItems(ui.Center).Gap(metric("Space/4")).Children(func() {
-		ui.Text(c, tr(title)).FontSize(metric("Type/Title")).Bold()
-		ui.Spacer(c)
+func pageHeading(title string, actions func()) {
+	ui.Row().Style(style.MinHeight(metric("Control/Height")), style.Align(style.Center), style.Gap(metric("Space/4"))).Children(func() {
+		ui.Text(tr(title)).Style(style.FontSize(metric("Type/Title")), style.FontWeight(style.Bold))
+		ui.Spacer()
 		if actions != nil {
 			actions()
 		}
 	})
 }
 
-func (a *application) home(c *ui.Context) {
-	width, _ := c.Size()
-	available := width - a.contentInsetX(c) - uiSpacing.Main.InsetX
+func (a *application) home() {
+	c := ui.Current()
+	width := c.Size().Peek().Width
+	available := width - a.contentInsetX() - uiSpacing.Main.InsetX
 	cardWidth := available
 	if available >= metric("Layout/PaneBreakpoint") {
 		cardWidth = (available - uiSpacing.Main.HeaderGap) / 2
 	}
-	ui.Column(c).Grow(1).MinHeight(0).Padding(uiSpacing.Main.InsetY, uiSpacing.Main.InsetX, uiSpacing.Main.InsetY, a.contentInsetX(c)).Children(func() {
+	ui.Column().Style(style.Grow(1), style.MinHeight(0), style.Padding(uiSpacing.Main.InsetY, uiSpacing.Main.InsetX, uiSpacing.Main.InsetY, a.contentInsetX())).Children(func() {
 		var panes ui.Element
 		if available < metric("Layout/PaneBreakpoint") {
-			panes = ui.Column(c).Grow(1).MinHeight(0).Gap(uiSpacing.Main.HeaderGap)
+			panes = ui.Column().Style(style.Grow(1), style.MinHeight(0), style.Gap(uiSpacing.Main.HeaderGap))
 		} else {
-			panes = ui.Row(c).Grow(1).MinHeight(0).Gap(uiSpacing.Main.HeaderGap).AlignItems(ui.Stretch)
+			panes = ui.Row().Style(style.Grow(1), style.MinHeight(0), style.Gap(uiSpacing.Main.HeaderGap), style.Align(style.Stretch))
 		}
 		panes.Children(func() {
-			ui.Column(c).Grow(1).Basis(0).MinWidth(0).MinHeight(0).Radius(metric("Radius/Card")).Background(c.Theme().Surface).Clip().Label(tr("翻译输入卡片")).Children(func() {
-				a.translationInput(c, cardWidth)
+			ui.Column().Style(style.Grow(1), style.Basis(0), style.MinWidth(0), style.MinHeight(0), style.Radius(metric("Radius/Card")), style.Background(style.Palette.Surface), style.Overflow(style.Clip)).Label(tr("翻译输入卡片")).Children(func() {
+				a.translationInput(cardWidth)
 			})
-			ui.Column(c).Grow(1).Basis(0).MinWidth(0).MinHeight(0).Radius(metric("Radius/Card")).Background(colorToken(c, "Panel")).Clip().Label(tr("译文卡片")).Children(func() {
-				ui.Row(c).Absolute().Top(workspaceHeaderTop()).Right(workspaceSideInset()).Gap(metric("Space/4")).AlignItems(ui.Center).Children(func() {
+			ui.Column().Style(style.Grow(1), style.Basis(0), style.MinWidth(0), style.MinHeight(0), style.Radius(metric("Radius/Card")), style.Background(colorToken("Panel")), style.Overflow(style.Clip)).Label(tr("译文卡片")).Children(func() {
+				ui.Row().Style(style.Position(style.Absolute), style.Top(workspaceHeaderTop()), style.Right(workspaceSideInset()), style.Gap(metric("Space/4")), style.Align(style.Center)).Children(func() {
 					label := core.Target(a.input, a.target, a.cfg)
 					if a.workspace != nil && a.workspace.target != "" {
 						label = a.workspace.target // The displayed result owns its language snapshot.
 					}
-					if targetLanguageSelect(c, &a.target, label).Changed() && a.workspace != nil {
-						a.startWorkspace()
-					}
-					if a.workspace != nil && iconButton(c, "refresh", tr("重新翻译")).Clicked() {
-						a.startWorkspace()
+					targetLanguageSelect(&a.target, label).OnChange(func() {
+						if a.workspace != nil {
+							a.startWorkspace()
+						}
+						a.bump()
+					})
+					if a.workspace != nil {
+						iconButton("refresh", tr("重新翻译")).OnClick(func() {
+							a.startWorkspace()
+							a.bump()
+						})
 					}
 				})
 				if a.workspace == nil {
-					ui.Column(c).Grow(1).AlignItems(ui.Center).Justify(ui.Center).Gap(metric("Space/8")).Children(func() {
-						ui.Box(c).Size(metric("Space/32"), metric("Space/32")).Draw(func(p *ui.Painter, r ui.Rect) {
-							drawIcon(p, r, "globe", colorToken(c, "Muted"))
+					ui.Column().Style(style.Grow(1), style.Align(style.Center), style.Justify(style.Center), style.Gap(metric("Space/8"))).Children(func() {
+						ui.Box().Style(style.Width(metric("Space/32")), style.Height(metric("Space/32"))).Draw(func(p *ui.Painter, r ui.Rect) {
+							drawIcon(p, r, "globe", colorToken("Muted"))
 						})
-						ui.Text(c, tr("译文")).FontSize(metric("Type/Reading")).TextColor(colorToken(c, "Muted"))
+						ui.Text(tr("译文")).Style(style.FontSize(metric("Type/Reading")), style.TextColor(colorToken("Muted")))
 					})
 				} else {
 					a.workspace.availableWidth = available
 					if available >= metric("Layout/PaneBreakpoint") {
 						a.workspace.availableWidth = (available - uiSpacing.Main.HeaderGap) / 2
 					}
-					a.workspace.view(c)
+					a.workspace.view()
 				}
 			})
 		})
@@ -233,93 +303,106 @@ func (a *application) inputPlaceholder() string {
 	return strings.Join(parts, "\n")
 }
 
-func (a *application) translationInput(c *ui.Context, cardWidth float32) {
-	t := minimalTheme(c)
+func (a *application) translationInput(cardWidth float32) {
+	t := minimalTheme()
 	// The input and result share one header row, text inset and action footer.
 	// Keeping the three measures in one place prevents the two columns from
 	// drifting apart as the surrounding spacing theme changes.
-	root := ui.Box(c).Grow(1).MinHeight(metric("Layout/ComposerMinHeight")).Radius(t.Radius).Background(ui.Transparent)
-	if files := root.DroppedFiles(); len(files) > 0 {
+	root := ui.Box().Style(style.Grow(1), style.MinHeight(metric("Layout/ComposerMinHeight")), style.Radius(t.Radius), style.Background(style.Transparent))
+	dragOver := ui.NewSignal(false)
+	root.OnFileDrop(func(files []string) {
 		a.loadInputImageFiles(files)
-	}
-	dragOver := root.FileDragOver()
+	})
+	root.OnFileDragOver(func(over bool) {
+		dragOver.Set(over)
+	})
 	root.Children(func() {
 		hasImages := len(a.inputImages) > 0
 		top := workspaceContentTop()
 		if hasImages {
 			top = workspaceHeaderTop() + metric("Layout/InputImageSize") + metric("Space/12")
 		}
-		input := textArea(c, &a.input, a.inputPlaceholder()).Fill().
-			Padding(top, workspaceSideInset(), workspaceFooterHeight(), workspaceSideInset()).
-			FontSize(metric("Type/Reading")).Label(tr("待翻译文本"))
-		if dragOver {
-			input.Background(t.SurfaceHover)
-		}
-		input.OnTextKey(func(k ui.TextKey) bool {
+		inputField := textArea(&a.input, a.inputPlaceholder())
+		inputField.OnTextKey(func(k ui.TextKey) bool {
 			if k.Key == ui.KeyV && k.Mods == ui.Ctrl {
 				return a.pasteInputImage(false)
 			}
 			return false
 		})
-		if input.Changed() && len(a.inputImages) > 0 && core.HasText(a.input) {
-			a.clearInputImages()
-		}
+		input := inputField.Style(
+			style.Width(style.Fill), style.Height(style.Fill),
+			style.Padding(top, workspaceSideInset(), workspaceFooterHeight(), workspaceSideInset()),
+			style.FontSize(metric("Type/Reading")),
+			style.Dynamic(func() style.Attr {
+				if dragOver.Get() {
+					return style.Background(t.SurfaceHover)
+				}
+				return style.Background(t.Background)
+			}),
+		).Label(tr("待翻译文本"))
+		input.OnChange(func() {
+			if len(a.inputImages) > 0 && core.HasText(a.input) {
+				a.clearInputImages()
+			}
+			a.bump()
+		})
 		if hasImages {
 			stripWidth := max(1, cardWidth-2*workspaceSideInset()-uiSpacing.Controls.IconButtonSize-metric("Space/8"))
 			images := a.inputImages
-			remove := -1
-			ui.ScrollHorizontal(c).Absolute().Left(workspaceSideInset()).Top(workspaceHeaderTop()).
-				Width(stripWidth).Height(metric("Layout/InputImageSize")).Gap(metric("Space/8")).Children(func() {
+			ui.ScrollView().Style(style.Direction(style.Horizontal), style.Overflow(style.ScrollX), style.Position(style.Absolute), style.Left(workspaceSideInset()), style.Top(workspaceHeaderTop()), style.Width(stripWidth), style.Height(metric("Layout/InputImageSize")), style.Gap(metric("Space/8"))).Children(func() {
 				for i, image := range images {
-					if a.inputImageThumb(c, i, image) {
-						remove = i
-					}
+					a.inputImageThumb(i, image)
 				}
 			})
-			if remove >= 0 {
-				a.removeInputImage(remove)
-			}
 		}
-		if iconButton(c, "hand", tr("清空")).Absolute().Top(workspaceHeaderTop()).Right(workspaceSideInset()).Disabled(!core.HasText(a.input) && len(a.inputImages) == 0).Clicked() {
+		iconButton("hand", tr("清空")).Style(style.Position(style.Absolute), style.Top(workspaceHeaderTop()), style.Right(workspaceSideInset())).Disabled(!core.HasText(a.input) && len(a.inputImages) == 0).OnClick(func() {
 			a.input = ""
 			a.clearInputImages()
-		}
-		ui.Row(c).Absolute().Right(workspaceSideInset()).Bottom(workspaceFooterBottom()).Gap(metric("Space/8")).AlignItems(ui.Center).Children(func() {
-			if iconButton(c, "image", tr("选择图片")).Clicked() {
+			a.bump()
+		})
+		ui.Row().Style(style.Position(style.Absolute), style.Right(workspaceSideInset()), style.Bottom(workspaceFooterBottom()), style.Gap(metric("Space/8")), style.Align(style.Center)).Children(func() {
+			iconButton("image", tr("选择图片")).OnClick(func() {
 				a.openInputImageDialog()
-			}
-			if primaryIconButton(c, "arrow", tr("开始翻译")).Disabled(!core.HasText(a.input) && len(a.inputImages) == 0).Clicked() {
+			})
+			primaryIconButton("arrow", tr("开始翻译")).Disabled(!core.HasText(a.input) && len(a.inputImages) == 0).OnClick(func() {
 				a.startWorkspace()
-			}
+				a.bump()
+			})
 		})
 	})
 }
 
-func (a *application) inputImageThumb(c *ui.Context, index int, image inputImage) bool {
+func (a *application) inputImageThumb(index int, image inputImage) {
 	thumb := metric("Layout/InputImageSize")
-	removed := false
-	item := ui.Box(c).Size(thumb, thumb).Radius(metric("Radius/Card")).Clip().
+	hovered := ui.NewSignal(false)
+	item := ui.Box().Style(style.Width(thumb), style.Height(thumb), style.Radius(metric("Radius/Card")), style.Overflow(style.Clip)).
 		Label(tr("图片") + " " + fmt.Sprint(index+1))
-	item.Children(func() {
-		ui.Image(c, image.preview).Fill().Fit(ui.Cover)
-		if !item.Hovered() {
-			return
-		}
-		remove := ui.ButtonBase(c).Label(tr("移除图片")).Tooltip(tr("移除图片")).
-			Size(18, 18).Radius(9).Background(colorToken(c, "Panel").Alpha(.94))
-		color := colorToken(c, "Text")
-		if remove.Pressed() {
-			remove.Background(colorToken(c, "Pressed"))
-		} else if remove.Hovered() || remove.FocusVisible() {
-			remove.Background(colorToken(c, "Hover"))
-		}
-		remove.DrawOver(func(p *ui.Painter, r ui.Rect) { drawIcon(p, r, "close", color) })
-		remove.Absolute().Top(2).Right(2)
-		if remove.Clicked() {
-			removed = true
-		}
+	item.OnHover(func(inside bool) {
+		hovered.Set(inside)
 	})
-	return removed
+	item.Children(func() {
+		ui.Image(image.preview).Fit(ui.Cover).Style(style.Width(style.Fill), style.Height(style.Fill))
+		ui.Dynamic(func() {
+			if !hovered.Get() {
+				return
+			}
+			remove := ui.ButtonBase().Label(tr("移除图片")).Tooltip(tr("移除图片")).
+				Style(
+					style.Width(18), style.Height(18), style.Radius(9),
+					style.Position(style.Absolute), style.Top(2), style.Right(2),
+					style.Background(colorToken("Panel").Alpha(.94)),
+					style.Hover(style.Background(colorToken("Hover"))),
+					style.Pressed(style.Background(colorToken("Pressed"))),
+					style.FocusVisible(style.Background(colorToken("Hover"))),
+				)
+			color := colorToken("Text")
+			remove.DrawOver(func(p *ui.Painter, r ui.Rect) { drawIcon(p, r, "close", color) })
+			remove.OnClick(func() {
+				a.removeInputImage(index)
+				a.bump()
+			})
+		})
+	})
 }
 
 // Shared geometry for the embedded translation workspace. Header, content and
@@ -334,8 +417,8 @@ func workspaceFooterHeight() float32 {
 	return uiSpacing.Translation.FooterY + uiSpacing.Controls.IconButtonSize + workspaceFooterBottom()
 }
 
-func targetLanguageSelect(c *ui.Context, value *string, label string) ui.Element {
-	return iconSelect(c, value, core.Languages, "globe", tr("目标语言"), tr("目标语言")+": "+tr(label))
+func targetLanguageSelect(value *string, label string) ui.Element {
+	return iconSelect(value, core.Languages, "globe", tr("目标语言"), tr("目标语言")+": "+tr(label))
 }
 
 func (a *application) pasteInputImage(notify bool) bool {
@@ -343,11 +426,13 @@ func (a *application) pasteInputImage(notify bool) bool {
 	if len(data) == 0 {
 		if notify {
 			a.status = tr("剪贴板中没有图片")
+			a.bump()
 		}
 		return false
 	}
 	if err := a.addInputImage(data); err != nil {
 		a.status = err.Error()
+		a.bump()
 		return true
 	}
 	return true
@@ -393,6 +478,7 @@ func (a *application) loadInputImageFiles(paths []string) {
 	} else {
 		a.status = tr("请选择有效的图片文件")
 	}
+	a.bump()
 }
 
 func (a *application) addInputImage(data []byte) error {
@@ -407,6 +493,7 @@ func (a *application) addInputImage(data []byte) error {
 	a.input = ""
 	a.inputImages = append(a.inputImages, inputImage{png: pngBytes, preview: preview})
 	a.status = ""
+	a.bump()
 	return nil
 }
 
@@ -417,11 +504,13 @@ func (a *application) removeInputImage(index int) {
 	a.inputImages = append(a.inputImages[:index], a.inputImages[index+1:]...)
 	a.stopWorkspace()
 	a.status = ""
+	a.bump()
 }
 
 func (a *application) clearInputImages() {
 	a.inputImages = nil
 	a.stopWorkspace()
+	a.bump()
 }
 
 func (a *application) stopWorkspace() {
@@ -433,6 +522,7 @@ func (a *application) stopWorkspace() {
 	a.workspace.cancel()
 	a.workspace.sourceHover.release()
 	a.workspace = nil
+	a.bump()
 }
 
 const (

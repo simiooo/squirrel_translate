@@ -3,6 +3,7 @@
 package main
 
 import (
+	"github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 	"github.com/egoist/mygo/ui/markdown"
 	"github.com/simiooo/squirrel_translate/internal/core"
@@ -22,7 +23,7 @@ func TestTranslationActionsStayInsideSmallWindow(t *testing.T) {
 	s := &translation{mode: "word", modeChoice: "单词 / 短语", targetChoice: "自动", target: "简体中文", done: true, demo: true, includeContext: true, selection: core.Selection{Text: "bank"}, dictionary: &core.Dictionary{Word: "bank", Lemma: "bank", SourceLanguage: "en", Senses: []core.Sense{{PartOfSpeech: "noun · 名词", Meaning: "银行；河岸", Examples: []core.Example{{Text: "I went to the bank.", Translation: "我去了银行。"}}}}}}
 	tt := ui.NewTester(s.view, 520, 600)
 	for _, size := range [][2]int{{520, 600}, {360, 260}} {
-		tt.SetSize(size[0], size[1])
+		tt.Resize(float32(size[0]), float32(size[1]))
 		for _, label := range []string{"复制", "加入词汇表", "重新翻译", "目标语言", "置顶", "关闭"} {
 			r, ok := tt.Find(label)
 			if !ok {
@@ -33,7 +34,7 @@ func TestTranslationActionsStayInsideSmallWindow(t *testing.T) {
 			}
 		}
 	}
-	tt.SetSize(520, 600)
+	tt.Resize(520, 600)
 	if path := os.Getenv("SQUIRREL_UI_PREVIEW"); path != "" {
 		f, e := os.Create(path)
 		if e != nil {
@@ -68,19 +69,20 @@ func TestLongTranslationKeepsActionsFixedAndPreservesReadingPosition(t *testing.
 		md: markdown.Options{ShareSelection: true, Reveal: &markdown.Reveal{Unit: markdown.AtOnce, Fade: -1}}, cancel: func() {}}
 	tt := ui.NewTester(s.view, 360, 260)
 	before, ok := tt.Find("复制")
-	if !ok || before.Y+before.H > 260 || s.body.AtEnd() {
+	if !ok || before.Y+before.H > 260 || s.atEnd() {
 		t.Fatal("long result overflowed footer or did not start at the top")
 	}
 	first, ok := tt.Find("首段译文开头。")
 	if !ok || first.W <= 0 || first.H <= 0 {
 		t.Fatalf("result began above the visible area: %+v", first)
 	}
-	tt.Scroll(180, 140, 0, -160)
+	tt.Scroll(ui.Point{X: 180, Y: 140}, 0, -160)
 	readBefore, ok := tt.Find("这是一段需要滚动阅读的译文。")
-	if !ok || readBefore.W <= 0 || s.body.AtEnd() {
+	if !ok || readBefore.W <= 0 || s.atEnd() {
 		t.Fatal("user could not scroll away from the top")
 	}
 	s.text += "\n\n新生成的一段译文。"
+	s.bump()
 	tt.Frame()
 	after, _ := tt.Find("复制")
 	readAfter, ok := tt.Find("这是一段需要滚动阅读的译文。")
@@ -113,7 +115,7 @@ func TestTranslationResultAfterThinkingStartsAtTop(t *testing.T) {
 			if !ok || first.W <= 0 || first.H <= 0 || first.Y < 0 {
 				t.Fatalf("result was displaced after thinking: %+v (found=%v)", first, ok)
 			}
-			if s.body.AtEnd() {
+			if s.atEnd() {
 				t.Fatal("result list stayed scrolled to the end after thinking")
 			}
 		})
@@ -126,11 +128,13 @@ func TestThinkingLatestRowAndFadeDoNotRestartForEveryToken(t *testing.T) {
 	appeared := s.loading.appeared
 	tt.Advance(90 * time.Millisecond)
 	s.reasoning += "继续输出"
+	s.bump()
 	tt.Frame()
 	if s.loading.text != "上一行\n最新内容继续输出" || s.loading.appeared != appeared || !s.loading.slid.IsZero() {
 		t.Fatal("same-row token restarted the reveal or moved rows")
 	}
 	s.reasoning += "\n\n**新的一行**"
+	s.bump()
 	tt.Frame()
 	if s.loading.text != "上一行\n最新内容继续输出\n新的一行" || s.loading.appeared != appeared || !s.loading.slid.After(appeared) {
 		t.Fatal("a new row did not slide in continuously")
@@ -147,6 +151,7 @@ func TestThinkingLatestRowAndFadeDoNotRestartForEveryToken(t *testing.T) {
 		}
 	}
 	s.reasoning = strings.Repeat("Mixed 中文 text with 👩‍💻 and é. ", 100) + "最新内容"
+	s.bump()
 	tt.Frame()
 	tt.Advance(thoughtFade)
 	after := tt.Image()
@@ -209,6 +214,7 @@ func TestCollectionClickPersistsWordAndPhraseAndReportsState(t *testing.T) {
 				t.Fatal("saved while generating")
 			}
 			s.done = true
+			s.bump()
 			tt.Frame()
 			if err := tt.Click("加入词汇表"); err != nil {
 				t.Fatal(err)
@@ -225,6 +231,7 @@ func TestCollectionClickPersistsWordAndPhraseAndReportsState(t *testing.T) {
 				t.Fatalf("saved entry did not survive reopening: %+v %v", entries, err)
 			}
 			s.note = "updated note"
+			s.bump()
 			tt.Frame()
 			if err := tt.Click("加入词汇表"); err != nil {
 				t.Fatal(err)
@@ -262,6 +269,7 @@ func TestCollectionFailureCanBeRetriedAndSentenceHasNoButton(t *testing.T) {
 		t.Fatal("save did not recover on retry")
 	}
 	s.mode = "sentence"
+	s.bump()
 	tt.Frame()
 	if _, found := tt.Find("加入词汇表"); found {
 		t.Fatal("sentence incorrectly exposes collection")
@@ -285,14 +293,6 @@ func TestTranslationOmitsNoteEditorAndPreservesExistingNote(t *testing.T) {
 	}
 }
 
-func TestMarkdownWithLineBreaks(t *testing.T) {
-	in := "第一行\n第二行\n\n```go\na := 1\nb := 2\n```\n末行\n结尾"
-	want := "第一行  \n第二行  \n\n```go\na := 1\nb := 2\n```\n末行  \n结尾"
-	if got := markdownWithLineBreaks(in); got != want {
-		t.Fatalf("line-break conversion = %q, want %q", got, want)
-	}
-}
-
 func TestTranslationRendersLongTextLineBreaks(t *testing.T) {
 	s := &translation{mode: "sentence", targetChoice: "自动", target: "简体中文", done: true,
 		text: "第一行内容\n第二行内容\n第三行内容", cancel: func() {},
@@ -302,5 +302,37 @@ func TestTranslationRendersLongTextLineBreaks(t *testing.T) {
 	rowH := metric("Type/Reading") * uiSpacing.Translation.BodyLineHeight
 	if !ok || r.H <= 2.5*rowH {
 		t.Fatalf("single newlines were collapsed instead of rendered as lines: %+v (found=%v)", r, ok)
+	}
+}
+
+func TestTranslationPopupFollowsSystemThemeChange(t *testing.T) {
+	old := appearance
+	appearance = "跟随系统"
+	defer func() { appearance = old }()
+	s := &translation{
+		mode: "word", targetChoice: "自动", target: "简体中文", done: true, cancel: func() {},
+		selection:  core.Selection{Text: "bank"},
+		dictionary: &core.Dictionary{Word: "bank", Lemma: "bank", SourceLanguage: "en", Senses: []core.Sense{{PartOfSpeech: "noun", Meaning: "银行"}}},
+	}
+	tt := ui.NewTester(s.view, 520, 360)
+	lightTheme, err := cachedAppTheme(false, false)
+	if err != nil {
+		t.Fatal(err)
+	}
+	darkTheme, err := cachedAppTheme(true, false)
+	if err != nil {
+		t.Fatal(err)
+	}
+	light, dark := lightTheme.color("Surface"), darkTheme.color("Surface")
+	matches := func(c color.Color, want style.Color) bool {
+		r, g, b, _ := c.RGBA()
+		return r>>8 == uint32(want.R) && g>>8 == uint32(want.G) && b>>8 == uint32(want.B)
+	}
+	if got := tt.Image().At(2, 180); !matches(got, light) {
+		t.Fatalf("light popup background = %v, want %v", got, light)
+	}
+	tt.SetDark(true)
+	if got := tt.Image().At(2, 180); !matches(got, dark) {
+		t.Fatalf("dark popup background = %v, want %v", got, dark)
 	}
 }

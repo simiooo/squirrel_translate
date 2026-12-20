@@ -58,11 +58,11 @@ func nativeTranslationFocusProbe() error {
 	}
 	mygo.App.OnWindowAllClosed(func() {})
 	mygo.App.WhenReady(func() {
-		source = mygo.NewWindow(mygo.WindowOptions{Title: "Squirrel focus test source", Width: 420, Height: 240, Hidden: true, Content: ui.View(func(c *ui.Context) {
-			ui.Text(c, "Focus verification source")
-			if ui.Button(c, "Open translation").Clicked() {
+		source = mygo.NewWindow(mygo.WindowOptions{Title: "Squirrel focus test source", Width: 420, Height: 240, Hidden: true, Content: ui.View(func() {
+			ui.Text("Focus verification source")
+			ui.Button("Open translation").OnClick(func() {
 				open()
-			}
+			})
 		})})
 		other = mygo.NewWindow(mygo.WindowOptions{Title: "Squirrel focus test other", Width: 300, Height: 200, Hidden: true})
 		a.window = source

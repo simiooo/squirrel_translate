@@ -3,11 +3,11 @@
 package main
 
 import (
-	"fmt"
 	"image"
 	"math"
 
 	"github.com/egoist/mygo"
+	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 	"github.com/simiooo/squirrel_translate/internal/core"
 	"github.com/simiooo/squirrel_translate/internal/native"
@@ -29,8 +29,20 @@ type screenshotOverlay struct {
 	curX      float32
 	curY      float32
 
+	rev    *ui.Signal[int]
 	closed bool
 	unsub  []func()
+}
+
+func (ov *screenshotOverlay) bump() {
+	if ov == nil {
+		return
+	}
+	if ov.rev == nil {
+		ov.rev = ui.NewSignal(0)
+		return
+	}
+	ov.rev.Update(func(n int) int { return n + 1 })
 }
 
 func (a *application) startScreenshot() {
@@ -44,7 +56,9 @@ func (a *application) startScreenshot() {
 	if err != nil {
 		a.status = err.Error()
 		if a.window != nil {
-			a.window.Invalidate()
+			a.window.Update(func() { a.bump() })
+		} else {
+			a.bump()
 		}
 		return
 	}
@@ -138,53 +152,70 @@ func (ov *screenshotOverlay) commit(viewW, viewH float32) {
 	app.openScreenshotTranslation(pngBytes, contextPNG, clamped)
 }
 
-func (ov *screenshotOverlay) view(c *ui.Context) {
-	t := minimalTheme(c)
-	viewW, viewH := c.Size()
-	root := ui.Box(c).Fill().Focusable().AutoFocus().Cursor(ui.CursorCrosshair)
-	if root.Shortcut(0, ui.KeyEscape) {
-		ov.close()
-		return
+func (ov *screenshotOverlay) view() {
+	c := ui.Current()
+	if ov.rev == nil {
+		ov.rev = ui.NewSignal(0)
 	}
-	root.HandleInput(func(ev ui.InputEvent) bool {
+	rev := ov.rev
+	// Keep the pointer target mounted across selection updates so a drag keeps
+	// receiving moves after the visual subtree is rebuilt.
+	root := ui.Box().Style(s.Width(s.Fill), s.Height(s.Fill), s.Cursor(s.CursorCrosshair)).Focusable().AutoFocus()
+	ui.Shortcut(0, ui.KeyEscape, func() {
+		ov.close()
+	})
+	root.OnPointer(func(ev ui.PointerEvent) {
 		switch ev.Kind {
-		case ui.InputKeyDown:
-			if ev.Key == ui.KeyEscape {
-				ov.close()
-				return true
-			}
-		case ui.InputPointerDown:
+		case ui.PointerPress:
 			if ev.Button == 1 {
 				ov.close()
-				return true
+				return
 			}
 			if ev.Button == 0 {
 				ov.selecting = true
 				ov.startX, ov.startY = ev.X, ev.Y
 				ov.curX, ov.curY = ev.X, ev.Y
-				return true
+				ov.bump()
 			}
-		case ui.InputPointerMove:
+		case ui.PointerMove:
 			if ov.selecting {
 				ov.curX, ov.curY = ev.X, ev.Y
-				return true
+				ov.bump()
 			}
-		case ui.InputPointerUp:
+		case ui.PointerRelease:
 			if ev.Button == 0 && ov.selecting {
 				ov.curX, ov.curY = ev.X, ev.Y
 				ov.selecting = false
-				ov.commit(viewW, viewH)
-				return true
+				size := c.Size().Get()
+				ov.commit(size.Width, size.Height)
+			}
+		case ui.PointerCancel:
+			if ov.selecting {
+				ov.selecting = false
+				ov.bump()
 			}
 		}
-		return false
 	})
+	root.Children(func() {
+		ui.Dynamic(func() {
+			_ = rev.Get()
+			_ = c.Size().Get()
+			_ = c.Theme()
+			_ = c.Preferences()
+			ov.render(c)
+		})
+	})
+}
 
-	accent := colorToken(c, "Accent")
+func (ov *screenshotOverlay) render(c *ui.Context) {
+	t := minimalTheme()
+	size := c.Size().Get()
+	viewW, viewH := size.Width, size.Height
+	accent := colorToken("Accent")
 	// Dim and frame between the frozen screen and the hint cards. Painting
 	// this over the root would also darken the hint and size badge.
 	drawSelection := func(p *ui.Painter, r ui.Rect) {
-		dim := colorToken(c, "Scrim").Alpha(0.42)
+		dim := colorToken("Scrim").Alpha(0.42)
 		if !ov.selecting {
 			p.Fill(r, dim, 0)
 			return
@@ -213,47 +244,50 @@ func (ov *screenshotOverlay) view(c *ui.Context) {
 		}
 		sel := ui.Rect{X: x0, Y: y0, W: sw, H: sh}
 		// A dark hairline keeps the accent outline visible over light content.
-		p.Stroke(ui.Rect{X: x0 - 1, Y: y0 - 1, W: sw + 2, H: sh + 2}, colorToken(c, "Shadow").Alpha(.28), 0, 1)
-		p.Stroke(sel, accent, 0, 1.5)
+		p.Border(ui.Rect{X: x0 - 1, Y: y0 - 1, W: sw + 2, H: sh + 2}, colorToken("Shadow").Alpha(.28), 1, 0)
+		p.Border(sel, accent, 1.5, 0)
 	}
 
-	root.Children(func() {
-		if ov.bitmap != nil {
-			ui.Image(c, ov.bitmap).Fill().Fit(ui.FillBox)
-		}
-		ui.Box(c).Absolute().Left(0).Top(0).Width(viewW).Height(viewH).PassThrough().AccessHidden(true).Draw(drawSelection)
-		card := func(e ui.Element, label string) {
-			e.Padding(metric("Space/8"), metric("Space/12")).Radius(metric("Radius/Control")).AlignItems(ui.Center).
-				Background(t.Surface.Alpha(.96)).Shadow(0, 4, 16, 0, colorToken(c, "Shadow").Alpha(.16)).PassThrough().Label(label)
-		}
-		if !ov.selecting {
-			ui.Row(c).Absolute().Top(metric("Space/16")).Left(0).Width(viewW).Justify(ui.Center).PassThrough().Children(func() {
-				hint := ui.Row(c).Gap(metric("Space/8"))
-				card(hint, tr("截图提示"))
-				hint.Children(func() {
-					ui.Box(c).Size(metric("Icon/Size"), metric("Icon/Size")).Shrink(0).Draw(func(p *ui.Painter, r ui.Rect) {
-						drawIcon(p, r, "screenshot", colorToken(c, "Secondary"))
-					})
-					ui.Text(c, tr("拖动选择翻译区域 · 右键或 Esc 取消")).FontSize(metric("Type/Label")).TextColor(t.Text).SingleLine()
+	if ov.bitmap != nil {
+		ui.Image(ov.bitmap).Fit(ui.FillBox).Style(s.Width(s.Fill), s.Height(s.Fill))
+	}
+	ui.Box().Style(s.Position(s.Absolute), s.Left(0), s.Top(0), s.Width(viewW), s.Height(viewH)).PassThrough(true).AccessHidden(true).Draw(drawSelection)
+	card := func(e ui.Element, label string) {
+		e.Style(
+			s.Padding(metric("Space/8"), metric("Space/12")),
+			s.Radius(metric("Radius/Control")),
+			s.Align(s.Center),
+			s.Background(t.Surface.Alpha(.96)),
+			s.Shadow(s.BoxShadow{Y: 4, Blur: 16, Color: colorToken("Shadow").Alpha(.16)}),
+		).PassThrough(true).Label(label)
+	}
+	if !ov.selecting {
+		ui.Row().Style(s.Position(s.Absolute), s.Top(metric("Space/16")), s.Left(0), s.Width(viewW), s.Justify(s.Center)).PassThrough(true).Children(func() {
+			hint := ui.Row().Style(s.Gap(metric("Space/8")))
+			card(hint, tr("截图提示"))
+			hint.Children(func() {
+				ui.Box().Style(s.Width(metric("Icon/Size")), s.Height(metric("Icon/Size")), s.NoShrink(true)).Draw(func(p *ui.Painter, r ui.Rect) {
+					drawIcon(p, r, "screenshot", colorToken("Secondary"))
 				})
+				ui.Text(tr("拖动选择翻译区域 · 右键或 Esc 取消")).Style(s.FontSize(metric("Type/Label")), s.TextColor(t.Text), s.SingleLine(true))
 			})
-		} else {
-			region := native.MapOverlayRegion(ov.startX, ov.startY, ov.curX, ov.curY, viewW, viewH, ov.screenBounds)
-			if region.Width >= 2 && region.Height >= 2 {
-				gap := metric("Space/8")
-				badgeH := metric("Control/Height") - 4
-				badgeX := max(gap, min(min(ov.startX, ov.curX), viewW-120))
-				badgeY := min(ov.startY, ov.curY) - badgeH - gap
-				if badgeY < gap {
-					badgeY = min(viewH-badgeH-gap, max(ov.startY, ov.curY)+gap)
-				}
-				badge := ui.Row(c).Absolute().Left(float32(math.Round(float64(badgeX)))).Top(float32(math.Round(float64(badgeY)))).Height(badgeH)
-				card(badge, tr("选区尺寸"))
-				badge.Padding(0, metric("Space/8")).Radius(metric("Radius/Control"))
-				badge.Children(func() {
-					ui.Text(c, fmt.Sprintf("%d × %d", region.Width, region.Height)).FontSize(metric("Type/Label")).TextColor(t.Text).SingleLine()
-				})
+		})
+	} else {
+		region := native.MapOverlayRegion(ov.startX, ov.startY, ov.curX, ov.curY, viewW, viewH, ov.screenBounds)
+		if region.Width >= 2 && region.Height >= 2 {
+			gap := metric("Space/8")
+			badgeH := metric("Control/Height") - 4
+			badgeX := max(gap, min(min(ov.startX, ov.curX), viewW-120))
+			badgeY := min(ov.startY, ov.curY) - badgeH - gap
+			if badgeY < gap {
+				badgeY = min(viewH-badgeH-gap, max(ov.startY, ov.curY)+gap)
 			}
+			badge := ui.Row().Style(s.Position(s.Absolute), s.Left(float32(math.Round(float64(badgeX)))), s.Top(float32(math.Round(float64(badgeY)))), s.Height(badgeH))
+			card(badge, tr("选区尺寸"))
+			badge.Style(s.Padding(0, metric("Space/8")), s.Radius(metric("Radius/Control")))
+			badge.Children(func() {
+				ui.Textf("%d × %d", region.Width, region.Height).Style(s.FontSize(metric("Type/Label")), s.TextColor(t.Text), s.SingleLine(true))
+			})
 		}
-	})
+	}
 }

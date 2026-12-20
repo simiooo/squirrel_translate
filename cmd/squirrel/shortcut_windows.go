@@ -7,6 +7,7 @@ import (
 	"strings"
 
 	"github.com/egoist/mygo"
+	"github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 )
 
@@ -64,59 +65,47 @@ func (a *application) endShortcutRecording() {
 	}
 }
 
-// shortcutRecordInput handles the focused recorder: a click or Enter/Space
-// starts recording, a chord is captured, Escape cancels, and Delete or
-// Backspace clears the optional screenshot shortcut.
-func (a *application) shortcutRecordInput(field string, value *string, ev ui.InputEvent) bool {
-	switch ev.Kind {
-	case ui.InputPointerDown:
-		if ev.Button != 0 {
-			return false
+// shortcutRecordKey handles the focused recorder: when it is not yet
+// recording, Enter or Space starts it; while recording, a chord is
+// captured, Escape cancels, and Delete or Backspace clears the optional
+// screenshot shortcut.
+func (a *application) shortcutRecordKey(field string, value *string, ev ui.KeyEvent) bool {
+	if a.shortcutRecording != field {
+		if ev.Mods == 0 && (ev.Key == ui.KeyEnter || ev.Key == ui.KeySpace) {
+			a.beginShortcutRecording(field)
+			a.bump()
+			return true
 		}
-		a.beginShortcutRecording(field)
+		return false
+	}
+	if ev.Repeat {
 		return true
-	case ui.InputKeyDown:
-		if a.shortcutRecording != field {
-			if ev.Mods == 0 && (ev.Key == ui.KeyEnter || ev.Key == ui.KeySpace) {
-				a.beginShortcutRecording(field)
-				return true
-			}
-			return false
-		}
-		if ev.Repeat {
-			return true
-		}
-		if ev.Key == ui.KeyEscape && ev.Mods == 0 {
-			a.endShortcutRecording()
-			return true
-		}
-		if field == shortcutRecordScreenshot && (ev.Key == ui.KeyBackspace || ev.Key == ui.KeyDelete) && ev.Mods == 0 {
-			*value = ""
-			a.endShortcutRecording()
-			return true
-		}
-		if combo, ok := shortcutFromPress(ev.Key, ev.Mods); ok {
-			*value = combo
-			a.endShortcutRecording()
-		}
+	}
+	if ev.Key == ui.KeyEscape && ev.Mods == 0 {
+		a.endShortcutRecording()
+		a.bump()
 		return true
-	case ui.InputKeyUp:
-		return a.shortcutRecording == field
+	}
+	if field == shortcutRecordScreenshot && (ev.Key == ui.KeyBackspace || ev.Key == ui.KeyDelete) && ev.Mods == 0 {
+		*value = ""
+		a.endShortcutRecording()
+		a.bump()
+		return true
+	}
+	if combo, ok := shortcutFromPress(ev.Key, ev.Mods); ok {
+		*value = combo
+		a.endShortcutRecording()
+		a.bump()
+		return true
 	}
 	return false
 }
 
-func (a *application) shortcutRecordField(c *ui.Context, field string, value *string, placeholder, label string, minWidth, maxWidth float32, tooltip ...string) ui.Element {
+func (a *application) shortcutRecordField(field string, value *string, placeholder, label string, minWidth, maxWidth float32, tooltip ...string) ui.Element {
 	s := uiSpacing.Controls
 	tip := label
 	if len(tooltip) > 0 && tooltip[0] != "" {
 		tip = tooltip[0]
-	}
-	row := ui.Row(c).Focusable().FocusRing(false).Padding(s.InputY, s.InputX).
-		Background(colorToken(c, "Panel")).Radius(metric("Radius/Control")).
-		Label(tr(label)).Tooltip(tr(tip))
-	if a.shortcutRecording == field && !row.Focused() {
-		a.endShortcutRecording()
 	}
 	recording := a.shortcutRecording == field
 	shown := *value
@@ -128,19 +117,44 @@ func (a *application) shortcutRecordField(c *ui.Context, field string, value *st
 		shown = tr(placeholder)
 		muted = true
 	}
-	row.Width(settingsAdaptiveWidth(c, shown, minWidth, maxWidth))
-	row.HandleInput(func(ev ui.InputEvent) bool {
-		return a.shortcutRecordInput(field, value, ev)
-	})
-	if row.Hovered() || row.Focused() {
-		row.Background(c.Theme().SurfaceHover)
-	}
-	row.Children(func() {
-		color := colorToken(c, "Text")
-		if muted {
-			color = colorToken(c, "Muted")
+	row := ui.Row().Focusable().FocusRing(false).Style(
+		style.Padding(s.InputY, s.InputX),
+		style.Width(settingsAdaptiveWidth(shown, minWidth, maxWidth)),
+		style.Background(colorToken("Panel")),
+		style.Radius(metric("Radius/Control")),
+		style.Hover(style.Background(style.Palette.SurfaceHover)),
+		style.Focused(style.Background(style.Palette.SurfaceHover)),
+	).Label(tr(label)).Tooltip(tr(tip))
+	row.OnPointer(func(ev ui.PointerEvent) {
+		if ev.Kind != ui.PointerPress || ev.Button != 0 {
+			return
 		}
-		ui.Text(c, shown).FontSize(metric("Type/Body")).TextColor(color).SingleLine()
+		if a.shortcutRecording != field {
+			a.beginShortcutRecording(field)
+			a.bump()
+		}
+	})
+	row.OnFocus(func(in bool) {
+		if in {
+			return
+		}
+		if a.shortcutRecording == field {
+			a.endShortcutRecording()
+			a.bump()
+		}
+	})
+	row.OnKey(func(ev ui.KeyEvent) bool {
+		return a.shortcutRecordKey(field, value, ev)
+	})
+	row.OnKeyUp(func(ev ui.KeyEvent) bool {
+		return a.shortcutRecording == field
+	})
+	row.Children(func() {
+		color := colorToken("Text")
+		if muted {
+			color = colorToken("Muted")
+		}
+		ui.Text(shown).Style(style.FontSize(metric("Type/Body")), style.TextColor(color), style.SingleLine(true))
 	})
 	return row
 }

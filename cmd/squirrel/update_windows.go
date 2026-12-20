@@ -12,6 +12,7 @@ import (
 	"time"
 
 	"github.com/egoist/mygo"
+	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 	"github.com/simiooo/squirrel_translate/internal/update"
 )
@@ -93,7 +94,7 @@ func (a *application) showUpdates() {
 	a.tab = 3
 	a.settingsTab = 4
 	a.window.Show()
-	a.window.Invalidate()
+	a.bump()
 }
 
 func (a *application) checkUpdates(show bool) {
@@ -105,12 +106,13 @@ func (a *application) checkUpdates(show bool) {
 	}
 	if _, err := update.Newer("0.0.0", currentVersion()); err != nil {
 		a.updates.message = tr("开发版本无法自动更新，请安装正式发布版。")
-		a.window.Invalidate()
+		a.bump()
 		return
 	}
 	a.updates.busy = true
 	a.updates.release = nil
 	a.updates.message = tr("正在检查更新……")
+	a.bump()
 	ctx, cancel := context.WithTimeout(context.Background(), 45*time.Second)
 	a.updates.cancel = cancel
 	go func() {
@@ -120,6 +122,7 @@ func (a *application) checkUpdates(show bool) {
 			if a.quitting {
 				return
 			}
+			defer a.bump()
 			a.updates.busy = false
 			if err != nil {
 				a.updates.message = tr("检查更新失败：") + err.Error()
@@ -149,6 +152,7 @@ func (a *application) installUpdate() {
 	release := *a.updates.release
 	a.updates.busy = true
 	a.updates.message = tr("正在下载并校验更新……")
+	a.bump()
 	ctx, cancel := context.WithTimeout(context.Background(), 15*time.Minute)
 	a.updates.cancel = cancel
 	go func() {
@@ -160,6 +164,7 @@ func (a *application) installUpdate() {
 				a.window.Update(func() {
 					if !a.quitting {
 						a.updates.message = fmt.Sprintf(tr("正在下载更新：%.1f / %.1f MB"), float64(done)/(1<<20), float64(total)/(1<<20))
+						a.bump()
 					}
 				})
 			})
@@ -177,50 +182,53 @@ func (a *application) installUpdate() {
 			a.updates.busy = false
 			if err != nil {
 				a.updates.message = tr("更新失败，当前版本未更改：") + err.Error()
+				a.bump()
 				return
 			}
 			a.updates.message = tr("正在退出并重启以完成更新……")
+			a.bump()
 			mygo.App.Quit()
 		})
 	}()
 }
 
-func (a *application) updateSettings(c *ui.Context) {
+func (a *application) updateSettings() {
 	version := currentVersion()
 	if version == "" {
 		version = tr("开发版本")
 	}
 	automatic := !a.updates.prefs.Disabled
-	settingsRow(c, "info", tr("当前版本"), func() {
-		ui.Text(c, version).FontSize(metric("Type/Body")).TextColor(c.Theme().Text)
+	settingsRow("info", tr("当前版本"), func() {
+		ui.Text(version).Style(s.FontSize(metric("Type/Body")), s.TextColor(s.Palette.Text))
 	})
-	settingsToggleRow(c, "refresh", tr("是否自动检查更新"), func() {
-		if settingsIconToggle(c, &automatic, "refresh", tr("是否自动检查更新（仅提示）"), uiSpacing.Controls.IconButtonSize).Changed() {
+	settingsToggleRow("refresh", tr("是否自动检查更新"), func() {
+		settingsIconToggle(&automatic, "refresh", tr("是否自动检查更新（仅提示）"), uiSpacing.Controls.IconButtonSize).OnChange(func() {
 			a.updates.prefs.Disabled = !automatic
 			a.saveUpdatePreferences()
-		}
+			a.bump()
+		})
 	})
-	ui.Row(c).Gap(metric("Space/8")).Children(func() {
-		if settingsIconButton(c, "refresh", tr("检查更新"), tr("检查更新"), uiSpacing.Controls.IconButtonSize).Disabled(a.updates.busy).Clicked() {
+	ui.Row().Style(s.Gap(metric("Space/8"))).Children(func() {
+		settingsIconButton("refresh", tr("检查更新"), tr("检查更新"), uiSpacing.Controls.IconButtonSize).Disabled(a.updates.busy).OnClick(func() {
 			a.checkUpdates(true)
-		}
+		})
 		if a.updates.release != nil {
-			if settingsIconButton(c, "download", tr("下载更新并重启"), tr("下载更新并重启"), uiSpacing.Controls.IconButtonSize).Disabled(a.updates.busy).Clicked() {
+			settingsIconButton("download", tr("下载更新并重启"), tr("下载更新并重启"), uiSpacing.Controls.IconButtonSize).Disabled(a.updates.busy).OnClick(func() {
 				a.installUpdate()
-			}
+			})
 		}
 		if a.updates.busy && a.updates.cancel != nil {
-			if settingsIconButton(c, "close", tr("取消"), tr("取消"), uiSpacing.Controls.IconButtonSize).Clicked() {
+			settingsIconButton("close", tr("取消"), tr("取消"), uiSpacing.Controls.IconButtonSize).OnClick(func() {
 				a.updates.cancel()
-			}
+			})
 		}
 	})
 	if a.updates.message != "" {
-		ui.Text(c, a.updates.message).FontSize(metric("Type/Body")).
-			TextColor(c.Theme().Text).Selectable()
+		ui.Text(a.updates.message).Style(s.FontSize(metric("Type/Body")), s.TextColor(s.Palette.
+			Text)).Selectable()
 	}
 	if r := a.updates.release; r != nil && r.Notes != "" {
-		ui.Text(c, r.Notes).FontSize(metric("Type/Body")).
-			TextColor(c.Theme().TextMuted).Selectable()
+		ui.Text(r.Notes).Style(s.FontSize(metric("Type/Body")), s.TextColor(s.Palette.
+			TextMuted)).Selectable()
 	}
 }

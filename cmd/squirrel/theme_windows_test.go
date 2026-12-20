@@ -5,6 +5,7 @@ package main
 import (
 	"testing"
 
+	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 )
 
@@ -21,12 +22,12 @@ func TestThemeProviderScopesColorsToItsSubtree(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	var outer, inner ui.Color
-	_ = ui.NewTester(func(c *ui.Context) {
-		provideTheme(c)
-		outer = colorToken(c, "Accent")
-		ui.Themed(c, dark.ui).Children(func() {
-			inner = colorToken(c, "Accent")
+	var outer, inner s.Color
+	_ = ui.NewTester(func() {
+		provideTheme()
+		outer = colorToken("Accent")
+		ui.Themed(dark.ui).Children(func() {
+			inner = colorToken("Accent")
 		})
 	}, 160, 40)
 	if outer != light.color("Accent") {

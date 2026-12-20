@@ -6,6 +6,7 @@ import (
 	"sync"
 	"sync/atomic"
 
+	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 )
 
@@ -33,12 +34,12 @@ var (
 	activeAppTheme atomic.Pointer[appTheme]
 )
 
-func (a *appTheme) color(name string) ui.Color {
+func (a *appTheme) color(name string) s.Color {
 	value, ok := a.data.colors[name]
 	if !ok {
 		panic("unknown app theme color: " + name)
 	}
-	return ui.Hex(value)
+	return s.Hex(value)
 }
 
 func (a *appTheme) metric(name string) float32 {
@@ -49,7 +50,8 @@ func (a *appTheme) metric(name string) float32 {
 	return value
 }
 
-func resolvedDark(c *ui.Context) bool {
+func resolvedDark() bool {
+	c := ui.Current()
 	dark := c.Theme().Dark
 	switch appearance {
 	case "浅色":
@@ -135,7 +137,8 @@ func currentAppTheme() *appTheme {
 	return a
 }
 
-func themeFor(c *ui.Context) *appTheme {
+func themeFor() *appTheme {
+	c := ui.Current()
 	if c != nil {
 		if found, ok := appThemeByUI.Load(c.Theme()); ok {
 			return found.(*appTheme)
@@ -145,16 +148,33 @@ func themeFor(c *ui.Context) *appTheme {
 }
 
 // provideTheme is the application theme provider: it resolves the current
-// appearance, derives the tokens, applies the resulting mygo theme to c, and
-// makes it the active theme for metrics. Both light and dark variants are
-// cached, so a rebuild reuses the same provider pointer.
-func provideTheme(c *ui.Context) *appTheme {
-	a, err := cachedAppTheme(resolvedDark(c), false)
+// appearance, derives the tokens, applies the resulting mygo theme to the
+// window, and makes it the active theme for metrics. Both light and dark
+// variants are cached, so a rebuild reuses the same provider pointer.
+func provideTheme() *appTheme {
+	c := ui.Current()
+	a, err := cachedAppTheme(resolvedDark(), false)
 	if err != nil {
 		panic(err)
 	}
 	activeAppTheme.Store(a)
-	c.SetTheme(a.ui)
+	if appearance == "跟随系统" {
+		light, _ := cachedAppTheme(false, false)
+		dark, _ := cachedAppTheme(true, false)
+		if light != nil && dark != nil {
+			c.SetThemes(light.ui, dark.ui)
+			if resolvedDark() != a.data.dark {
+				if resolvedDark() {
+					a = dark
+				} else {
+					a = light
+				}
+				activeAppTheme.Store(a)
+			}
+		}
+	} else {
+		c.SetTheme(a.ui)
+	}
 	return a
 }
 
@@ -165,15 +185,19 @@ func invalidateAppThemes() {
 		appThemes.Delete(key)
 		return true
 	})
+	appThemeByUI.Range(func(key, _ any) bool {
+		appThemeByUI.Delete(key)
+		return true
+	})
 	activeAppTheme.Store(nil)
 }
 
-func colorToken(c *ui.Context, name string) ui.Color {
-	return themeFor(c).color(name)
+func colorToken(name string) s.Color {
+	return themeFor().color(name)
 }
 
 // activeColor is for callbacks that run after a build and have no context.
-func activeColor(name string) ui.Color {
+func activeColor(name string) s.Color {
 	return currentAppTheme().color(name)
 }
 
@@ -181,8 +205,8 @@ func metric(name string) float32 {
 	return currentAppTheme().metric(name)
 }
 
-func metricFor(c *ui.Context, name string) float32 {
-	return themeFor(c).metric(name)
+func metricFor(name string) float32 {
+	return themeFor().metric(name)
 }
 
 type actionTone uint8
@@ -194,8 +218,8 @@ const (
 	successAction
 )
 
-func actionAppearance(c *ui.Context, b ui.Element, tone actionTone) ui.Color {
-	fg, hover, pressed := "Secondary", "Hover", "Pressed"
+func toneColors(tone actionTone) (fg, hover, pressed string) {
+	fg, hover, pressed = "Secondary", "Hover", "Pressed"
 	switch tone {
 	case primaryAction:
 		fg, hover, pressed = "Accent", "AccentHover", "AccentPressed"
@@ -204,51 +228,56 @@ func actionAppearance(c *ui.Context, b ui.Element, tone actionTone) ui.Color {
 	case successAction:
 		fg, hover, pressed = "Success", "SuccessSubtle", "SuccessSubtle"
 	}
-	color := colorToken(c, fg)
-	b.Background(ui.Transparent).Radius(metric("Radius/Control"))
-	if b.IsDisabled() {
-		return colorToken(c, "Disabled")
-	}
-	if b.Pressed() {
-		b.Background(colorToken(c, pressed))
-	} else if b.Hovered() {
-		b.Background(colorToken(c, hover))
-	}
+	return fg, hover, pressed
+}
+
+func actionAppearance(b ui.Element, tone actionTone) s.Color {
+	fg, hover, pressed := toneColors(tone)
+	color := colorToken(fg)
+	b.Style(
+		s.Background(s.Transparent),
+		s.Radius(metric("Radius/Control")),
+		s.TextColor(color),
+		s.Hover(s.Background(colorToken(hover))),
+		s.Pressed(s.Background(colorToken(pressed))),
+		s.Disabled(s.TextColor(colorToken("Disabled"))),
+	)
 	return color
 }
 
-func primaryButton(c *ui.Context, label string, icon ...string) ui.Element {
-	return toneButton(c, label, primaryAction, icon...)
+func primaryButton(label string, icon ...string) ui.Element {
+	return toneButton(label, primaryAction, icon...)
 }
-func dangerButton(c *ui.Context, label string, icon ...string) ui.Element {
-	return toneButton(c, label, dangerAction, icon...)
+func dangerButton(label string, icon ...string) ui.Element {
+	return toneButton(label, dangerAction, icon...)
 }
 
-func sectionTitle(c *ui.Context, title string) {
-	ui.Text(c, tr(title)).FontSize(metric("Type/Reading")).Bold()
+func sectionTitle(title string) {
+	ui.Text(tr(title)).Style(s.FontSize(metric("Type/Reading")), s.FontWeight(s.Bold))
 }
 
 // failure is the shared incomplete-translation message of every popup.
-func failure(c *ui.Context, message string) {
-	ui.Column(c).Gap(metric("Space/4")).Children(func() {
-		ui.Text(c, tr("翻译未完成")).FontSize(metric("Type/Reading")).Bold()
-		ui.Text(c, message).FontSize(metric("Type/Body")).TextColor(c.Theme().TextMuted).Selectable()
+func failure(message string) {
+	ui.Column().Style(s.Gap(metric("Space/4"))).Children(func() {
+		ui.Text(tr("翻译未完成")).Style(s.FontSize(metric("Type/Reading")), s.FontWeight(s.Bold))
+		ui.Text(message).Style(s.FontSize(metric("Type/Body")), s.TextColor(s.Palette.TextMuted)).Selectable()
 	})
 }
 
-func surfaceCard(c *ui.Context, padding float32, children func()) {
-	ui.Column(c).Padding(padding).Radius(metric("Radius/Card")).Background(c.Theme().Surface).Clip().Children(children)
+func surfaceCard(padding float32, children func()) {
+	ui.Column().Style(s.Padding(padding), s.Radius(metric("Radius/Card")), s.Background(s.Palette.Surface), s.Overflow(s.Clip)).Children(children)
 }
 
-func selectedAppearance(c *ui.Context, b ui.Element, selected bool) ui.Color {
-	color := actionAppearance(c, b, neutralAction)
+func selectedAppearance(b ui.Element, selected bool) s.Color {
+	color := actionAppearance(b, neutralAction)
 	if selected {
-		color = colorToken(c, "SelectionText")
-		bg := "Selection"
-		if b.Hovered() {
-			bg = "SelectionHover"
-		}
-		b.Background(colorToken(c, bg)).Bold()
+		color = colorToken("SelectionText")
+		b.Style(
+			s.Background(colorToken("Selection")),
+			s.Hover(s.Background(colorToken("SelectionHover"))),
+			s.TextColor(color),
+			s.FontWeight(s.Bold),
+		)
 	}
 	return color
 }

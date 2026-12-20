@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"sync"
 
+	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 )
 
@@ -199,12 +200,12 @@ var iconDefinitions = map[string]iconDefinition{
 
 type iconSVGKey struct {
 	name  string
-	color ui.Color
+	color s.Color
 }
 
 var iconSVGs sync.Map
 
-func iconSVG(name string, color ui.Color) *ui.SVG {
+func iconSVG(name string, color s.Color) *ui.SVG {
 	if color.A == 0 {
 		return nil
 	}

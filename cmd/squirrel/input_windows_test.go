@@ -7,6 +7,7 @@ import (
 	"math"
 	"testing"
 
+	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 )
 
@@ -14,27 +15,27 @@ func TestInputStatesKeepTextAndNeighborGeometryStill(t *testing.T) {
 	for _, dark := range []bool{false, true} {
 		for _, test := range []struct {
 			name, value string
-			build       func(*ui.Context, *string) ui.Element
+			build       func(*string) ui.Element
 		}{
-			{"text", "搜索词汇 bank", func(c *ui.Context, v *string) ui.Element { return field(c, v, "搜索词汇") }},
-			{"placeholder", "", func(c *ui.Context, v *string) ui.Element { return field(c, v, "搜索词汇") }},
-			{"password", "example-key", func(c *ui.Context, v *string) ui.Element { return field(c, v, "").Password() }},
-			{"multiline", "第一行文本\nSecond line", func(c *ui.Context, v *string) ui.Element { return textArea(c, v, "输入文本").Height(96) }},
+			{"text", "搜索词汇 bank", func(v *string) ui.Element { return field(v, "搜索词汇").Style(s.Width(260)) }},
+			{"placeholder", "", func(v *string) ui.Element { return field(v, "搜索词汇").Style(s.Width(260)) }},
+			{"password", "example-key", func(v *string) ui.Element { return field(v, "").Password(true).Style(s.Width(260)) }},
+			{"multiline", "第一行文本\nSecond line", func(v *string) ui.Element { return textArea(v, "输入文本").Style(s.Height(96), s.Width(260)) }},
 		} {
 			t.Run(test.name+map[bool]string{false: "-light", true: "-dark"}[dark], func(t *testing.T) {
 				value := test.value
-				tt := ui.NewTester(func(c *ui.Context) {
-					minimalTheme(c)
-					ui.Column(c).Fill().Padding(12).Gap(8).Background(c.Theme().Background).Children(func() {
-						ui.Row(c).AlignItems(ui.Center).Gap(8).Children(func() {
-							test.build(c, &value).Width(260).Label("输入框")
-							ui.Text(c, "相邻文字").Label("同行")
+				tt := ui.NewTester(func() {
+					minimalTheme()
+					ui.Column().Style(s.Width(s.Fill), s.Height(s.Fill), s.Padding(12), s.Gap(8), s.Background(s.Palette.Background)).Children(func() {
+						ui.Row().Style(s.Align(s.Center), s.Gap(8)).Children(func() {
+							test.build(&value).Label("输入框")
+							ui.Text("相邻文字").Label("同行")
 						})
-						textButton(c, "移开焦点")
+						textButton("移开焦点")
 					})
 				}, 400, 180)
 				tt.SetDark(dark)
-				tt.Move(-1, -1)
+				tt.MoveTo(ui.Point{X: -1, Y: -1})
 				input, _ := tt.Find("输入框")
 				neighbor, _ := tt.Find("同行")
 				x0, y0 := int(math.Ceil(float64(input.X))), int(math.Ceil(float64(input.Y)))
@@ -100,14 +101,14 @@ func TestInputStatesKeepTextAndNeighborGeometryStill(t *testing.T) {
 						}
 					}
 				}
-				tt.Move(input.X+input.W/2, input.Y+input.H/2)
+				tt.MoveTo(ui.Point{X: input.X + input.W/2, Y: input.Y + input.H/2})
 				assertStill("hover", false)
-				tt.ClickAt(input.X+input.W-4, input.Y+input.H/2)
+				tt.ClickAt(ui.Point{X: input.X + input.W - 4, Y: input.Y + input.H/2})
 				if !tt.Focused("输入框") {
 					t.Fatal("input lost focus behavior")
 				}
 				assertStill("focus", true)
-				tt.Move(-1, -1)
+				tt.MoveTo(ui.Point{X: -1, Y: -1})
 				assertStill("focused pointer exit", true)
 				if err := tt.Click("移开焦点"); err != nil {
 					t.Fatal(err)

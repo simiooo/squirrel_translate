@@ -18,9 +18,9 @@ func TestSpeechOwnershipAndStopButton(t *testing.T) {
 	if ctx.Err() != nil {
 		t.Fatal("another session stopped the pinned owner's audio")
 	}
-	tt := ui.NewTester(func(c *ui.Context) {
-		minimalTheme(c)
-		a.speechButton(c, owner, "bank", "en", nil, func(string) {})
+	tt := ui.NewTester(func() {
+		minimalTheme()
+		a.speechButton(owner, "bank", "en", nil, func(string) {})
 	}, 180, 80)
 	if err := tt.Click("停止朗读"); err != nil {
 		t.Fatal(err)
@@ -38,7 +38,7 @@ func TestVocabularyPronunciationAndSpeechControls(t *testing.T) {
 		entries: []core.Entry{{ID: "bank", Word: "bank", SourceLanguage: "en", Definition: core.Dictionary{Pronunciation: "/bæŋk/"}}}}
 	tt := ui.NewTester(a.view, 1040, 704)
 	for _, size := range [][2]int{{1040, 704}, {640, 480}} {
-		tt.SetSize(size[0], size[1])
+		tt.Resize(float32(size[0]), float32(size[1]))
 		for _, label := range []string{"/bæŋk/", "朗读单词"} {
 			if r, ok := tt.Find(label); !ok || r.W <= 0 || r.X+r.W > float32(size[0])+1 {
 				t.Fatalf("%s unavailable at %v: %+v", label, size, r)

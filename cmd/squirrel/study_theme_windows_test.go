@@ -6,10 +6,10 @@ import (
 	"math"
 	"testing"
 
-	"github.com/egoist/mygo/ui"
+	s "github.com/egoist/mygo/style"
 )
 
-func studyTestLuminance(c ui.Color) float64 {
+func studyTestLuminance(c s.Color) float64 {
 	channel := func(v uint8) float64 {
 		n := float64(v) / 255
 		if n <= 0.04045 {
@@ -20,7 +20,7 @@ func studyTestLuminance(c ui.Color) float64 {
 	return 0.2126*channel(c.R) + 0.7152*channel(c.G) + 0.0722*channel(c.B)
 }
 
-func studyTestContrast(a, b ui.Color) float64 {
+func studyTestContrast(a, b s.Color) float64 {
 	la, lb := studyTestLuminance(a), studyTestLuminance(b)
 	if la < lb {
 		la, lb = lb, la
@@ -33,7 +33,7 @@ func TestStudyPaletteContrast(t *testing.T) {
 	for theme, p := range palettes {
 		pairs := []struct {
 			name   string
-			fg, bg ui.Color
+			fg, bg s.Color
 		}{
 			{"primary", p.OnPrimary, p.Primary},
 			{"mint", p.OnMint, p.Mint},

@@ -11,6 +11,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 	"github.com/simiooo/squirrel_translate/design"
 	"github.com/simiooo/squirrel_translate/internal/core"
@@ -32,11 +33,11 @@ func TestIconButtonGeometryUsesRoundedHitTarget(t *testing.T) {
 }
 
 func TestActionIconsShareOpticalSize(t *testing.T) {
-	tt := ui.NewTester(func(c *ui.Context) {
-		minimalTheme(c)
-		ui.Row(c).Fill().Padding(12).Gap(8).Background(c.Theme().Surface).Children(func() {
+	tt := ui.NewTester(func() {
+		minimalTheme()
+		ui.Row().Style(style.Width(style.Fill), style.Height(style.Fill), style.Padding(12), style.Gap(8), style.Background(style.Palette.Surface)).Children(func() {
 			for _, item := range []struct{ icon, label string }{{"globe", "globe-icon"}, {"refresh", "refresh-icon"}, {"translate", "translate-icon"}, {"copy", "copy-icon"}} {
-				iconButton(c, item.icon, item.label)
+				iconButton(item.icon, item.label)
 			}
 		})
 	}, 180, 52)
@@ -76,7 +77,7 @@ func TestActionIconsShareOpticalSize(t *testing.T) {
 
 func TestRoundedSVGIconsParse(t *testing.T) {
 	for name := range iconDefinitions {
-		icon := iconSVG(name, ui.Hex("#123456"))
+		icon := iconSVG(name, style.Hex("#123456"))
 		if icon == nil {
 			t.Fatalf("icon %q did not render", name)
 		}
@@ -88,11 +89,11 @@ func TestRoundedSVGIconsParse(t *testing.T) {
 
 func TestPrimaryActionsUseFilledAccent(t *testing.T) {
 	for _, dark := range []bool{false, true} {
-		tt := ui.NewTester(func(c *ui.Context) {
-			minimalTheme(c)
-			ui.Row(c).Fill().Padding(12).Gap(12).Background(c.Theme().Background).Children(func() {
-				primaryButton(c, "保存")
-				primaryIconButton(c, "arrow", "开始翻译")
+		tt := ui.NewTester(func() {
+			minimalTheme()
+			ui.Row().Style(style.Width(style.Fill), style.Height(style.Fill), style.Padding(12), style.Gap(12), style.Background(style.Palette.Background)).Children(func() {
+				primaryButton("保存")
+				primaryIconButton("arrow", "开始翻译")
 			})
 		}, 240, 80)
 		tt.SetDark(dark)
@@ -101,7 +102,7 @@ func TestPrimaryActionsUseFilledAccent(t *testing.T) {
 			if !ok {
 				t.Fatalf("missing %s", test.label)
 			}
-			want := ui.Hex(design.Tokens.Colors[map[bool]string{false: "Light/", true: "Dark/"}[dark]+test.token])
+			want := style.Hex(design.Tokens.Colors[map[bool]string{false: "Light/", true: "Dark/"}[dark]+test.token])
 			got := tt.Image().At(int(r.X+5), int(r.Y+r.H/2))
 			gr, gg, gb, _ := got.RGBA()
 			for _, pair := range [][2]uint32{{gr, uint32(want.R) * 257}, {gg, uint32(want.G) * 257}, {gb, uint32(want.B) * 257}} {
@@ -115,11 +116,11 @@ func TestPrimaryActionsUseFilledAccent(t *testing.T) {
 
 func TestMinimalSelectKeepsKeyboardAndScrollBehavior(t *testing.T) {
 	value := "English"
-	tt := ui.NewTester(func(c *ui.Context) {
-		minimalTheme(c)
-		ui.Column(c).Fill().Children(func() {
-			ui.Spacer(c)
-			plainSelect(c, &value, core.Languages).Label("语言")
+	tt := ui.NewTester(func() {
+		minimalTheme()
+		ui.Column().Style(style.Width(style.Fill), style.Height(style.Fill)).Children(func() {
+			ui.Spacer()
+			plainSelect(&value, core.Languages).Label("语言")
 		})
 	}, 240, 200)
 	if err := tt.Click("语言"); err != nil {
@@ -144,9 +145,9 @@ func TestMinimalSelectKeepsKeyboardAndScrollBehavior(t *testing.T) {
 
 func TestMinimalCheckboxKeepsKeyboardBinding(t *testing.T) {
 	value := false
-	tt := ui.NewTester(func(c *ui.Context) {
-		minimalTheme(c)
-		check(c, &value, "置顶")
+	tt := ui.NewTester(func() {
+		minimalTheme()
+		check(&value, "置顶")
 	}, 200, 100)
 	_ = tt.Click("置顶")
 	if !value {
@@ -185,35 +186,35 @@ func TestUIPreviews(t *testing.T) {
 		}
 	}
 	value := "搜索词汇 · bank"
-	input := ui.NewTester(func(c *ui.Context) {
-		minimalTheme(c)
-		ui.Column(c).Fill().Padding(12).Background(c.Theme().Background).Children(func() {
-			field(c, &value, "搜索词汇").Label("输入状态预览").Width(440)
+	input := ui.NewTester(func() {
+		minimalTheme()
+		ui.Column().Style(style.Width(style.Fill), style.Height(style.Fill), style.Padding(12), style.Background(style.Palette.Background)).Children(func() {
+			field(&value, "搜索词汇").Label("输入状态预览").Style(style.Width(440))
 		})
 	}, 464, 54)
 	save("ui-input-rest", input)
 	r, _ := input.Find("输入状态预览")
-	input.Move(r.X+r.W/2, r.Y+r.H/2)
+	input.MoveTo(ui.Point{X: r.X + r.W/2, Y: r.Y + r.H/2})
 	save("ui-input-hover", input)
-	input.ClickAt(r.X+r.W-4, r.Y+r.H/2)
+	input.ClickAt(ui.Point{X: r.X + r.W - 4, Y: r.Y + r.H/2})
 	save("ui-input-focus", input)
 	input.SetDark(true)
 	save("ui-input-focus-dark", input)
 	options := [3]bool{true, true, false}
-	checks := ui.NewTester(func(c *ui.Context) {
-		minimalTheme(c)
-		ui.Row(c).Fill().Padding(12).Gap(uiSpacing.Main.SectionGap).AlignItems(ui.Center).Background(c.Theme().Background).Children(func() {
+	checks := ui.NewTester(func() {
+		minimalTheme()
+		ui.Row().Style(style.Width(style.Fill), style.Height(style.Fill), style.Padding(12), style.Gap(uiSpacing.Main.SectionGap), style.Align(style.Center), style.Background(style.Palette.Background)).Children(func() {
 			for i, label := range []string{"自动划词", "附带上下文", "开机启动"} {
-				check(c, &options[i], label)
+				check(&options[i], label)
 			}
 		})
 	}, 340, 54)
 	save("ui-checkboxes", checks)
 	if r, ok := checks.Find("开机启动"); ok {
-		checks.Move(r.X+r.W/2, r.Y+r.H/2)
+		checks.MoveTo(ui.Point{X: r.X + r.W/2, Y: r.Y + r.H/2})
 		save("ui-checkboxes-hover", checks)
 	}
-	checks.Move(-1, -1)
+	checks.MoveTo(ui.Point{X: -1, Y: -1})
 	checks.Key(0, ui.KeyTab)
 	save("ui-checkboxes-focus", checks)
 	checks.SetDark(true)
@@ -229,7 +230,7 @@ func TestUIPreviews(t *testing.T) {
 	}
 	a := &application{cfg: core.DefaultConfig(), draft: core.DefaultConfig(), mode: "自动", target: "自动", timeoutDraft: "90"}
 	width, height := toolbarSize()
-	toolbar := ui.NewTester(a.toolbarView, width, height)
+	toolbar := ui.NewTester(a.toolbarView, float32(width), float32(height))
 	save("ui-toolbar", toolbar)
 	for _, scale := range []float32{1, 1.25, 1.5, 2} {
 		toolbar.SetScale(scale)
@@ -240,10 +241,10 @@ func TestUIPreviews(t *testing.T) {
 	home := ui.NewTester(a.view, 1040, 704)
 	save("ui-home", home)
 	if r, ok := home.Find("翻译模式"); ok {
-		home.Move(r.X+r.W/2, r.Y+r.H/2)
+		home.MoveTo(ui.Point{X: r.X + r.W/2, Y: r.Y + r.H/2})
 		home.Frame()
 		save("ui-mode-hover", home)
-		home.Move(-1, -1)
+		home.MoveTo(ui.Point{X: -1, Y: -1})
 	}
 	if err := home.Click("收起导航"); err != nil {
 		t.Fatal(err)
@@ -265,17 +266,19 @@ func TestUIPreviews(t *testing.T) {
 		}
 	}
 	a.inputImages = []inputImage{{png: []byte("preview"), preview: ui.NewBitmap(previewImage)}}
+	a.bump()
 	home.Frame()
 	save("ui-image-input", home)
 	a.inputImages = nil
 	a.input = "The real voyage of discovery consists not in seeking new landscapes, but in having new eyes."
 	a.workspace = &translation{app: a, embedded: true, mode: "sentence", modeChoice: "自动", targetChoice: "自动", target: "简体中文", done: true,
 		text: "真正的发现之旅，不在于寻找新的风景，而在于拥有新的眼光。"}
+	a.bump()
 	home.Frame()
 	save("ui-workspace", home)
 	home.SetDark(true)
 	save("ui-workspace-dark", home)
-	home.SetSize(640, 480)
+	home.Resize(640, 480)
 	save("ui-workspace-narrow-dark", home)
 	home.SetDark(false)
 	save("ui-workspace-narrow", home)
@@ -299,7 +302,7 @@ func TestUIPreviews(t *testing.T) {
 	manager := ui.NewTester(a.view, 1040, 704)
 	save("ui-settings-provider-manager", manager)
 	if r, ok := manager.Find("DeepSeek Flash"); ok {
-		manager.Move(r.X+r.W/2, r.Y+r.H/2)
+		manager.MoveTo(ui.Point{X: r.X + r.W/2, Y: r.Y + r.H/2})
 		manager.Frame()
 		save("ui-settings-provider-manager-hover", manager)
 	}
@@ -334,39 +337,44 @@ func TestUIPreviews(t *testing.T) {
 	vocab := ui.NewTester(a.view, 1040, 704)
 	save("ui-vocabulary", vocab)
 	if r, ok := vocab.Find("朗读单词"); ok {
-		vocab.Move(r.X+r.W/2, r.Y+r.H/2)
+		vocab.MoveTo(ui.Point{X: r.X + r.W/2, Y: r.Y + r.H/2})
 		save("ui-vocabulary-speech-hover", vocab)
-		vocab.Move(-1, -1)
+		vocab.MoveTo(ui.Point{X: -1, Y: -1})
 	}
 	vocab.SetDark(true)
 	save("ui-vocabulary-dark", vocab)
 	a.vocabDetail = true
-	vocab.SetSize(640, 480)
+	a.bump()
+	vocab.Frame()
+	vocab.Resize(640, 480)
 	save("ui-vocabulary-narrow", vocab)
 	s := &translation{app: a, mode: "word", modeChoice: "自动", targetChoice: "自动", target: "简体中文", done: true, dictionary: &dictionary, selection: core.Selection{Text: "bank", Context: "She deposited the money in the bank."}}
 	dict := ui.NewTester(s.view, 520, 600)
 	save("ui-dictionary", dict)
 	if r, ok := dict.Find("重新翻译"); ok {
-		dict.Move(r.X+1, r.Y+r.H/2)
+		dict.MoveTo(ui.Point{X: r.X + 1, Y: r.Y + r.H/2})
 		save("ui-button-padding", dict)
-		dict.Move(-1, -1)
+		dict.MoveTo(ui.Point{X: -1, Y: -1})
 	}
 	dict.SetDark(true)
 	save("ui-dictionary-dark", dict)
 	dict.SetDark(false)
-	dict.SetSize(360, 300)
+	dict.Resize(360, 300)
 	save("ui-compact", dict)
 	loading := &translation{mode: "sentence", targetChoice: "自动", target: "简体中文", reasoning: "先判断原文的含义。\n结合上下文，保留原句的语气与表达。"}
 	progress := ui.NewTester(loading.view, 520, 260)
 	progress.Advance(thoughtFade)
 	save("ui-loading", progress)
 	loading.reasoning += "\n这是最新的一行思考内容。"
+	loading.bump()
 	progress.Frame()
 	progress.Advance(70 * time.Millisecond)
 	save("ui-loading-fade", progress)
 	progress.Advance(thoughtFade)
 	loading.reasoning = "结合句中 deposited the money，可判断 bank 指金融机构。优先列出当前语境中的含义，再补充常见词义与用法。"
-	progress.SetSize(360, 260)
+	loading.bump()
+	progress.Frame()
+	progress.Resize(360, 260)
 	progress.Advance(thoughtFade)
 	save("ui-loading-wrapped", progress)
 	progress.SetDark(true)
@@ -381,6 +389,7 @@ func TestUIPreviews(t *testing.T) {
 	shotLoading := ui.NewTester(screenshot.view, 420, 220)
 	save("ui-screenshot-loading", shotLoading)
 	screenshot.reasoning = "**Reading the image**\n\n图片中是一段英文说明，先识别全部文字。\n然后按原有段落结构翻译，并保留专有名词。"
+	screenshot.bump()
 	shotLoading.Frame()
 	shotLoading.Advance(thoughtFade)
 	save("ui-screenshot-thinking", shotLoading)
@@ -402,6 +411,7 @@ func TestUIPreviews(t *testing.T) {
 	overlay := ui.NewTester(ov.view, 960, 540)
 	save("ui-screenshot-overlay", overlay)
 	ov.selecting, ov.startX, ov.startY, ov.curX, ov.curY = true, 180, 120, 760, 420
+	ov.bump()
 	overlay.Frame()
 	save("ui-screenshot-selection", overlay)
 	s = &translation{mode: "phrase", modeChoice: "自动", targetChoice: "自动", target: "简体中文", done: true,
@@ -409,8 +419,45 @@ func TestUIPreviews(t *testing.T) {
 			Senses: []core.Sense{{PartOfSpeech: "动词短语", Meaning: "考虑到；把……纳入考量", InContext: true}}}}
 	phrase := ui.NewTester(s.view, 520, 360)
 	save("ui-phrase", phrase)
-	phrase.SetSize(360, 260)
+	phrase.Resize(360, 260)
 	save("ui-phrase-compact", phrase)
 	failure := &translation{mode: "sentence", targetChoice: "自动", done: true, err: "请求超时，请检查网络或模型配置。"}
 	save("ui-error", ui.NewTester(failure.view, 520, 240))
+}
+
+func TestPinToggleRedrawsWithoutParentRebuild(t *testing.T) {
+	pinned := false
+	tt := ui.NewTester(func() {
+		minimalTheme()
+		ui.Row().Style(style.Width(style.Fill), style.Height(style.Fill), style.Padding(8), style.Background(style.Palette.Background)).Children(func() {
+			pinToggle(&pinned)
+		})
+	}, 60, 60)
+	r, ok := tt.Find("置顶")
+	if !ok {
+		t.Fatal("pin toggle missing")
+	}
+	tt.MoveTo(ui.Point{X: -1, Y: -1})
+	tt.Frame()
+	before := tt.Image()
+	if err := tt.Click("置顶"); err != nil {
+		t.Fatal(err)
+	}
+	if !pinned {
+		t.Fatal("pin toggle did not update its binding")
+	}
+	tt.MoveTo(ui.Point{X: -1, Y: -1})
+	tt.Frame()
+	after := tt.Image()
+	changed := false
+	for y := int(r.Y); y < int(r.Y+r.H); y++ {
+		for x := int(r.X); x < int(r.X+r.W); x++ {
+			if before.At(x, y) != after.At(x, y) {
+				changed = true
+			}
+		}
+	}
+	if !changed {
+		t.Fatal("pin icon did not redraw after toggling")
+	}
 }

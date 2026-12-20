@@ -13,9 +13,9 @@ func TestEnglishSelectKeepsDomainValues(t *testing.T) {
 	i18n.Set("en", "")
 	defer i18n.Set("zh-CN", "")
 	value := "自动"
-	tt := ui.NewTester(func(c *ui.Context) {
-		minimalTheme(c)
-		formSelect(c, &value, core.Modes).Label("Mode")
+	tt := ui.NewTester(func() {
+		minimalTheme()
+		formSelect(&value, core.Modes).Label("Mode")
 	}, 400, 300)
 	if err := tt.Click("Mode"); err != nil {
 		t.Fatal(err)

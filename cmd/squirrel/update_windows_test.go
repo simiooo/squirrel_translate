@@ -25,7 +25,7 @@ func TestUpdateSettingsReachableAndPreferenceSaved(t *testing.T) {
 		i18n.Set(lang, "")
 		a := &application{store: st, cfg: core.DefaultConfig(), tab: 3, settingsTab: 4, updates: updateUI{release: &update.Release{Tag: "v1.2.0", Notes: strings.Repeat("Release note\n", 100)}}}
 		for _, size := range [][2]int{{1040, 704}, {640, 480}} {
-			tt := ui.NewTester(a.view, size[0], size[1])
+			tt := ui.NewTester(a.view, float32(size[0]), float32(size[1]))
 			for _, label := range []string{tr("检查更新"), tr("下载更新并重启"), tr("是否自动检查更新（仅提示）")} {
 				r, ok := tt.Find(label)
 				if !ok || r.W <= 0 || r.H <= 0 || r.X < 0 || r.Y < 0 || r.X+r.W > float32(size[0])+1 || r.Y+r.H > float32(size[1])+1 {

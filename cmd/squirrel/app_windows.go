@@ -10,6 +10,7 @@ import (
 	"time"
 
 	"github.com/egoist/mygo"
+	"github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 	"github.com/simiooo/squirrel_translate/internal/core"
 	"github.com/simiooo/squirrel_translate/internal/credentials"
@@ -17,20 +18,48 @@ import (
 	"github.com/simiooo/squirrel_translate/internal/native"
 )
 
+func (a *application) bump() {
+	if a != nil && a.rev != nil {
+		a.rev.Update(func(n int) int { return n + 1 })
+	}
+}
+
 func (a *application) setupTray() {
 	menu := mygo.NewMenu([]*mygo.MenuItem{
 		{Label: tr("打开") + " " + productName(), Click: func(*mygo.MenuItem, *mygo.Window) { a.window.Show() }},
 		{Label: tr("翻译剪贴板"), Click: func(*mygo.MenuItem, *mygo.Window) { a.fromClipboard() }},
-		{Label: tr("词汇表"), Click: func(*mygo.MenuItem, *mygo.Window) { a.tab = 1; a.window.Show() }},
-		{Label: tr("今日学习"), Click: func(*mygo.MenuItem, *mygo.Window) { a.tab = 2; a.reviewDirty = true; a.window.Show() }},
+		{Label: tr("词汇表"), Click: func(*mygo.MenuItem, *mygo.Window) {
+			a.window.Update(func() {
+				a.tab = 1
+				a.window.Show()
+				a.bump()
+			})
+		}},
+		{Label: tr("今日学习"), Click: func(*mygo.MenuItem, *mygo.Window) {
+			a.window.Update(func() {
+				a.tab = 2
+				a.reviewDirty = true
+				a.window.Show()
+				a.bump()
+			})
+		}},
 		{Label: tr("模型设置"), Click: func(*mygo.MenuItem, *mygo.Window) {
-			a.tab = 3
-			a.settingsTab = 0
-			a.resetModelSettings()
-			a.window.Show()
+			a.window.Update(func() {
+				a.tab = 3
+				a.settingsTab = 0
+				a.resetModelSettings()
+				a.window.Show()
+				a.bump()
+			})
 		}},
 		{Label: tr("检查更新"), Click: func(*mygo.MenuItem, *mygo.Window) { a.checkUpdates(true) }},
-		{Label: tr("暂停 / 恢复自动划词"), Click: func(*mygo.MenuItem, *mygo.Window) { a.paused = !a.paused; a.window.Invalidate(); a.closeToolbar() }},
+		{Label: tr("暂停 / 恢复自动划词"), Click: func(*mygo.MenuItem, *mygo.Window) {
+			a.window.Update(func() {
+				a.paused = !a.paused
+				a.closeToolbar()
+				a.bump()
+			})
+		}},
 		mygo.Separator(), {Label: tr("退出"), Click: func(*mygo.MenuItem, *mygo.Window) { a.quitting = true; mygo.App.Quit() }},
 	})
 	if a.tray != nil {
@@ -69,8 +98,11 @@ func (a *application) registerShortcuts(oldSelection, oldScreenshot string) {
 func (a *application) fromClipboard() {
 	text := strings.TrimSpace(mygo.Clipboard.ReadText())
 	if !core.HasText(text) {
-		a.status = tr("剪贴板中没有文本")
-		a.window.Show()
+		a.window.Update(func() {
+			a.status = tr("剪贴板中没有文本")
+			a.window.Show()
+			a.bump()
+		})
 		return
 	}
 	x, y := native.Cursor()
@@ -106,6 +138,7 @@ func (a *application) capture(direct bool) {
 				if direct {
 					a.status = e.Error()
 					a.window.Show()
+					a.bump()
 				}
 				return
 			}
@@ -151,20 +184,19 @@ func (a *application) showToolbar(sel core.Selection) {
 	})
 }
 
-func (a *application) toolbarView(c *ui.Context) {
-	t := minimalTheme(c)
+func (a *application) toolbarView() {
+	t := minimalTheme()
 	s := uiSpacing.Toolbar
-	ui.Row(c).Fill().Padding(s.InsetY, s.InsetX).Gap(s.Gap).AlignItems(ui.Center).Background(t.Surface).
-		Radius(metric("Radius/Window")).Clip().Children(func() {
-		ui.Box(c).Size(metric("Icon/Size"), metric("Space/24")).Margin(0, s.GripX).Shrink(0).DragWindow().Draw(func(p *ui.Painter, r ui.Rect) { drawIcon(p, r, "grip", t.TextMuted) })
-		if accentIconButton(c, "translate", tr("翻译")).Clicked() {
+	ui.Row().Style(style.Width(style.Fill), style.Height(style.Fill), style.Padding(s.InsetY, s.InsetX), style.Gap(s.Gap), style.Align(style.Center), style.Background(t.Surface), style.Radius(metric("Radius/Window")), style.Overflow(style.Clip)).Children(func() {
+		ui.Box().Style(style.Width(metric("Icon/Size")), style.Height(metric("Space/24")), style.Margin(0, s.GripX), style.NoShrink(true)).DragWindow().Draw(func(p *ui.Painter, r ui.Rect) { drawIcon(p, r, "grip", t.TextMuted) })
+		accentIconButton("translate", tr("翻译")).OnClick(func() {
 			snapshot := a.toolSelection
 			a.closeToolbar()
 			a.openTranslation(snapshot, "自动", "自动")
-		}
-		if iconButton(c, "close", tr("关闭")).Clicked() {
+		})
+		iconButton("close", tr("关闭")).OnClick(func() {
 			a.closeToolbar()
-		}
+		})
 	})
 }
 
@@ -176,7 +208,10 @@ func (a *application) monitor() {
 	go func() { <-a.stop; cancel() }()
 	input, err := native.WatchInput(ctx)
 	if err != nil {
-		a.window.Update(func() { a.status = err.Error() + tr("；仍可使用全局快捷键与手动输入") })
+		a.window.Update(func() {
+			a.status = err.Error() + tr("；仍可使用全局快捷键与手动输入")
+			a.bump()
+		})
 	}
 	ticker := time.NewTicker(90 * time.Millisecond)
 	defer ticker.Stop()
@@ -279,10 +314,10 @@ func (a *application) monitor() {
 	}
 }
 
-func formRow(c *ui.Context, label string, content func()) {
+func formRow(label string, content func()) {
 	s := uiSpacing.Main
-	ui.Row(c).MinHeight(metric("Control/Height")+2*metric("Space/4")).Padding(metric("Space/4"), 0).Gap(s.InlineGap).AlignItems(ui.Center).Children(func() {
-		ui.Text(c, tr(label)).Width(s.LabelWidth).Shrink(0).FontSize(metric("Type/Label")).TextColor(c.Theme().TextMuted)
+	ui.Row().Style(style.MinHeight(metric("Control/Height")+2*metric("Space/4")), style.Padding(metric("Space/4"), 0), style.Gap(s.InlineGap), style.Align(style.Center)).Children(func() {
+		ui.Text(tr(label)).Style(style.Width(s.LabelWidth), style.NoShrink(true), style.FontSize(metric("Type/Label")), style.TextColor(style.Palette.TextMuted))
 		content()
 	})
 }
@@ -396,13 +431,13 @@ func (a *application) saveSettings() {
 	for _, s := range a.sessions {
 		if s.window != nil {
 			s.window.SetTitle(tr("翻译") + " · " + productName())
-			s.window.Invalidate()
+			s.bump()
 		}
 	}
 	for _, s := range a.imageSessions {
 		if s.window != nil {
 			s.window.SetTitle(tr("截图翻译") + " · " + productName())
-			s.window.Invalidate()
+			s.bump()
 		}
 	}
 	for _, provider := range a.cfg.Providers {
@@ -418,6 +453,7 @@ func (a *application) saveSettings() {
 	if !a.cfg.AutoCapture {
 		a.closeToolbar()
 	}
+	a.bump()
 }
 
 func (a *application) openPopupBounds(exclude uintptr) []core.Rect {
@@ -487,10 +523,12 @@ func (a *application) testConnection() {
 	key := a.currentKey(a.cfg)
 	if key == "" {
 		a.status = tr("请先保存 API Key")
+		a.bump()
 		return
 	}
 	a.status = tr("正在通过真实 API 测试连接……")
 	a.busy = true
+	a.bump()
 	cfg := a.cfg.Clone()
 	go func() {
 		e := testModel(cfg, key)
@@ -501,6 +539,7 @@ func (a *application) testConnection() {
 			} else {
 				a.status = tr("连接成功：模型已返回测试译文")
 			}
+			a.bump()
 		})
 	}()
 }
@@ -512,20 +551,24 @@ func (a *application) testModelByID(modelID string) {
 	model, ok := a.cfg.FindModel(modelID)
 	if !ok {
 		a.status = tr("请先保存设置，再测试这个模型")
+		a.bump()
 		return
 	}
 	provider, ok := a.cfg.FindProvider(model.ProviderID)
 	if !ok {
 		a.status = tr("当前模型引用了不存在的服务商")
+		a.bump()
 		return
 	}
 	key := a.keys[provider.ID]
 	if key == "" {
 		a.status = tr("请先保存 API Key")
+		a.bump()
 		return
 	}
 	a.status = tr("正在通过真实 API 测试连接……")
 	a.busy = true
+	a.bump()
 	cfg := a.cfg.Clone()
 	cfg.CurrentModelID = modelID
 	go func() {
@@ -542,6 +585,9 @@ func (a *application) testModelByID(modelID string) {
 			finish()
 			return
 		}
-		a.window.Update(finish)
+		a.window.Update(func() {
+			finish()
+			a.bump()
+		})
 	}()
 }
