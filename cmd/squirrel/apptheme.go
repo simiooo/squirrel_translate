@@ -10,10 +10,11 @@ import (
 // config: seed tokens plus layout constants. Every color role is derived from
 // the seed by the selected algorithm; there are no hand-pinned role colors.
 type appThemeSpec struct {
-	dark    bool
-	compact bool
-	seed    theme.Seed
-	layout  map[string]float32
+	dark     bool
+	compact  bool
+	seed     theme.Seed
+	gameSeed theme.Seed
+	layout   map[string]float32
 }
 
 // appThemeData holds the final tokens for one appearance. Colors use the
@@ -39,6 +40,29 @@ var appColorRoles = []string{
 	"Danger", "DangerHover", "DangerPressed",
 	"Disabled", "Warning", "Shadow", "Scrim",
 	"AccentText", "TextSelection", "Scrollbar",
+	"GamePrimary", "GamePrimaryHover", "GamePrimaryPressed", "GamePrimaryOn",
+	"GamePrimarySoft", "GamePrimarySoftHover", "GamePrimaryBorder", "GamePrimaryInk",
+	"GameMint", "GameMintHover", "GameMintPressed", "GameMintOn",
+	"GameMintSoft", "GameMintSoftHover", "GameMintBorder", "GameMintInk",
+	"GameAmber", "GameAmberHover", "GameAmberPressed", "GameAmberOn",
+	"GameAmberSoft", "GameAmberSoftHover", "GameAmberBorder", "GameAmberInk",
+	"GameCoral", "GameCoralHover", "GameCoralPressed", "GameCoralOn",
+	"GameCoralSoft", "GameCoralSoftHover", "GameCoralBorder", "GameCoralInk",
+}
+
+func gameColorSeeds(dark bool) theme.Seed {
+	bg, text := "#FFFFFF", "#000000"
+	if dark {
+		bg, text = "#000000", "#FFFFFF"
+	}
+	return theme.Seed{
+		ColorPrimary:  "#2547FF",
+		ColorSuccess:  "#58A700",
+		ColorWarning:  "#FFAA00",
+		ColorError:    "#E5486B",
+		ColorBgBase:   bg,
+		ColorTextBase: text,
+	}
 }
 
 var appLayoutBase = map[string]float32{
@@ -52,6 +76,7 @@ var appLayoutBase = map[string]float32{
 	"Layout/MinHeight":              480,
 	"Layout/SettingsMaxWidth":       640,
 	"Layout/StudyMaxWidth":          920,
+	"Layout/VocabularyMaxWidth":     960,
 	"Layout/SearchWidth":            320,
 	"Layout/SettingsSideMinWidth":   200,
 	"Layout/SettingsSideMaxWidth":   280,
@@ -83,7 +108,8 @@ var lightThemeSpec = appThemeSpec{
 		SizeStep:      4,
 		ControlHeight: 28,
 	},
-	layout: appLayoutBase,
+	gameSeed: gameColorSeeds(false),
+	layout:   appLayoutBase,
 }
 
 var darkThemeSpec = appThemeSpec{
@@ -104,7 +130,8 @@ var darkThemeSpec = appThemeSpec{
 		SizeStep:      4,
 		ControlHeight: 28,
 	},
-	layout: appLayoutBase,
+	gameSeed: gameColorSeeds(true),
+	layout:   appLayoutBase,
 }
 
 func buildAppThemeData(spec appThemeSpec) (appThemeData, error) {
@@ -239,6 +266,13 @@ func appColors(spec appThemeSpec, tokens theme.Tokens) (map[string]string, error
 		"TextSelection": tokens.ColorFill,
 		"Scrollbar":     tokens.ColorTextQuaternary,
 	}
+	game, err := gameColors(spec)
+	if err != nil {
+		return nil, err
+	}
+	for role, value := range game {
+		raw[role] = value
+	}
 	colors := make(map[string]string, len(raw))
 	for role, value := range raw {
 		canonical, err := theme.CanonicalHex(value)
@@ -253,6 +287,87 @@ func appColors(spec appThemeSpec, tokens theme.Tokens) (map[string]string, error
 		}
 	}
 	return colors, nil
+}
+
+type gameMapTokens struct {
+	base        string
+	bg, bgHover string
+	border      string
+	palette     [10]string
+}
+
+// gameColors derives the playful, high-saturation tokens from their own seed
+// through the same Ant Design algorithms as the rest of the theme. Solid fills
+// pick black or white foregrounds at the base step, then move hover and pressed
+// fills away from the foreground's luminance so contrast never drops below the
+// base step. Soft surfaces pick a palette text step readable on both soft states.
+func gameColors(spec appThemeSpec) (map[string]string, error) {
+	algorithms := []theme.Algorithm{theme.AlgorithmDefault}
+	if spec.dark {
+		algorithms = append(algorithms, theme.AlgorithmDark)
+	}
+	t, err := theme.Generate(spec.gameSeed, algorithms...)
+	if err != nil {
+		return nil, err
+	}
+	families := []struct {
+		prefix string
+		tokens gameMapTokens
+	}{
+		{"GamePrimary", gameMapTokens{t.ColorPrimary, t.ColorPrimaryBg, t.ColorPrimaryBgHover, t.ColorPrimaryBorder, t.PrimaryPalette}},
+		{"GameMint", gameMapTokens{t.ColorSuccess, t.ColorSuccessBg, t.ColorSuccessBgHover, t.ColorSuccessBorder, t.SuccessPalette}},
+		{"GameAmber", gameMapTokens{t.ColorWarning, t.ColorWarningBg, t.ColorWarningBgHover, t.ColorWarningBorder, t.WarningPalette}},
+		{"GameCoral", gameMapTokens{t.ColorError, t.ColorErrorBg, t.ColorErrorBgHover, t.ColorErrorBorder, t.ErrorPalette}},
+	}
+	raw := map[string]string{}
+	for _, family := range families {
+		m := family.tokens
+		on, err := theme.BestContrastAgainst([]string{m.base}, "#FFFFFF", "#000000")
+		if err != nil {
+			return nil, err
+		}
+		darkOn := on == "#000000"
+		direction := 1.0
+		if spec.dark {
+			direction = -1
+		}
+		if darkOn {
+			direction = -direction
+		}
+		hover, err := theme.SolidColor(m.base, 8*direction, spec.dark)
+		if err != nil {
+			return nil, err
+		}
+		pressed, err := theme.SolidColor(m.base, 14*direction, spec.dark)
+		if err != nil {
+			return nil, err
+		}
+		preferredStep := 7
+		if spec.dark {
+			preferredStep = 8
+		}
+		ink, err := readablePaletteStep(m.palette, preferredStep, []string{m.bg, m.bgHover}, 4.5)
+		if err != nil {
+			return nil, err
+		}
+		raw[family.prefix] = m.base
+		raw[family.prefix+"Hover"] = hover
+		raw[family.prefix+"Pressed"] = pressed
+		raw[family.prefix+"On"] = on
+		raw[family.prefix+"Soft"] = m.bg
+		raw[family.prefix+"SoftHover"] = m.bgHover
+		raw[family.prefix+"Border"] = m.border
+		raw[family.prefix+"Ink"] = ink
+	}
+	out := make(map[string]string, len(raw))
+	for role, value := range raw {
+		canonical, err := theme.CanonicalHex(value)
+		if err != nil {
+			return nil, fmt.Errorf("game color %s: %w", role, err)
+		}
+		out[role] = canonical
+	}
+	return out, nil
 }
 
 // readablePaletteStep keeps the preferred Ant Design palette step when it
