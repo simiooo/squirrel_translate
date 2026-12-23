@@ -238,6 +238,59 @@ func TestVocabularyListReservesScrollbarGutter(t *testing.T) {
 	}
 }
 
+func TestVocabularyRowAndDetailBordersAreNotClipped(t *testing.T) {
+	entries := vocabularyRichEntries(time.Now())
+	for i := 0; i < 8; i++ {
+		extra := entries[i%len(entries)]
+		extra.ID = extra.ID + "-copy"
+		extra.Word = extra.Word + " copy"
+		entries = append(entries, extra)
+	}
+	a := vocabularyTestApplication(entries, entries[0].ID)
+	tt := ui.NewTester(a.view, 1040, 704)
+	list, ok := tt.Find("词汇列表")
+	if !ok {
+		t.Fatal("list missing")
+	}
+	label := tr("词条：") + entries[0].Word
+	row, ok := tt.Find(label)
+	if !ok {
+		t.Fatal("first row missing")
+	}
+	scrollbarTrack := ui.ScrollbarStyle{}.Resolve(currentAppTheme().ui).TrackWidth
+	gutter := list.X + list.W - (row.X + row.W)
+	if gutter < scrollbarTrack+metric("Space/4") {
+		t.Fatalf("row right edge inset %g overlaps or crowds the %gpx scrollbar track", gutter, scrollbarTrack)
+	}
+	if row.X < list.X+metric("Space/4")-0.5 {
+		t.Fatalf("row left edge %g has no inner breathing room inside list %+v", row.X, list)
+	}
+	tt.MoveTo(ui.Point{X: row.X + row.W/2, Y: row.Y + row.H/2})
+	tt.Frame()
+	hovered, _ := tt.Find(label)
+	if hovered != row {
+		t.Fatalf("hover shifted the row rect (%+v -> %+v), which can push borders into scroll clipping", row, hovered)
+	}
+	theme, err := buildAppThemeData(lightThemeSpec)
+	if err != nil {
+		t.Fatal(err)
+	}
+	card, _ := tt.Find("词条详情卡片")
+	want := s.Hex(theme.colors["PanelBorder"])
+	for _, p := range []ui.Point{
+		{X: card.X, Y: card.Y + card.H/2},
+		{X: card.X + card.W - 1, Y: card.Y + card.H/2},
+		{X: card.X + card.W/2, Y: card.Y},
+		{X: card.X + card.W/2, Y: card.Y + card.H - 1},
+	} {
+		got := tt.Image().At(int(p.X), int(p.Y))
+		gr, gg, gb, _ := got.RGBA()
+		if gr != uint32(want.R)*257 || gg != uint32(want.G)*257 || gb != uint32(want.B)*257 {
+			t.Fatalf("detail border at %+v = %v, want PanelBorder %s (clipped or missing)", p, got, theme.colors["PanelBorder"])
+		}
+	}
+}
+
 func TestVocabularyDetailUsesCleanSurfaceAndDictionaryContent(t *testing.T) {
 	a := vocabularyTestApplication(vocabularyRichEntries(time.Now()), "bank")
 	theme, err := buildAppThemeData(lightThemeSpec)

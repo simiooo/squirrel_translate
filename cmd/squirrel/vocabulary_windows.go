@@ -86,10 +86,10 @@ func (a *application) vocabularyList(selected *core.Entry, compact bool, availab
 		width := vocabularyListWidth(available)
 		col.Style(style.Width(width), style.Basis(width), style.MinWidth(width), style.Grow(0), style.NoShrink(true))
 	}
-	gutter := metric("Scrollbar/Width") + metric("Space/8")
+	gutter := metric("Scrollbar/Width") + metric("Space/12")
 	col.Children(func() {
 		searchBox := ui.Row().Style(
-			style.MinHeight(metric("Control/Height")), style.Margin(0, gutter, 0, 0), style.Shrink(0),
+			style.MinHeight(metric("Control/Height")), style.Margin(0, gutter+metric("Space/4"), 0, metric("Space/4")), style.Shrink(0),
 			style.Padding(metric("Space/2"), metric("Space/8")),
 			style.Radius(metric("Radius/Control")), style.Background(colorToken("Surface")),
 			style.BorderColor(colorToken("PanelBorder")), style.BorderWidth(1),
@@ -107,7 +107,7 @@ func (a *application) vocabularyList(selected *core.Entry, compact bool, availab
 			).OnChange(func() { a.bump() })
 		})
 		ui.ScrollView().Style(style.Grow(1), style.MinHeight(0), style.Padding(0, gutter, 0, 0)).Children(func() {
-			ui.Column().Style(style.Gap(uiSpacing.Vocabulary.EntryGap)).Children(func() {
+			ui.Column().Style(style.Gap(uiSpacing.Vocabulary.EntryGap), style.Padding(metric("Space/4"), metric("Space/4"), metric("Space/4"), metric("Space/4"))).Children(func() {
 				query := strings.ToLower(strings.TrimSpace(a.search))
 				count := 0
 				for _, e := range a.entries {
@@ -155,7 +155,7 @@ func (a *application) vocabularyRow(entry core.Entry, active bool) ui.Element {
 			style.Pressed(style.Background(colorToken("Pressed"))),
 		)
 	}
-	b := ui.ButtonBase().Key(entry.ID).Label(tr("词条：") + entry.Word).Style(attrs...).FocusRingOffset(2)
+	b := ui.ButtonBase().Key(entry.ID).Label(tr("词条：") + entry.Word).Style(attrs...).FocusRingOffset(-2)
 	b.Children(func() {
 		ui.Column().Style(style.Grow(1), style.MinWidth(0), style.Gap(uiSpacing.Vocabulary.DetailGap)).Children(func() {
 			ui.Text(entry.Word).Style(style.FontSize(metric("Type/Reading")), style.FontWeight(600), style.TextColor(wordColor), style.SingleLine(true))
