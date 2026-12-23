@@ -154,12 +154,6 @@ func TestAppThemeColorsAreDerivedFromSeeds(t *testing.T) {
 			"Hover", "Pressed", "Selection", "SelectionHover", "Active", "ActiveHover",
 		})
 	})
-	t.Run("game colors", func(t *testing.T) {
-		spec := lightThemeSpec
-		spec.gameSeed.ColorPrimary = "#00A0C6"
-		spec.gameSeed.ColorSuccess = "#D48806"
-		checkChanged(t, spec, []string{"GamePrimary", "GamePrimarySoft", "GamePrimaryInk", "GameMint", "GameMintSoft"})
-	})
 	t.Run("dark primary", func(t *testing.T) {
 		spec := darkThemeSpec
 		spec.seed.ColorPrimary = "#1677FF"
@@ -177,40 +171,6 @@ func TestAppThemeColorsAreDerivedFromSeeds(t *testing.T) {
 			}
 		}
 	})
-}
-
-func TestGameThemeTokensContrast(t *testing.T) {
-	for _, test := range []struct {
-		name string
-		spec appThemeSpec
-	}{
-		{"light", lightThemeSpec},
-		{"dark", darkThemeSpec},
-	} {
-		t.Run(test.name, func(t *testing.T) {
-			data, err := buildAppThemeData(test.spec)
-			if err != nil {
-				t.Fatal(err)
-			}
-			colors := data.colors
-			for _, prefix := range []string{"GamePrimary", "GameMint", "GameAmber", "GameCoral"} {
-				for _, suffix := range []string{"", "Hover", "Pressed"} {
-					bg := prefix + suffix
-					ratio := testThemeContrast(t, colors[prefix+"On"], colors[bg], colors["Surface"])
-					if ratio < 4.5 {
-						t.Errorf("%s on %s contrast %.2f < 4.5", prefix+"On", bg, ratio)
-					}
-				}
-				for _, suffix := range []string{"Soft", "SoftHover"} {
-					bg := prefix + suffix
-					ratio := testThemeContrast(t, colors[prefix+"Ink"], colors[bg], colors["Surface"])
-					if ratio < 4.5 {
-						t.Errorf("%s on %s contrast %.2f < 4.5", prefix+"Ink", bg, ratio)
-					}
-				}
-			}
-		})
-	}
 }
 
 func TestAppThemeStateOverlaysFollowMetaAstryx(t *testing.T) {

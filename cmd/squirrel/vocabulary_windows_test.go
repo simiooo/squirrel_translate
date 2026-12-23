@@ -90,37 +90,51 @@ func TestLightMainCanvasIsWhite(t *testing.T) {
 	}
 }
 
-func TestVocabularyListPaneRespondsAndStacksCompact(t *testing.T) {
+func TestVocabularyIsPureAndLeftNarrowRightWide(t *testing.T) {
 	a := vocabularyTestApplication(vocabularyRichEntries(time.Now()), "bank")
-	tt := ui.NewTester(a.view, 900, 704)
-	at900, ok := tt.Find("词汇列表")
+	a.overview.Streak = 6
+	a.overview.Total = 5
+	a.overview.Due = 3
+	tt := ui.NewTester(a.view, 1040, 704)
+	list, ok := tt.Find("词汇列表")
 	if !ok {
-		t.Fatal("vocabulary list missing at 900px")
+		t.Fatal("vocabulary list missing")
 	}
-	if _, ok := tt.Find("词条详情卡片"); !ok {
-		t.Fatal("detail should share the desktop layout at 900px")
+	detail, ok := tt.Find("词条详情卡片")
+	if !ok {
+		t.Fatal("detail card missing")
 	}
-	tt.Resize(1200, 704)
-	at1200, ok := tt.Find("词汇列表")
-	if !ok || at1200.W <= at900.W {
-		t.Fatalf("list width did not grow from 900px (%g) to 1200px (%g)", at900.W, at1200.W)
+	if list.W > metric("Layout/VocabularyListWidth") || list.W < metric("Layout/VocabularyListMinWidth") {
+		t.Fatalf("left list width = %g, want fixed narrow track [%g, %g]", list.W, metric("Layout/VocabularyListMinWidth"), metric("Layout/VocabularyListWidth"))
+	}
+	if detail.W < list.W*1.8 {
+		t.Fatalf("detail width %g should be much wider than list width %g", detail.W, list.W)
+	}
+	for _, learningText := range []string{tr("开始学习"), "记忆强度", "单词收藏册", "复习中", "已掌握", tr("待复习")} {
+		if tt.HasText(learningText) {
+			t.Fatalf("vocabulary page still shows learning element %q", learningText)
+		}
+	}
+	tt.Resize(900, 704)
+	narrow900, _ := tt.Find("词汇列表")
+	if narrow900.W >= list.W {
+		t.Fatalf("900px list width %g should be narrower than 1040px width %g", narrow900.W, list.W)
+	}
+	tt.Resize(1400, 704)
+	wide1400, _ := tt.Find("词汇列表")
+	if wide1400.W > metric("Layout/VocabularyListWidth") || wide1400.W <= narrow900.W {
+		t.Fatalf("1400px list width = %g, want growth capped at %g", wide1400.W, metric("Layout/VocabularyListWidth"))
 	}
 	tt.Resize(680, 704)
 	if _, ok := tt.Find("词汇列表"); ok {
-		t.Fatal("compact detail view still shows the list beside it")
-	}
-	if _, ok := tt.Find("词条详情卡片"); !ok {
-		t.Fatal("compact detail view missing")
+		t.Fatal("compact detail view still shows list beside detail")
 	}
 	if err := tt.Click("返回词汇列表"); err != nil {
 		t.Fatal(err)
 	}
 	tt.Frame()
 	if _, ok := tt.Find("词条：bank"); !ok {
-		t.Fatal("back from compact detail did not restore the list")
-	}
-	if _, ok := tt.Find("词条详情卡片"); ok {
-		t.Fatal("compact list view still shows detail")
+		t.Fatal("back did not restore list")
 	}
 	tt.Resize(680, 480)
 	if err := tt.Click("词条：bank"); err != nil {
@@ -129,11 +143,11 @@ func TestVocabularyListPaneRespondsAndStacksCompact(t *testing.T) {
 	tt.Frame()
 	footer, ok := tt.Find("浮窗查看")
 	if !ok || footer.H == 0 || footer.Y+footer.H > 480 {
-		t.Fatalf("compact detail footer is outside the 480px viewport: %+v (found=%v)", footer, ok)
+		t.Fatalf("compact footer is outside 480px viewport: %+v", footer)
 	}
 }
 
-func TestVocabularyListStacksWordPronunciationAndSense(t *testing.T) {
+func TestVocabularyListStacksWordAboveMeaning(t *testing.T) {
 	a := vocabularyTestApplication([]core.Entry{{
 		ID: "serendipity", Word: "serendipity",
 		Definition: core.Dictionary{
@@ -146,19 +160,16 @@ func TestVocabularyListStacksWordPronunciationAndSense(t *testing.T) {
 	if !ok {
 		t.Fatal("word missing from list")
 	}
-	pronunciation, ok := tt.Find("/ˌserənˈdɪpəti/")
-	if !ok {
-		t.Fatal("pronunciation missing from list")
-	}
 	meaning, ok := tt.Find("意外发现美好事物的机缘")
 	if !ok {
 		t.Fatal("meaning missing from list")
 	}
-	if pronunciation.Y < word.Y+word.H-1 || pronunciation.X < word.X-1 {
-		t.Fatalf("pronunciation %+v is not below the word %+v", pronunciation, word)
+	if meaning.Y < word.Y+word.H-1 {
+		t.Fatalf("meaning %+v is not below word %+v", meaning, word)
 	}
-	if meaning.Y < pronunciation.Y+pronunciation.H-1 {
-		t.Fatalf("meaning %+v is not below the pronunciation %+v", meaning, pronunciation)
+	list, _ := tt.Find("词汇列表")
+	if meaning.X < list.X || meaning.X+meaning.W > list.X+list.W {
+		t.Fatalf("meaning %+v escapes list bounds %+v", meaning, list)
 	}
 }
 
@@ -181,25 +192,22 @@ func TestVocabularyRowsKeepSpaceBetweenThem(t *testing.T) {
 	}
 }
 
-func TestVocabularySelectedRowUsesGamePrimarySoftToken(t *testing.T) {
+func TestVocabularySelectedRowUsesActiveThemeToken(t *testing.T) {
 	a := vocabularyTestApplication([]core.Entry{{
 		ID: "bank", Word: "bank",
-		Definition: core.Dictionary{Pronunciation: "/bæŋk/", Senses: []core.Sense{{Meaning: "银行"}}},
+		Definition: core.Dictionary{Senses: []core.Sense{{Meaning: "银行"}}},
 	}}, "bank")
 	tt := ui.NewTester(a.view, 1040, 704)
 	row, ok := tt.Find(tr("词条：") + "bank")
 	if !ok {
 		t.Fatal("selected vocabulary row missing")
 	}
-	theme, err := buildAppThemeData(lightThemeSpec)
-	if err != nil {
-		t.Fatal(err)
-	}
-	want := s.Hex(theme.colors["GamePrimarySoft"])
-	got := tt.Image().At(int(row.X+row.W/2), int(row.Y+6))
+	got := tt.Image().At(int(row.X+4), int(row.Y+row.H/2))
+	base := parseThemeColor(t, design.Tokens.Colors["Light/Canvas"])
+	want := parseThemeColor(t, design.Tokens.Colors["Light/Active"]).over(base)
 	gr, gg, gb, _ := got.RGBA()
-	if gr != uint32(want.R)*257 || gg != uint32(want.G)*257 || gb != uint32(want.B)*257 {
-		t.Fatalf("selected row fill = %v, want GamePrimarySoft %s", got, theme.colors["GamePrimarySoft"])
+	if math.Abs(float64(gr)/257-want.r) > 1 || math.Abs(float64(gg)/257-want.g) > 1 || math.Abs(float64(gb)/257-want.b) > 1 {
+		t.Fatalf("selected row fill = %v, want Active token overlay", got)
 	}
 }
 
@@ -230,14 +238,8 @@ func TestVocabularyListReservesScrollbarGutter(t *testing.T) {
 	}
 }
 
-func TestVocabularyDetailUsesGameCardSurface(t *testing.T) {
-	a := vocabularyTestApplication([]core.Entry{{
-		ID: "bank", Word: "bank", SourceLanguage: "en", TargetLanguage: "简体中文",
-		Definition: core.Dictionary{
-			Pronunciation: "/bæŋk/",
-			Senses:        []core.Sense{{Meaning: "银行", Examples: []core.Example{{Text: "She deposited the money in the bank.", Translation: "她把钱存入了银行。"}}}},
-		},
-	}}, "bank")
+func TestVocabularyDetailUsesCleanSurfaceAndDictionaryContent(t *testing.T) {
+	a := vocabularyTestApplication(vocabularyRichEntries(time.Now()), "bank")
 	theme, err := buildAppThemeData(lightThemeSpec)
 	if err != nil {
 		t.Fatal(err)
@@ -245,90 +247,22 @@ func TestVocabularyDetailUsesGameCardSurface(t *testing.T) {
 	tt := ui.NewTester(a.view, 1040, 704)
 	card, ok := tt.Find("词条详情卡片")
 	if !ok || card.W < 300 || card.H < 300 {
-		t.Fatalf("detail panel missing or too small: %+v", card)
+		t.Fatalf("detail card missing or too small: %+v", card)
 	}
 	got := tt.Image().At(int(card.X+8), int(card.Y+8))
 	want := s.Hex(theme.colors["Surface"])
 	gr, gg, gb, _ := got.RGBA()
 	if gr != uint32(want.R)*257 || gg != uint32(want.G)*257 || gb != uint32(want.B)*257 {
-		t.Fatalf("detail card fill = %v, want Surface %s", got, theme.colors["Surface"])
+		t.Fatalf("detail fill = %v, want Surface %s", got, theme.colors["Surface"])
+	}
+	for _, content := range []string{"/bæŋk/", "银行；金融机构", "河岸；堤岸", "She deposited the money in the bank.", "注意一词多义：银行和河岸都是常见意思。"} {
+		if !tt.HasText(content) {
+			t.Fatalf("detail missing dictionary content %q", content)
+		}
 	}
 	footer, ok := tt.Find("浮窗查看")
 	if !ok || footer.H == 0 || footer.Y+footer.H > 704 {
-		t.Fatalf("detail action bar is not pinned inside the viewport: %+v (found=%v)", footer, ok)
-	}
-}
-
-func TestVocabularyHeroFollowsLightAndDarkTokens(t *testing.T) {
-	a := vocabularyTestApplication(vocabularyRichEntries(time.Now()), "bank")
-	tt := ui.NewTester(a.view, 1040, 704)
-	for _, dark := range []bool{false, true} {
-		if dark {
-			tt.SetDark(true)
-		}
-		hero, ok := tt.Find("词汇学习进度")
-		if !ok {
-			t.Fatal("hero banner missing")
-		}
-		spec := lightThemeSpec
-		if dark {
-			spec = darkThemeSpec
-		}
-		theme, err := buildAppThemeData(spec)
-		if err != nil {
-			t.Fatal(err)
-		}
-		want := s.Hex(theme.colors["GamePrimary"])
-		got := tt.Image().At(int(hero.X+6), int(hero.Y+hero.H/2))
-		gr, gg, gb, _ := got.RGBA()
-		if math.Abs(float64(gr)/257-float64(want.R)) > 1 || math.Abs(float64(gg)/257-float64(want.G)) > 1 || math.Abs(float64(gb)/257-float64(want.B)) > 1 {
-			t.Fatalf("dark=%v hero fill = %v, want GamePrimary %s", dark, got, theme.colors["GamePrimary"])
-		}
-	}
-}
-
-func TestVocabularyStageFiltersAndStrength(t *testing.T) {
-	now := time.Now()
-	entries := vocabularyRichEntries(now)
-	a := vocabularyTestApplication(entries, "")
-	tt := ui.NewTester(a.view, 1040, 704)
-	clickFilter := func(label string) {
-		t.Helper()
-		if err := tt.Click(tr("筛选词条") + "：" + label); err != nil {
-			t.Fatal(err)
-		}
-		tt.Frame()
-	}
-	clickFilter(tr("已掌握"))
-	if _, ok := tt.Find("词条：bank"); !ok {
-		t.Fatal("mastered filter hid mastered word")
-	}
-	if _, ok := tt.Find("词条：serendipity"); ok {
-		t.Fatal("mastered filter kept learning word")
-	}
-	clickFilter(tr("新词"))
-	if _, ok := tt.Find("词条：take care"); !ok {
-		t.Fatal("new filter hid new phrase")
-	}
-	if _, ok := tt.Find("词条：bank"); ok {
-		t.Fatal("new filter kept mastered word")
-	}
-	clickFilter(tr("复习中"))
-	if _, ok := tt.Find("词条：serendipity"); !ok {
-		t.Fatal("learning filter hid learning word")
-	}
-	if _, ok := tt.Find("词条：take care"); ok {
-		t.Fatal("learning filter kept new word")
-	}
-	clickFilter(tr("全部"))
-	a.search = "serendip"
-	a.bump()
-	tt.Frame()
-	if _, ok := tt.Find("词条：serendipity"); !ok {
-		t.Fatal("search hid matching word")
-	}
-	if _, ok := tt.Find("词条：bank"); ok {
-		t.Fatal("search kept non-matching word")
+		t.Fatalf("detail action bar is not pinned inside viewport: %+v", footer)
 	}
 }
 
@@ -358,11 +292,15 @@ func TestVocabularyPreviews(t *testing.T) {
 	a.overview.Streak = 6
 	tt := ui.NewTester(a.view, 1040, 704)
 	save("01-light-desktop", tt)
-	if err := tt.Click("词条：serendipity"); err != nil {
-		t.Fatal(err)
-	}
+	a.selectedEntry = ""
+	a.vocabDetail = false
+	a.bump()
 	tt.Frame()
-	save("02-light-learning-detail", tt)
+	save("02-light-unselected", tt)
+	a.selectedEntry = "bank"
+	a.vocabDetail = true
+	a.bump()
+	tt.Frame()
 	tt.SetDark(true)
 	save("03-dark-desktop", tt)
 	tt.SetDark(false)

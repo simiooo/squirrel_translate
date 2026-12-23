@@ -518,22 +518,5 @@
   "按 1–4 评分": "Press 1–4 to rate",
   "提前学习新词": "Study more new words",
   "还有 %d 个新词未学，可以提前学习。": "%d new words are still unlearned. You can study them early.",
-  "词汇总数": "Total words",
-  "单词收藏册": "Word collection",
-  "还有 %d 个词等你复习": "%d words waiting for review",
-  "词汇量正在悄悄增长": "Your vocabulary is growing steadily",
-  "已学习 %d / %d · 已掌握 %d": "Learned %d / %d · %d mastered",
-  "已掌握": "Mastered",
-  "复习中": "Reviewing",
-  "记忆强度": "Memory strength",
-  "尚未学习": "Not studied yet",
-  "已复习 %d 次": "Reviewed %d times",
-  "点击单词卡查看释义、例句和记忆强度。": "Pick a word card to see meanings, examples, and memory strength.",
-  "翻译时收藏单词，它们会出现在这里，变成你的长期记忆。": "Save words while translating and they will show up here to become long-term memories.",
-  "去翻译": "Translate",
-  "当前语境": "In context",
-  "还没有释义": "No meanings yet",
-  "清除搜索": "Clear search",
-  "筛选词条": "Filter entries",
-  "词汇学习进度": "Vocabulary learning progress"
+  "当前语境": "In context"
 }

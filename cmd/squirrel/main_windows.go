@@ -243,7 +243,6 @@ type application struct {
 	shortcutHooks                               *shortcutHooks
 	selectedEntry                               string
 	vocabDetail                                 bool
-	vocabFilter                                 int
 	trayHintShown                               bool
 	sessions                                    map[uint64]*translation
 	imageSessions                               map[uint64]*screenshotResult
