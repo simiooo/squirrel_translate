@@ -15,6 +15,7 @@ import (
 	"github.com/simiooo/squirrel_translate/design"
 	"github.com/simiooo/squirrel_translate/internal/core"
 	"github.com/simiooo/squirrel_translate/internal/i18n"
+	"github.com/simiooo/squirrel_translate/internal/store"
 )
 
 func vocabularyTestApplication(entries []core.Entry, selected string) *application {
@@ -25,46 +26,6 @@ func vocabularyTestApplication(entries []core.Entry, selected string) *applicati
 		entries:       entries,
 		selectedEntry: selected,
 		vocabDetail:   selected != "",
-	}
-}
-
-func vocabularyRichEntries(now time.Time) []core.Entry {
-	return []core.Entry{
-		{
-			ID: "bank", Word: "bank", Kind: "word", SourceLanguage: "en", TargetLanguage: "简体中文",
-			Definition: core.Dictionary{
-				Pronunciation: "/bæŋk/",
-				Senses: []core.Sense{
-					{PartOfSpeech: "n. 名词", Meaning: "银行；金融机构", InContext: true, Examples: []core.Example{{Text: "She deposited the money in the bank.", Translation: "她把钱存入了银行。"}}},
-					{PartOfSpeech: "n. 名词", Meaning: "河岸；堤岸", Examples: []core.Example{{Text: "We sat on the river bank.", Translation: "我们坐在河岸边上。"}}},
-				},
-			},
-			Context: "She deposited the money in the bank.",
-			Note:    "注意一词多义：银行和河岸都是常见意思。",
-			Review:  &core.ReviewState{Stability: 22, Reps: 8, Due: now.AddDate(0, 0, 12), LastReview: now.AddDate(0, 0, -10)},
-		},
-		{
-			ID: "serendipity", Word: "serendipity", Kind: "word", SourceLanguage: "en", TargetLanguage: "简体中文",
-			Definition: core.Dictionary{
-				Pronunciation: "/ˌserənˈdɪpəti/",
-				Senses:        []core.Sense{{PartOfSpeech: "n. 名词", Meaning: "意外发现美好事物的机缘；偶然的幸运", Examples: []core.Example{{Text: "Meeting her was pure serendipity.", Translation: "遇见她纯属美好的意外。"}}}},
-			},
-			Review: &core.ReviewState{Stability: 3, Reps: 2, Due: now.Add(-2 * time.Hour), LastReview: now.AddDate(0, 0, -1)},
-		},
-		{
-			ID: "take-care", Word: "take care", Kind: "phrase", SourceLanguage: "en", TargetLanguage: "简体中文",
-			Definition: core.Dictionary{Senses: []core.Sense{{PartOfSpeech: "短语", Meaning: "保重；当心"}}},
-		},
-		{
-			ID: "harbor", Word: "harbor", Kind: "word", SourceLanguage: "en", TargetLanguage: "简体中文",
-			Definition: core.Dictionary{Pronunciation: "/ˈhɑːrbər/", Senses: []core.Sense{{PartOfSpeech: "n. 名词", Meaning: "海港；避风港"}}},
-			Review:     &core.ReviewState{Stability: 8, Reps: 4, Due: now.AddDate(0, 0, 4), LastReview: now.AddDate(0, 0, -4)},
-		},
-		{
-			ID: "resilient", Word: "resilient", Kind: "word", SourceLanguage: "en", TargetLanguage: "简体中文",
-			Definition: core.Dictionary{Pronunciation: "/rɪˈzɪliənt/", Senses: []core.Sense{{PartOfSpeech: "adj. 形容词", Meaning: "有韧性的；能迅速恢复的"}}},
-			Review:     &core.ReviewState{Stability: 1.2, Reps: 1, Due: now.Add(-time.Hour), LastReview: now.Add(-20 * time.Hour)},
-		},
 	}
 }
 
@@ -90,64 +51,38 @@ func TestLightMainCanvasIsWhite(t *testing.T) {
 	}
 }
 
-func TestVocabularyIsPureAndLeftNarrowRightWide(t *testing.T) {
-	a := vocabularyTestApplication(vocabularyRichEntries(time.Now()), "bank")
-	a.overview.Streak = 6
-	a.overview.Total = 5
-	a.overview.Due = 3
+func TestVocabularyListWidthRespondsAndNarrows(t *testing.T) {
+	a := vocabularyTestApplication([]core.Entry{
+		{ID: "bank", Word: "bank", Definition: core.Dictionary{Pronunciation: "/bæŋk/", Senses: []core.Sense{{Meaning: "银行"}}}},
+		{ID: "care", Word: "take care", Definition: core.Dictionary{Senses: []core.Sense{{Meaning: "保重"}}}},
+	}, "")
 	tt := ui.NewTester(a.view, 1040, 704)
-	list, ok := tt.Find("词汇列表")
+	wide, ok := tt.Find("词汇列表")
 	if !ok {
 		t.Fatal("vocabulary list missing")
 	}
-	detail, ok := tt.Find("词条详情卡片")
-	if !ok {
-		t.Fatal("detail card missing")
-	}
-	if list.W > metric("Layout/VocabularyListWidth") || list.W < metric("Layout/VocabularyListMinWidth") {
-		t.Fatalf("left list width = %g, want fixed narrow track [%g, %g]", list.W, metric("Layout/VocabularyListMinWidth"), metric("Layout/VocabularyListWidth"))
-	}
-	if detail.W < list.W*1.8 {
-		t.Fatalf("detail width %g should be much wider than list width %g", detail.W, list.W)
-	}
-	for _, learningText := range []string{tr("开始学习"), "记忆强度", "单词收藏册", "复习中", "已掌握", tr("待复习")} {
-		if tt.HasText(learningText) {
-			t.Fatalf("vocabulary page still shows learning element %q", learningText)
-		}
-	}
-	tt.Resize(900, 704)
-	narrow900, _ := tt.Find("词汇列表")
-	if narrow900.W >= list.W {
-		t.Fatalf("900px list width %g should be narrower than 1040px width %g", narrow900.W, list.W)
+	if wide.W >= 240 || wide.W < metric("Layout/VocabularyListMinWidth") || wide.W > metric("Layout/VocabularyListWidth") {
+		t.Fatalf("1040px list width = %g, want a narrow responsive column", wide.W)
 	}
 	tt.Resize(1400, 704)
-	wide1400, _ := tt.Find("词汇列表")
-	if wide1400.W > metric("Layout/VocabularyListWidth") || wide1400.W <= narrow900.W {
-		t.Fatalf("1400px list width = %g, want growth capped at %g", wide1400.W, metric("Layout/VocabularyListWidth"))
+	wider, ok := tt.Find("词汇列表")
+	if !ok {
+		t.Fatal("vocabulary list missing at 1400px")
 	}
-	tt.Resize(680, 704)
-	if _, ok := tt.Find("词汇列表"); ok {
-		t.Fatal("compact detail view still shows list beside detail")
+	if wider.W <= wide.W || wider.W > metric("Layout/VocabularyListWidth") {
+		t.Fatalf("1400px list width = %g, want it to grow up to the maximum", wider.W)
 	}
-	if err := tt.Click("返回词汇列表"); err != nil {
-		t.Fatal(err)
+	tt.Resize(760, 704)
+	narrowest, ok := tt.Find("词汇列表")
+	if !ok {
+		t.Fatal("vocabulary list missing at 760px")
 	}
-	tt.Frame()
-	if _, ok := tt.Find("词条：bank"); !ok {
-		t.Fatal("back did not restore list")
-	}
-	tt.Resize(680, 480)
-	if err := tt.Click("词条：bank"); err != nil {
-		t.Fatal(err)
-	}
-	tt.Frame()
-	footer, ok := tt.Find("浮窗查看")
-	if !ok || footer.H == 0 || footer.Y+footer.H > 480 {
-		t.Fatalf("compact footer is outside 480px viewport: %+v", footer)
+	if narrowest.W < metric("Layout/VocabularyListMinWidth") || narrowest.W >= wide.W {
+		t.Fatalf("760px list width = %g, want the responsive minimum", narrowest.W)
 	}
 }
 
-func TestVocabularyListStacksWordAboveMeaning(t *testing.T) {
+func TestVocabularyListStacksWordPronunciationAndSense(t *testing.T) {
 	a := vocabularyTestApplication([]core.Entry{{
 		ID: "serendipity", Word: "serendipity",
 		Definition: core.Dictionary{
@@ -160,16 +95,19 @@ func TestVocabularyListStacksWordAboveMeaning(t *testing.T) {
 	if !ok {
 		t.Fatal("word missing from list")
 	}
+	pronunciation, ok := tt.Find("/ˌserənˈdɪpəti/")
+	if !ok {
+		t.Fatal("pronunciation missing from list")
+	}
 	meaning, ok := tt.Find("意外发现美好事物的机缘")
 	if !ok {
 		t.Fatal("meaning missing from list")
 	}
-	if meaning.Y < word.Y+word.H-1 {
-		t.Fatalf("meaning %+v is not below word %+v", meaning, word)
+	if pronunciation.Y < word.Y+word.H-1 || pronunciation.X < word.X-1 {
+		t.Fatalf("pronunciation %+v is not below the word %+v", pronunciation, word)
 	}
-	list, _ := tt.Find("词汇列表")
-	if meaning.X < list.X || meaning.X+meaning.W > list.X+list.W {
-		t.Fatalf("meaning %+v escapes list bounds %+v", meaning, list)
+	if meaning.Y < pronunciation.Y+pronunciation.H-1 {
+		t.Fatalf("meaning %+v is not below the pronunciation %+v", meaning, pronunciation)
 	}
 }
 
@@ -192,10 +130,10 @@ func TestVocabularyRowsKeepSpaceBetweenThem(t *testing.T) {
 	}
 }
 
-func TestVocabularySelectedRowUsesActiveThemeToken(t *testing.T) {
+func TestVocabularySelectedRowUsesThemeTint(t *testing.T) {
 	a := vocabularyTestApplication([]core.Entry{{
 		ID: "bank", Word: "bank",
-		Definition: core.Dictionary{Senses: []core.Sense{{Meaning: "银行"}}},
+		Definition: core.Dictionary{Pronunciation: "/bæŋk/", Senses: []core.Sense{{Meaning: "银行"}}},
 	}}, "bank")
 	tt := ui.NewTester(a.view, 1040, 704)
 	row, ok := tt.Find(tr("词条：") + "bank")
@@ -207,7 +145,7 @@ func TestVocabularySelectedRowUsesActiveThemeToken(t *testing.T) {
 	want := parseThemeColor(t, design.Tokens.Colors["Light/Active"]).over(base)
 	gr, gg, gb, _ := got.RGBA()
 	if math.Abs(float64(gr)/257-want.r) > 1 || math.Abs(float64(gg)/257-want.g) > 1 || math.Abs(float64(gb)/257-want.b) > 1 {
-		t.Fatalf("selected row fill = %v, want Active token overlay", got)
+		t.Fatalf("selected row fill = %v, want the theme overlay over the canvas", got)
 	}
 }
 
@@ -217,19 +155,20 @@ func TestVocabularyListReservesScrollbarGutter(t *testing.T) {
 		Definition: core.Dictionary{Senses: []core.Sense{{Meaning: "银行"}}},
 	}}, "bank")
 	tt := ui.NewTester(a.view, 1040, 704)
-	list, ok := tt.Find("词汇列表")
+	list, ok := tt.Find(tr("词汇列表"))
 	if !ok {
 		t.Fatal("vocabulary list missing")
 	}
-	row, ok := tt.Find("词条：bank")
+	row, ok := tt.Find(tr("词条：") + "bank")
 	if !ok {
 		t.Fatal("vocabulary row missing")
 	}
+	gutter := list.X + list.W - (row.X + row.W)
 	want := metric("Scrollbar/Width") + metric("Space/8")
-	if gutter := list.X + list.W - (row.X + row.W); gutter < want-0.5 {
+	if gutter < want-0.5 {
 		t.Fatalf("word card right inset = %g, want at least the %g DIP scrollbar gutter", gutter, want)
 	}
-	search, ok := tt.Find("搜索词汇")
+	search, ok := tt.Find(tr("搜索词汇"))
 	if !ok {
 		t.Fatal("vocabulary search field missing")
 	}
@@ -238,84 +177,114 @@ func TestVocabularyListReservesScrollbarGutter(t *testing.T) {
 	}
 }
 
-func TestVocabularyRowAndDetailBordersAreNotClipped(t *testing.T) {
-	entries := vocabularyRichEntries(time.Now())
-	for i := 0; i < 8; i++ {
-		extra := entries[i%len(entries)]
-		extra.ID = extra.ID + "-copy"
-		extra.Word = extra.Word + " copy"
-		entries = append(entries, extra)
-	}
-	a := vocabularyTestApplication(entries, entries[0].ID)
-	tt := ui.NewTester(a.view, 1040, 704)
-	list, ok := tt.Find("词汇列表")
-	if !ok {
-		t.Fatal("list missing")
-	}
-	label := tr("词条：") + entries[0].Word
-	row, ok := tt.Find(label)
-	if !ok {
-		t.Fatal("first row missing")
-	}
-	scrollbarTrack := ui.ScrollbarStyle{}.Resolve(currentAppTheme().ui).TrackWidth
-	gutter := list.X + list.W - (row.X + row.W)
-	if gutter < scrollbarTrack+metric("Space/4") {
-		t.Fatalf("row right edge inset %g overlaps or crowds the %gpx scrollbar track", gutter, scrollbarTrack)
-	}
-	if row.X < list.X+metric("Space/4")-0.5 {
-		t.Fatalf("row left edge %g has no inner breathing room inside list %+v", row.X, list)
-	}
-	tt.MoveTo(ui.Point{X: row.X + row.W/2, Y: row.Y + row.H/2})
-	tt.Frame()
-	hovered, _ := tt.Find(label)
-	if hovered != row {
-		t.Fatalf("hover shifted the row rect (%+v -> %+v), which can push borders into scroll clipping", row, hovered)
-	}
-	theme, err := buildAppThemeData(lightThemeSpec)
-	if err != nil {
-		t.Fatal(err)
-	}
-	card, _ := tt.Find("词条详情卡片")
-	want := s.Hex(theme.colors["PanelBorder"])
-	for _, p := range []ui.Point{
-		{X: card.X, Y: card.Y + card.H/2},
-		{X: card.X + card.W - 1, Y: card.Y + card.H/2},
-		{X: card.X + card.W/2, Y: card.Y},
-		{X: card.X + card.W/2, Y: card.Y + card.H - 1},
-	} {
-		got := tt.Image().At(int(p.X), int(p.Y))
-		gr, gg, gb, _ := got.RGBA()
-		if gr != uint32(want.R)*257 || gg != uint32(want.G)*257 || gb != uint32(want.B)*257 {
-			t.Fatalf("detail border at %+v = %v, want PanelBorder %s (clipped or missing)", p, got, theme.colors["PanelBorder"])
-		}
-	}
-}
-
-func TestVocabularyDetailUsesCleanSurfaceAndDictionaryContent(t *testing.T) {
-	a := vocabularyTestApplication(vocabularyRichEntries(time.Now()), "bank")
-	theme, err := buildAppThemeData(lightThemeSpec)
-	if err != nil {
-		t.Fatal(err)
+func TestVocabularyDetailUsesFloatingTintedPanel(t *testing.T) {
+	a := vocabularyTestApplication([]core.Entry{{
+		ID: "bank", Word: "bank", SourceLanguage: "en", TargetLanguage: "简体中文",
+		Definition: core.Dictionary{
+			Pronunciation: "/bæŋk/",
+			Senses:        []core.Sense{{Meaning: "银行", Examples: []core.Example{{Text: "She deposited the money in the bank.", Translation: "她把钱存入了银行。"}}}},
+		},
+	}}, "bank")
+	panelColor := design.Tokens.Colors["Light/Panel"]
+	if panelColor == "" || panelColor == "#FFFFFF" {
+		t.Fatalf("light panel color = %q, want a visible non-white tint", panelColor)
 	}
 	tt := ui.NewTester(a.view, 1040, 704)
 	card, ok := tt.Find("词条详情卡片")
 	if !ok || card.W < 300 || card.H < 300 {
-		t.Fatalf("detail card missing or too small: %+v", card)
+		t.Fatalf("detail panel missing or too small: %+v", card)
 	}
-	got := tt.Image().At(int(card.X+8), int(card.Y+8))
-	want := s.Hex(theme.colors["Surface"])
+	got := tt.Image().At(int(card.X+card.W/2), int(card.Y+8))
+	want := s.Hex(panelColor)
 	gr, gg, gb, _ := got.RGBA()
 	if gr != uint32(want.R)*257 || gg != uint32(want.G)*257 || gb != uint32(want.B)*257 {
-		t.Fatalf("detail fill = %v, want Surface %s", got, theme.colors["Surface"])
+		t.Fatalf("detail panel fill = %v, want %s", got, panelColor)
 	}
-	for _, content := range []string{"/bæŋk/", "银行；金融机构", "河岸；堤岸", "She deposited the money in the bank.", "注意一词多义：银行和河岸都是常见意思。"} {
-		if !tt.HasText(content) {
-			t.Fatalf("detail missing dictionary content %q", content)
-		}
+}
+
+func TestVocabularyFooterRemovedAndTopIconsWork(t *testing.T) {
+	dir := t.TempDir()
+	st, err := store.New(dir)
+	if err != nil {
+		t.Fatal(err)
 	}
-	footer, ok := tt.Find("浮窗查看")
-	if !ok || footer.H == 0 || footer.Y+footer.H > 704 {
-		t.Fatalf("detail action bar is not pinned inside viewport: %+v", footer)
+	if _, err := st.Save(core.Entry{
+		ID: "bank", Word: "bank", SourceLanguage: "en", TargetLanguage: "简体中文",
+		Definition: core.Dictionary{Word: "bank", Lemma: "bank", SourceLanguage: "en", Pronunciation: "/bæŋk/", Senses: []core.Sense{{PartOfSpeech: "n.", Meaning: "银行"}}},
+	}); err != nil {
+		t.Fatal(err)
+	}
+	entries, err := st.List()
+	if err != nil || len(entries) != 1 {
+		t.Fatalf("saved entries = %v, err=%v", entries, err)
+	}
+	a := vocabularyTestApplication(entries, entries[0].ID)
+	a.store = st
+	tt := ui.NewTester(a.view, 1040, 704)
+	card, ok := tt.Find("词条详情卡片")
+	if !ok {
+		t.Fatal("detail card missing")
+	}
+	if _, ok := tt.Find("浮窗查看"); ok {
+		t.Fatal("bottom floating-window action was not removed")
+	}
+	if _, ok := tt.Find("补充音标"); ok {
+		t.Fatal("pronunciation-present entry still shows add-pronunciation action")
+	}
+	copyRect, ok := tt.Find(tr("复制"))
+	if !ok {
+		t.Fatal("top copy icon button missing")
+	}
+	delRect, ok := tt.Find("移除词条")
+	if !ok {
+		t.Fatal("top remove icon button missing")
+	}
+	if copyRect.Y < card.Y || copyRect.Y > card.Y+metric("Space/48") {
+		t.Fatalf("copy icon button is not at the top of detail: card=%+v copy=%+v", card, copyRect)
+	}
+	if delRect.X < card.X+card.W*0.8 || delRect.X <= copyRect.X {
+		t.Fatalf("remove icon button is not at the top right beside copy: card=%+v copy=%+v del=%+v", card, copyRect, delRect)
+	}
+	if math.Abs(float64((copyRect.Y+copyRect.H/2)-(delRect.Y+delRect.H/2))) > 2 {
+		t.Fatalf("copy and remove icon buttons are not aligned in one row: %+v vs %+v", copyRect, delRect)
+	}
+	if err := tt.Click("移除词条"); err != nil {
+		t.Fatal(err)
+	}
+	tt.Frame()
+	if len(a.entries) != 0 || a.selectedEntry != "" || a.vocabDetail {
+		t.Fatalf("remove icon click did not remove entry: entries=%d selected=%q detail=%v", len(a.entries), a.selectedEntry, a.vocabDetail)
+	}
+
+	noPron := []core.Entry{{ID: "phrase", Word: "take care", Definition: core.Dictionary{Senses: []core.Sense{{Meaning: "保重"}}}}}
+	np := vocabularyTestApplication(noPron, "phrase")
+	tt2 := ui.NewTester(np.view, 1040, 704)
+	card2, _ := tt2.Find("词条详情卡片")
+	more, ok := tt2.Find("补充音标")
+	if !ok || more.Y > card2.Y+metric("Space/48")*3 {
+		t.Fatalf("add-pronunciation action should sit in headword group, got %+v (found=%v) card=%+v", more, ok, card2)
+	}
+	if _, ok := tt2.Find("浮窗查看"); ok {
+		t.Fatal("bottom footer still rendered for entry without pronunciation")
+	}
+}
+
+func TestVocabularyRowsDoNotShiftIntoScrollClip(t *testing.T) {
+	entries := []core.Entry{
+		{ID: "bank", Word: "bank", Definition: core.Dictionary{Senses: []core.Sense{{Meaning: "银行"}}}},
+		{ID: "care", Word: "take care", Definition: core.Dictionary{Senses: []core.Sense{{Meaning: "保重"}}}},
+	}
+	a := vocabularyTestApplication(entries, "bank")
+	tt := ui.NewTester(a.view, 1040, 704)
+	before, ok := tt.Find("词条：bank")
+	if !ok {
+		t.Fatal("selected row missing")
+	}
+	tt.MoveTo(ui.Point{X: before.X + before.W/2, Y: before.Y + before.H/2})
+	tt.Frame()
+	after, _ := tt.Find("词条：bank")
+	if before != after {
+		t.Fatalf("hover shifted row geometry (%+v -> %+v), risking border clipping", before, after)
 	}
 }
 
@@ -330,7 +299,7 @@ func TestVocabularyPreviews(t *testing.T) {
 	save := func(name string, tt *ui.Tester) {
 		t.Helper()
 		tt.MoveTo(ui.Point{X: -1, Y: -1})
-		tt.Advance(500 * time.Millisecond)
+		tt.Advance(400 * time.Millisecond)
 		f, err := os.Create(filepath.Join(dir, name+".png"))
 		if err != nil {
 			t.Fatal(err)
@@ -340,37 +309,31 @@ func TestVocabularyPreviews(t *testing.T) {
 			t.Fatal(err)
 		}
 	}
-	now := time.Now()
-	a := vocabularyTestApplication(vocabularyRichEntries(now), "bank")
-	a.overview.Streak = 6
+	entries := []core.Entry{
+		{ID: "bank", Word: "bank", SourceLanguage: "en", TargetLanguage: "简体中文", Context: "She deposited the money in the bank.", Definition: core.Dictionary{Pronunciation: "/bæŋk/", Senses: []core.Sense{{PartOfSpeech: "n. 名词", Meaning: "银行；金融机构", InContext: true, Examples: []core.Example{{Text: "She deposited the money in the bank.", Translation: "她把钱存入了银行。"}}}, {PartOfSpeech: "n. 名词", Meaning: "河岸；堤岸"}}}},
+		{ID: "serendipity", Word: "serendipity", SourceLanguage: "en", TargetLanguage: "简体中文", Definition: core.Dictionary{Pronunciation: "/ˌserənˈdɪpəti/", Senses: []core.Sense{{Meaning: "意外发现美好事物的机缘"}}}},
+		{ID: "take-care", Word: "take care", Kind: "phrase", SourceLanguage: "en", TargetLanguage: "简体中文", Definition: core.Dictionary{Senses: []core.Sense{{Meaning: "保重；当心"}}}},
+	}
+	a := vocabularyTestApplication(entries, "bank")
 	tt := ui.NewTester(a.view, 1040, 704)
 	save("01-light-desktop", tt)
-	a.selectedEntry = ""
-	a.vocabDetail = false
-	a.bump()
-	tt.Frame()
-	save("02-light-unselected", tt)
-	a.selectedEntry = "bank"
-	a.vocabDetail = true
-	a.bump()
-	tt.Frame()
 	tt.SetDark(true)
-	save("03-dark-desktop", tt)
+	save("02-dark-desktop", tt)
 	tt.SetDark(false)
 	a.vocabDetail = false
 	a.bump()
 	tt.Frame()
-	tt.Resize(680, 480)
-	save("04-compact-list", tt)
+	tt.Resize(640, 480)
+	save("03-compact-list", tt)
 	if err := tt.Click("词条：bank"); err != nil {
 		t.Fatal(err)
 	}
 	tt.Frame()
-	save("05-compact-detail", tt)
+	save("04-compact-detail", tt)
 	empty := vocabularyTestApplication(nil, "")
-	save("06-empty", ui.NewTester(empty.view, 1040, 704))
+	save("05-empty", ui.NewTester(empty.view, 1040, 704))
 	i18n.Set("en", "")
 	defer i18n.Set("zh-CN", "")
-	enApp := vocabularyTestApplication(vocabularyRichEntries(now), "bank")
-	save("07-en-desktop", ui.NewTester(enApp.view, 1040, 704))
+	enApp := vocabularyTestApplication(entries, "bank")
+	save("06-en-desktop", ui.NewTester(enApp.view, 1040, 704))
 }

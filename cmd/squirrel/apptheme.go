@@ -44,8 +44,8 @@ var appColorRoles = []string{
 var appLayoutBase = map[string]float32{
 	"Layout/CompactBreakpoint":      760,
 	"Layout/PaneBreakpoint":         560,
-	"Layout/VocabularyListWidth":    280,
-	"Layout/VocabularyListMinWidth": 232,
+	"Layout/VocabularyListWidth":    200,
+	"Layout/VocabularyListMinWidth": 168,
 	"Layout/MainWidth":              1040,
 	"Layout/MainHeight":             704,
 	"Layout/MinWidth":               640,

@@ -175,9 +175,9 @@ func TestAppThemeColorsAreDerivedFromSeeds(t *testing.T) {
 
 func TestAppThemeStateOverlaysFollowMetaAstryx(t *testing.T) {
 	for _, test := range []struct {
-		name         string
-		spec         appThemeSpec
-		hover, press string
+		name          string
+		spec          appThemeSpec
+		hover, press  string
 	}{
 		{"light", lightThemeSpec, "#0536590C", "#05365919"},
 		{"dark", darkThemeSpec, "#FFFFFF0C", "#FFFFFF19"},
